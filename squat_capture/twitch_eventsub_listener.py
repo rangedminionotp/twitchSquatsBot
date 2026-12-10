@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1029,17 +1030,33 @@ class EventSubHandler(BaseHTTPRequestHandler):
             return
         if parsed_path.path == "/api/queue":
             try:
-                action = self.read_json_body().get('action')
-                if action not in ('start', 'pause'):
-                    raise ValueError('Choose start or pause')
-                if action == 'start':
+                payload = self.read_json_body()
+                if not isinstance(payload, dict):
+                    raise ValueError('Expected a queue action object')
+                action = payload.get('action')
+                if action == 'add':
+                    target = payload.get('target')
+                    if type(target) is not int or not 1 <= target <= 100:
+                        raise ValueError('Enter a set of 1–100 squats')
+                    queue = APP_STATS.enqueue('manual:' + uuid.uuid4().hex, 'Streamer', 'Manual set', target, manual=True)
+                elif action == 'rep':
+                    stats = APP_STATS.adjust_current_rep(payload.get('item_id'), payload.get('delta'))
+                    OVERLAY_STATE.publish(stats)
+                    queue = APP_STATS.queue_snapshot()
+                elif action == 'start':
                     if not CAMERA_CONTROL.snapshot().get('telemetry', {}).get('camera_live'):
-                        raise ValueError('Open Camera Overlay and start the camera first')
+                        if payload.get('manual') is not True:
+                            raise ValueError('Open Camera Overlay and start the camera first')
                     allowed, reason = should_trigger_popup_from_riot_check()
                     if not allowed:
                         raise ValueError('League check: ' + reason)
-                queue = APP_STATS.set_queue_active(action == 'start')
-                CAMERA_CONTROL.update({'mode': 'capture' if action == 'start' else 'webcam'})
+                    queue = APP_STATS.set_queue_active(True)
+                    CAMERA_CONTROL.update({'mode': 'capture'})
+                elif action == 'pause':
+                    queue = APP_STATS.set_queue_active(False)
+                    CAMERA_CONTROL.update({'mode': 'webcam'})
+                else:
+                    raise ValueError('Unknown queue action')
                 self.send_json_response(200, queue)
             except ValueError as error:
                 self.send_api_error(error)

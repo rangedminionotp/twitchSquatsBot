@@ -552,8 +552,21 @@ async function initPopupPage() {
       await openCamera(cameraSelectEl.value || "");
     }
 
+    const poseMotion = isCameraOverlay && typeof BroadcastChannel === 'function'
+      ? new BroadcastChannel('squat-capture:pose-depth') : null;
+    let lastMotionAt = -Infinity;
+    if (poseMotion) window.addEventListener('pagehide', event => {
+      if (!event.persisted) poseMotion.close();
+    });
+
     function detectSquatPhase(landmarks) {
-      const detection = squatDetector.update(landmarks, video.videoWidth, video.videoHeight, performance.now());
+      const now = performance.now();
+      const detection = squatDetector.update(landmarks, video.videoWidth, video.videoHeight, now);
+      if (poseMotion && cameraMode === 'capture' && now - lastMotionAt >= 50) {
+        poseMotion.postMessage(detection.calibrated && Number.isFinite(detection.angle) && Number.isFinite(detection.progress)
+          ? Math.max(0, Math.min(1, detection.progress)) : null);
+        lastMotionAt = now;
+      }
       const metrics=detection.metrics || {};
       const degrees=value=>Number.isFinite(value) ? Math.round(value)+'°' : '—';
       const percent=value=>Number.isFinite(value) ? Math.round(value*100)+'%' : '—';

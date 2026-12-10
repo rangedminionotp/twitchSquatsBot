@@ -2,6 +2,7 @@
 import http.client
 import json
 import re
+import tempfile
 import threading
 import unittest
 from unittest.mock import patch
@@ -10,6 +11,7 @@ from http.server import ThreadingHTTPServer
 from squat_capture.control_panel import ASSETS, CONTROL_HTML, POPUP_HTML, OVERLAY_HTML, STATIC_ROOT, static_asset
 from squat_capture import twitch_eventsub_listener as server_module
 from squat_capture.twitch_eventsub_listener import EventSubHandler
+from squat_capture.app_stats import PersistentStats
 
 
 class ControlPanelTests(unittest.TestCase):
@@ -85,6 +87,10 @@ class ControlPanelTests(unittest.TestCase):
                                        ('/overlay-key', 200, 'text/html'),
                                        ('/overlay-magenta-key', 200, 'text/html'),
                                        ('/static/control/js/app.js', 200, 'text/javascript'),
+                                       ('/static/control/mascot.png', 200, 'image/png'),
+                                       ('/static/control/squat-cat-original.svg', 200, 'image/svg+xml'),
+                                       ('/static/control/squat-cat.png', 200, 'image/png'),
+                                       ('/static/control/js/squat-cat.js', 200, 'text/javascript'),
                                        ('/static/js/app.js?v=1', 200, 'text/javascript'),
                                        ('/static/css/tokens.css', 200, 'text/css'),
                                        ('/static/../app_config.py', 404, 'text/html')]:
@@ -104,6 +110,35 @@ class ControlPanelTests(unittest.TestCase):
                         self.assertEqual(response.getheader('X-Content-Type-Options'), 'nosniff')
                 finally:
                     connection.close()
+
+            def queue_action(**payload):
+                connection = http.client.HTTPConnection(*server.server_address, timeout=3)
+                try:
+                    connection.request('POST', '/api/queue', json.dumps(payload),
+                                       {'Content-Type': 'application/json'})
+                    response = connection.getresponse()
+                    return response.status, json.loads(response.read())
+                finally:
+                    connection.close()
+
+            with tempfile.TemporaryDirectory() as directory, \
+                 patch.dict('os.environ', {'SQUAT_CAPTURE_DATA_DIR': directory}), \
+                 patch.object(server_module, 'CAMERA_CONTROL') as camera, \
+                 patch.object(server_module, 'OVERLAY_STATE'), \
+                 patch.object(server_module, 'should_trigger_popup_from_riot_check', return_value=(True, '')):
+                camera.snapshot.return_value = {'telemetry': {'camera_live': False}}
+                with patch.object(server_module, 'APP_STATS', PersistentStats()):
+                    self.assertEqual(queue_action(action='add', target=101)[0], 400)
+                    status, queue = queue_action(action='add', target=10)
+                    self.assertEqual(status, 200)
+                    item_id = queue['items'][0]['id']
+                    self.assertEqual(queue_action(action='start')[0], 400)
+                    self.assertEqual(queue_action(action='start', manual=True)[0], 200)
+                    status, queue = queue_action(action='rep', item_id=item_id, delta=1)
+                    self.assertEqual((status, queue['items'][0]['done']), (200, 1))
+                    self.assertEqual(queue_action(action='pause')[0], 200)
+                    status, queue = queue_action(action='rep', item_id=item_id, delta=-1)
+                    self.assertEqual((status, queue['items'][0]['done']), (200, 0))
         finally:
             server.shutdown()
             server.server_close()

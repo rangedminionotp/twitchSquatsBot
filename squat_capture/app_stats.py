@@ -20,6 +20,7 @@ class PersistentStats:
             "completed_squats": 0,
             "stream_id": "",
             "stream_completed": 0,
+            "last_stream_completed": None,
             "capture_sessions": {},
             "support_events": {},
             "activity": [],
@@ -49,6 +50,9 @@ class PersistentStats:
                     self._data["activity"] = loaded["activity"][-100:]
                 self._data["stream_id"] = str(loaded.get("stream_id", ""))
                 self._data["stream_completed"] = max(0, int(loaded.get("stream_completed", 0)))
+                last_completed = loaded.get("last_stream_completed")
+                if type(last_completed) is int and last_completed >= 0:
+                    self._data["last_stream_completed"] = last_completed
                 if isinstance(loaded.get("support_events"), dict):
                     self._data["support_events"] = loaded["support_events"]
                 if isinstance(sessions, dict):
@@ -70,6 +74,7 @@ class PersistentStats:
             return {
                 "owed_squats": self._data["owed_squats"],
                 "completed_squats": self._data["stream_completed"],
+                "last_stream_completed": self._data["stream_completed"] if self._stream_status == "offline" and self._data["stream_id"] else self._data["last_stream_completed"],
                 "stream_status": self._stream_status,
                 "stream_id": self._data["stream_id"],
                 # Compatibility for older capture/overlay pages during a restart.
@@ -78,10 +83,16 @@ class PersistentStats:
 
     def queue_snapshot(self):
         with self._lock:
-            return {"items": copy.deepcopy(self._data["redemption_queue"]), "active": self._queue_active,
+            items = []
+            for stored in self._data["redemption_queue"]:
+                item = {key: stored[key] for key in ("id", "viewer", "title", "target", "done")}
+                if stored.get("rep_effects"):
+                    item["can_undo_rep"] = True
+                items.append(item)
+            return {"items": items, "active": self._queue_active,
                     "run": self._data["queue_runs"][-1] if self._queue_active and self._data["queue_runs"] else None}
 
-    def enqueue(self, redemption_id, viewer, title, target):
+    def enqueue(self, redemption_id, viewer, title, target, *, manual=False):
         """Queue an immediate challenge without increasing future owed reps."""
         if not redemption_id or not isinstance(target, int) or not 1 <= target <= 1000000:
             raise ValueError("Invalid redemption")
@@ -91,7 +102,7 @@ class PersistentStats:
             before = copy.deepcopy(self._data)
             self._data["redemption_ids"][redemption_id] = True
             self._data["redemption_queue"].append({"id": redemption_id, "viewer": viewer, "title": title, "target": target, "done": 0})
-            self._audit("redemption", target, "Challenge queued; total owed unchanged")
+            self._audit("manual_set" if manual else "redemption", target, "Challenge queued; total owed unchanged")
             try:
                 self._save()
             except OSError:
@@ -131,7 +142,8 @@ class PersistentStats:
                 self._data["completed_squats"] += delta
                 if self._stream_status == "live":
                     self._data["stream_completed"] += delta
-                self._data["owed_squats"] = max(0, self._data["owed_squats"] - delta)
+                paid = min(delta, self._data["owed_squats"])
+                self._data["owed_squats"] -= paid
                 sessions[capture_session_id] = count
                 self._audit("capture", delta, "Reps completed; owed reduced (minimum zero)")
                 if queue_run and queue_run in self._data["queue_runs"]:
@@ -139,6 +151,11 @@ class PersistentStats:
                     while remaining and self._data["redemption_queue"]:
                         head = self._data["redemption_queue"][0]
                         used = min(remaining, head["target"] - head["done"])
+                        corrections = head.setdefault("rep_effects", [])
+                        stream_id = self._data["stream_id"] if self._stream_status == "live" else None
+                        corrections.extend([i < paid, stream_id] for i in range(max(0, used - 100), used))
+                        del corrections[:-100]
+                        paid = max(0, paid - used)
                         head["done"] += used
                         remaining -= used
                         if head["done"] == head["target"]:
@@ -159,16 +176,50 @@ class PersistentStats:
                     raise
             return self.snapshot()
 
+    def adjust_current_rep(self, item_id, delta):
+        """Apply a manual rep or undo the last tracked rep of the selected set."""
+        with self._lock:
+            items = self._data["redemption_queue"]
+            if not items or items[0]["id"] != item_id:
+                raise ValueError("The current set changed. Try again.")
+            head = items[0]
+            if type(delta) is not int or delta not in (-1, 1):
+                raise ValueError("Choose +1 or −1 rep")
+            if delta == 1:
+                if not self._queue_active:
+                    raise ValueError("Start the set before counting reps")
+                return self.record_count("manual:" + uuid.uuid4().hex, 1, self._data["queue_runs"][-1])
+            if not head.get("rep_effects"):
+                raise ValueError("There is no tracked rep to undo in this set")
+            before = copy.deepcopy(self._data)
+            paid, stream_id = head["rep_effects"].pop()
+            head["done"] -= 1
+            self._data["owed_squats"] += int(paid)
+            self._data["completed_squats"] = max(0, self._data["completed_squats"] - 1)
+            if stream_id is not None and stream_id == self._data["stream_id"]:
+                self._data["stream_completed"] = max(0, self._data["stream_completed"] - 1)
+            self._audit("manual_rep", -1, "Undid the last rep of the current set")
+            try:
+                self._save()
+            except OSError:
+                self._data = before
+                raise
+            return self.snapshot()
+
     def observe_stream(self, stream_id=None, status="unknown"):
         """A Twitch broadcast ID, not a browser/app restart, defines a session."""
         with self._lock:
             if status == "live" and stream_id and stream_id != self._data["stream_id"]:
                 old_id, old_count = self._data["stream_id"], self._data["stream_completed"]
+                old_last = self._data["last_stream_completed"]
+                if old_id:
+                    self._data["last_stream_completed"] = old_count
                 self._data["stream_id"], self._data["stream_completed"] = stream_id, 0
                 try:
                     self._save()
                 except OSError:
                     self._data["stream_id"], self._data["stream_completed"] = old_id, old_count
+                    self._data["last_stream_completed"] = old_last
                     raise
             self._stream_status = status
             return self.snapshot()

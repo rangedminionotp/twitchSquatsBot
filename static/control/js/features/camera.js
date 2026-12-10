@@ -3,6 +3,8 @@ import {$} from '../render.js';
 import {cameraPresentation} from '../state.js';
 
 export function initCamera(ctx) {
+  const modeSelect = $('cameraModeSelect');
+  let confirmedMode = modeSelect.value;
   document.querySelector('#cameraControlStatus + .hint').textContent = 'Open one camera window, start the camera and use Streamlabs Window Capture. H hides controls. Redeems queue without interrupting you. Start / resume queue begins challenges; Webcam pauses them. Free capture does not start a paused queue.';
   async function cameraControl(mode) {
     try {
@@ -11,6 +13,7 @@ export function initCamera(ctx) {
       } : undefined);
       const t = state.telemetry || {};
       const display = cameraPresentation(state);
+      ctx.updateCountingCamera?.({...state, ready: display.ready});
       $('cameraSummary').textContent = display.detail;
       // Routine state already appears above; show guidance only when actionable.
       $('cameraSummary').hidden = !display.error && (!state.page_connected || display.ready);
@@ -26,9 +29,10 @@ export function initCamera(ctx) {
         'Body: '+(t.actual_mode === 'capture' ? (t.body_detected ? 'detected' : 'not detected') : 'not checking in Webcam'),
         'Saving: '+(!t.storage_ok ? 'local storage unavailable' : t.pending ? 'waiting to sync '+t.pending+' batch(es)' : 'all reps synced')
       ].join('\n') : 'Camera page disconnected · status unavailable';
-      $('cameraWebcam').setAttribute('aria-pressed', String(state.mode === 'webcam'));
-      $('cameraCapture').setAttribute('aria-pressed', String(state.mode === 'capture'));
+      confirmedMode = state.mode;
+      modeSelect.value = confirmedMode;
     } catch (error) {
+      ctx.updateCountingCamera?.(null);
       $('cameraControlStatus').textContent = error.message;
       $('cameraSummary').textContent = 'Camera status unavailable · check the local app connection.';
       $('cameraSummary').hidden = false;
@@ -36,11 +40,15 @@ export function initCamera(ctx) {
       $('liveState').textContent = '○ Camera status unavailable';
       $('liveState').dataset.ready = 'false';
       $('liveState').dataset.error = 'true';
+      modeSelect.value = confirmedMode;
     }
   }
-  $('cameraWebcam').onclick = () => cameraControl('webcam');
-  $('cameraCapture').onclick = () => cameraControl('capture');
+  modeSelect.onchange = async () => {
+    modeSelect.disabled = true;
+    try { await cameraControl(modeSelect.value); }
+    finally { modeSelect.disabled = false; }
+  };
   cameraControl();
-  setInterval(() => cameraControl(), 3000);
+  setInterval(() => { if (!modeSelect.disabled) cameraControl(); }, 3000);
   ctx.cameraControl = cameraControl;
 }

@@ -15,6 +15,10 @@ def render_refresh_page(values):
 
 
 ASSETS = {
+    '/static/control/mascot.png': ('control/mascot.png', 'image/png'),
+    '/static/control/squat-cat.png': ('control/squat-cat.png', 'image/png'),
+    '/static/control/squat-cat-original.svg': ('control/squat-cat-original.svg', 'image/svg+xml'),
+    '/static/control/js/squat-cat.js': ('control/js/squat-cat.js', 'text/javascript; charset=utf-8'),
     '/static/capture/squat-detector.mjs': ('capture/squat-detector.mjs', 'text/javascript; charset=utf-8'),
     '/static/control/js/features/onboarding.js': ('control/js/features/onboarding.js', 'text/javascript; charset=utf-8'),
     "/static/capture/capture.css": ("capture/capture.css", "text/css; charset=utf-8"),

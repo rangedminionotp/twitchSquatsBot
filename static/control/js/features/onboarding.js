@@ -26,6 +26,16 @@ export function initOnboarding(ctx) {
   iconUse.setAttribute('href', '#i-chat');
   twitchIcon.append(iconUse);
   pill.prepend(twitchIcon);
+  const avatar = document.createElement('img');
+  avatar.className = 'header-twitch-avatar';
+  avatar.alt = '';
+  avatar.width = 26;
+  avatar.height = 26;
+  avatar.referrerPolicy = 'no-referrer';
+  avatar.hidden = true;
+  avatar.onload = () => { avatar.hidden = false; };
+  avatar.onerror = () => { avatar.hidden = true; };
+  $('connectionShort').before(avatar);
   pill.setAttribute('role', 'button'); pill.tabIndex = 0;
   pill.onclick = () => jumpTo($('login'));
   pill.onkeydown = event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); pill.click(); } };
@@ -71,7 +81,15 @@ export function initOnboarding(ctx) {
     const unavailable = ['unavailable', 'loading'].includes(account.kind);
     $('onboardingTitle').textContent = unavailable ? (account.kind === 'loading' ? 'Checking your Twitch connection…' : 'Cannot check Twitch right now') : account.kind === 'pending' ? 'Finish connecting on Twitch' : firstRun ? 'Connect Twitch to get started' : 'Restore your Twitch connection';
     $('onboardingDescription').textContent = unavailable ? 'Check that the local app is running. We will retry automatically.' : account.kind === 'pending' ? 'Complete authorization in the Twitch window. Use the link below if it did not open.' : firstRun ? 'Authorize Squat Capture to listen for Channel Point rewards, plus subscriptions and Bits when you enable those rules.' : 'Your counters and queued challenges are preserved. Reconnect to restore Twitch events.';
-    $('connectionShort').textContent = account.label;
+    const settings = latest['/api/settings']?.data?.settings;
+    $('connectionShort').textContent = account.connected ? settings?.broadcaster_login || account.label : account.label;
+    const avatarUrl = account.connected && settings?.broadcaster_login && settings.broadcaster_avatar?.startsWith('https://')
+      ? settings.broadcaster_avatar : null;
+    if (avatar.getAttribute('src') !== avatarUrl) {
+      avatar.hidden = true;
+      if (avatarUrl) avatar.src = avatarUrl;
+      else avatar.removeAttribute('src');
+    }
     const warning = ['interrupted', 'review'].includes(account.kind);
     pill.className = 'connection-pill' + (account.listening ? ' online' : warning ? ' warning' : '');
     pill.title = 'Open Twitch account and connection settings';
@@ -93,9 +111,6 @@ export function initOnboarding(ctx) {
       if ($('loginHelp').parentElement !== hero) hero.querySelector('.permissions').before($('loginHelp'));
     }
     $('setupTriggers').disabled = !account.connected;
-    if (!account.connected) $('queueMessage').textContent = 'Connect Twitch to start queued challenges.';
-    const queue = latest['/api/queue'];
-    $('queueStart').disabled = !account.connected || !queue?.data?.items?.length || !!queue.data.active || !!queue.error;
   }
   ctx.renderAccount = render;
   subscribe(entries => { latest = entries; render(); });

@@ -1,7 +1,7 @@
 import {json} from '../api.js';
 import {$} from '../render.js';
 
-export function initProgress() {
+export function initProgress(ctx) {
   document.querySelector('.stat.owed span').textContent = 'Total owed';
   document.querySelector('.stat.done span').textContent = 'Completed this stream';
   document.querySelector('label[for="completedInput"]').textContent = 'Correct stream completed';
@@ -14,7 +14,11 @@ export function initProgress() {
 
   function renderStats(stats) {
     $('owed').textContent = String(stats.owed_squats || 0);
-    $('completed').textContent = String(stats.completed_squats || 0);
+    $('completed').textContent = stats.stream_status === 'live' ? String(stats.completed_squats ?? 0) : '—';
+    $('lastStream').textContent = stats.last_stream_completed ?? '—';
+    $('streamIndicator').textContent = stats.stream_status === 'live' ? '● Stream live'
+      : stats.stream_status === 'offline' ? '● Stream offline' : '● Stream status unavailable';
+    $('streamIndicator').dataset.live = String(stats.stream_status === 'live');
     for (const [id, key] of [['owedInput', 'owed_squats'], ['completedInput', 'completed_squats']]) {
       if (document.activeElement !== $(id)) $(id).value = String(stats[key] || 0);
     }
@@ -24,7 +28,11 @@ export function initProgress() {
   }
   async function refreshStats() {
     try { renderStats(await json('/api/stats')); }
-    catch { sessionInfo.textContent = 'Counters unavailable · displayed totals may be outdated'; }
+    catch {
+      sessionInfo.textContent = 'Counters unavailable · displayed totals may be outdated';
+      $('streamIndicator').textContent = '● Stream status unavailable';
+      $('streamIndicator').dataset.live = 'false';
+    }
   }
   async function setCounter(field, input) {
     try {
@@ -46,6 +54,7 @@ export function initProgress() {
       setTimeout(() => $('copy').textContent = 'Copy', 1200);
     } catch { $('copy').textContent = 'Select URL to copy'; }
   };
+  ctx.refreshStats = refreshStats;
   refreshStats();
   setInterval(refreshStats, 10000);
 }

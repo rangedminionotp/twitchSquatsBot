@@ -35,6 +35,26 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(reloaded.queue_snapshot()['items'][0]['done'],2)
         self.assertEqual(reloaded.snapshot()['owed_squats'],7)
 
+    def test_manual_rep_reverses_only_its_own_effects(self):
+        self.s.enqueue('manual:a', 'Streamer', 'Manual set', 5, manual=True)
+        self.s.add_support('sub:a', 1)
+        self.s.observe_stream('stream-a', 'live')
+        run = self.s.set_queue_active(True)['run']
+        self.s.record_count('camera:a', 1, run)
+        self.s.adjust_current_rep('manual:a', 1)
+        self.assertEqual(self.s.snapshot()['completed_squats'], 2)
+        self.assertEqual(self.s.queue_snapshot()['items'][0]['done'], 2)
+        self.s.set_queue_active(False)
+        self.s.adjust_current_rep('manual:a', -1)
+        self.assertEqual(self.s.snapshot()['owed_squats'], 0)
+        self.assertEqual(self.s.snapshot()['completed_squats'], 1)
+        self.s.adjust_current_rep('manual:a', -1)
+        self.assertEqual(self.s.snapshot()['owed_squats'], 1)
+        self.assertEqual(self.s.snapshot()['completed_squats'], 0)
+        self.assertEqual(self.s.queue_snapshot()['items'][0]['done'], 0)
+        with self.assertRaises(ValueError):
+            self.s.adjust_current_rep('stale-set', 1)
+
     def test_write_failure_retry(self):
         self.s.set_counters(owed=5)
         with patch.object(self.s,'_save',side_effect=OSError):
