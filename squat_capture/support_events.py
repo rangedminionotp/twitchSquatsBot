@@ -105,7 +105,7 @@ class SupportService:
         with self._lock:
             return list(self.recent)
 
-    def add(self, source, event_id, amount=1, currency=None):
+    def add(self, source, event_id, amount=1, currency=None, *, viewer=None, kind=None, twitch_user_id=None):
         if not event_id:
             self._notice(source, "Ignored: missing event ID")
             return
@@ -118,7 +118,14 @@ class SupportService:
             self._notice(source, result["reason"])
             return
         account = self.config.get("broadcaster_id") if source in ("subs", "bits") else ""
-        snapshot = self.stats.add_support(f"{source}:{account}:{event_id}", result["delta"])
+        contribution = {"viewer": str(viewer or "Anonymous")[:100], "kind": kind or source,
+                        "quantity": str(amount)[:32], "currency": str(currency or "").upper()[:3]}
+        if viewer and isinstance(twitch_user_id, str) and twitch_user_id.isascii() and twitch_user_id.isdecimal():
+            contribution["twitch_user_id"] = twitch_user_id
+            contribution["viewer_key"] = f"twitch:{twitch_user_id}"
+        elif viewer and source in ("streamlabs", "streamelements"):
+            contribution["viewer_key"] = f"{source}:{str(viewer).strip().casefold()[:100]}"
+        snapshot = self.stats.add_support(f"{source}:{account}:{event_id}", result["delta"], contribution=contribution)
         self._notice(source, "Added +" + str(result["delta"]) if snapshot.pop("support_added", False) else "Ignored: duplicate event")
         self.publish(snapshot)
 
@@ -131,12 +138,14 @@ class SupportService:
             self._notice("twitch", "Ignored: different broadcaster")
             return True
         key = payload.get("message_id")
+        viewer = None if event.get("is_anonymous") else event.get("user_name") or event.get("user_login")
+        user_id = event.get("user_id") if viewer else None
         if kind == "channel.subscribe" and not event.get("is_gift"):
-            self.add("subs", key)
+            self.add("subs", key, viewer=viewer, twitch_user_id=user_id)
         elif kind == "channel.subscription.gift":
-            self.add("subs", key, event.get("total", 0))
+            self.add("subs", key, event.get("total", 0), viewer=viewer, kind="gift_subs", twitch_user_id=user_id)
         elif kind == "channel.cheer":
-            self.add("bits", key, event.get("bits", 0))
+            self.add("bits", key, event.get("bits", 0), viewer=viewer, twitch_user_id=user_id)
         return True
 
     def streamlabs(self, event):
@@ -146,7 +155,7 @@ class SupportService:
             if not isinstance(donation, dict) or donation.get("isTest"):
                 continue
             self.add("streamlabs", donation.get("id") or donation.get("_id"),
-                     donation.get("amount"), donation.get("currency", ""))
+                     donation.get("amount"), donation.get("currency", ""), viewer=donation.get("name") if not donation.get("isAnonymous") else None)
 
     def streamelements(self, packet):
         if packet.get("type") != "message" or packet.get("topic") != "channel.tips":
@@ -155,7 +164,8 @@ class SupportService:
         if tip.get("channel") != self.config.get("streamelements_channel") or tip.get("status") != "success" or tip.get("isTest"):
             return
         donation = tip.get("donation", {})
-        self.add("streamelements", tip.get("_id"), donation.get("amount"), donation.get("currency", ""))
+        self.add("streamelements", tip.get("_id"), donation.get("amount"), donation.get("currency", ""),
+                 viewer=(donation.get("username") or donation.get("name") or tip.get("username")) if not donation.get("isAnonymous") else None)
 
     def start(self):
         """Reconfigure only changed provider connections; old workers exit before replacement."""

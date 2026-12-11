@@ -76,6 +76,8 @@ async function refresh() {
       if (document.activeElement !== $('newOwed')) $('newOwed').value = data.user.owed;
       if (!rulesLoaded) {
         for (const [key,id] of Object.entries(ruleFields)) $(id).value = data.rules[key];
+        $('triggerMode').value = data.rules.trigger_mode === 'legacy' ? 'both' : data.rules.trigger_mode;
+        $('legacyRulesNotice').hidden = data.rules.trigger_mode !== 'legacy';
         rulesLoaded = true;
       }
       $('queue').replaceChildren();
@@ -149,7 +151,8 @@ if (!overlay) {
   $('rules').onsubmit = async event => {
     event.preventDefault();
     const values = Object.fromEntries(Object.entries(ruleFields).map(([key,id]) => [key,key==='reward_id' ? $(id).value.trim() : Number($(id).value)]));
-    try { await request('/api/rules', values); $('rulesMessage').textContent = 'Rules saved. Enabled listeners sync within about a minute.'; }
+    values.trigger_mode = $('triggerMode').value;
+    try { await request('/api/rules', values); $('legacyRulesNotice').hidden = true; $('rulesMessage').textContent = 'Rules saved. Enabled listeners sync within about a minute.'; }
     catch (error) { $('rulesMessage').textContent = error.message; }
   };
   $('listenerToggle').onclick = async () => {

@@ -1,6 +1,6 @@
 """Read-only, tenant-bound Helix data. No browser-supplied broadcaster IDs."""
 import threading
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from squat_capture.cloud.oauth import json_request
 
 
@@ -9,6 +9,7 @@ class TwitchData:
         self.store, self.tokens, self.client_id = store, tokens, client_id
         self.stopping = threading.Event()
         self.thread = None
+        self._profile_checks = 0
 
     def get(self, uid, endpoint, query, scope=None):
         if self.tokens.check(uid) != 'connected':
@@ -24,9 +25,22 @@ class TwitchData:
         return [{'id':r['id'],'title':r['title'],'cost':r['cost'],'enabled':r['is_enabled']} for r in rows]
 
     def tick(self):
+        self._profile_checks = (self._profile_checks + 1) % 15
         for uid in self.store.credential_users():
             if self.stopping.is_set():
                 return
+            if self._profile_checks == 1 or not self.store.profile(uid)['avatar_url']:
+                try:
+                    users = self.get(uid, 'users', {'id':uid})['data']
+                    for user in users:
+                        avatar = user.get('profile_image_url')
+                        if user.get('id') == uid and isinstance(avatar, str):
+                            url = urlsplit(avatar)
+                            if url.scheme == 'https' and url.netloc == 'static-cdn.jtvnw.net':
+                                self.store.set_avatar(uid, avatar)
+                                break
+                except Exception:
+                    pass
             try:
                 rows = self.get(uid,'streams',{'user_id':uid})['data']
                 self.store.observe_stream(uid,rows[0] if rows else None)

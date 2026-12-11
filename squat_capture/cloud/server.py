@@ -18,8 +18,18 @@ from squat_capture.cloud.twitch_data import TwitchData
 from squat_capture.cloud.donations import Donations, DonationWorkers
 from squat_capture.cloud.http_safety import BoundedHTTPServer, RateLimiter
 from squat_capture.cloud.community import Community, CommunityConflict
+from squat_capture.control_panel import REACT_ENTRY, REACT_URL, react_page
 
 STATIC = Path(__file__).resolve().parents[2] / 'static' / 'cloud'
+SHARED_UI = {
+    '/static/control/css/tokens.css': 'control/css/tokens.css',
+    '/static/control/css/components.css': 'control/css/components.css',
+    '/static/control/css/layout.css': 'control/css/layout.css',
+    '/static/control/squat-cat.png': 'control/squat-cat.png',
+    '/static/control/squat-cat-original.svg': 'control/squat-cat-original.svg',
+    '/static/control/mascot.png': 'control/mascot.png',
+    '/static/capture/camera.css': 'capture/camera.css',
+}
 
 
 @dataclass(frozen=True)
@@ -110,7 +120,8 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
             model_host = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/'
             policy = (f"script-src 'self' 'wasm-unsafe-eval' {model_host}; connect-src 'self' {model_host} https://storage.googleapis.com/mediapipe-models/; media-src 'self' blob:; worker-src 'self' blob:; "
                       if camera_page else "script-src 'self'; connect-src 'self'; ")
-            self.send_header('Content-Security-Policy', "default-src 'none'; " + policy + "style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+            images = "'self' https://static-cdn.jtvnw.net" if urlsplit(self.path).path == '/dashboard' else "'self'"
+            self.send_header('Content-Security-Policy', "default-src 'none'; " + policy + f"style-src 'self'; img-src {images}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
             self.send_header('Permissions-Policy', 'camera=(self), microphone=()' if camera_page else 'camera=(), microphone=()')
             if not settings.development:
                 self.send_header('Strict-Transport-Security', 'max-age=31536000')
@@ -175,7 +186,7 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
                     self.reply(502, {'error': 'Twitch login failed. Please retry.'}, headers=[clear])
                     return
                 store.logout(self.cookie(session_cookie))
-                self.redirect('/viewer' if purpose == 'viewer' else '/',
+                self.redirect('/viewer' if purpose == 'viewer' else '/dashboard',
                               [clear, self.cookie_header(session_cookie, token, SESSION_SECONDS)])
             elif path == '/api/me':
                 session = store.session(self.cookie(session_cookie))
@@ -245,6 +256,14 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
                 with store.connection() as db:
                     run = challenges.snapshot(db, session['user_id'], run_id) if run_id else None
                 self.reply(200 if run else 404, {'run':run} if run else {'error':'Challenge not found'})
+            elif path in ('/dashboard', '/account'):
+                session_token = self.cookie(session_cookie)
+                session = store.session(session_token)
+                if not session or session['role'] != 'admin':
+                    self.redirect('/?session=expired' if session_token and not session else '/')
+                    return
+                name = 'dashboard.html' if path == '/dashboard' and REACT_ENTRY.is_file() else 'index.html'
+                self.reply(200, (STATIC / name).read_bytes(), 'text/html; charset=utf-8')
             elif path == '/camera':
                 session = store.session(self.cookie(session_cookie))
                 if not session or session['role'] != 'admin':
@@ -252,27 +271,49 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
                     return
                 self.reply(200, (STATIC / 'camera.html').read_bytes(), 'text/html; charset=utf-8')
             elif path == '/viewer':
-                self.reply(200, (STATIC / 'viewer.html').read_bytes(), 'text/html; charset=utf-8')
+                page = react_page((STATIC / 'viewer.html').read_text(encoding='utf-8'))
+                self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8')
             elif path in ('/privacy','/rules'):
-                self.reply(200, (STATIC / (path.removeprefix('/') + '.html')).read_bytes(), 'text/html; charset=utf-8')
+                page = react_page((STATIC / (path.removeprefix('/') + '.html')).read_text(encoding='utf-8'))
+                self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8')
             elif path in ('/assets/camera.js', '/assets/capture-core.mjs', '/assets/pose.mjs', '/assets/camera.css',
                           '/assets/donations.js', '/assets/viewer.js', '/assets/viewer-core.mjs', '/assets/viewer.css',
                           '/assets/legal.css'):
                 name = path.removeprefix('/assets/')
                 mime = 'text/css' if name.endswith('.css') else 'text/javascript'
                 self.reply(200, (STATIC / name).read_bytes(), mime + '; charset=utf-8')
+            elif path == REACT_URL and REACT_ENTRY.is_file():
+                self.reply(200, REACT_ENTRY.read_bytes(), 'text/javascript; charset=utf-8')
+            elif path in SHARED_UI:
+                asset = STATIC.parent / SHARED_UI[path]
+                mime = {'.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml'}[asset.suffix]
+                self.reply(200, asset.read_bytes(), mime)
             elif path.startswith('/api/overlay/'):
-                public = store.overlay(path.removeprefix('/api/overlay/'), include_stream=True)
+                public = store.overlay(path.removeprefix('/api/overlay/'), include_stream=True, include_challenge=True)
                 self.reply(200 if public else 404, public or {'error': 'Overlay link invalid or reset'})
             elif path.startswith('/overlay/'):
                 if not store.overlay(path.removeprefix('/overlay/')):
                     self.reply(404, {'error': 'Overlay link invalid or reset'})
                     return
-                self.reply(200, (STATIC / 'overlay.html').read_bytes(), 'text/html; charset=utf-8')
-            elif path in ('/', '/assets/cloud.js', '/assets/cloud.css'):
-                name, mime = {'/': ('index.html', 'text/html'), '/assets/cloud.js': ('cloud.js', 'text/javascript'),
-                              '/assets/cloud.css': ('cloud.css', 'text/css')}[path]
-                self.reply(200, (STATIC / name).read_bytes(), mime + '; charset=utf-8')
+                page = react_page((STATIC / 'overlay.html').read_text(encoding='utf-8'))
+                self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8')
+            elif path == '/':
+                session_token = self.cookie(session_cookie)
+                session = store.session(session_token)
+                if session and session['role'] == 'admin':
+                    self.redirect('/dashboard')
+                    return
+                page = (STATIC / 'home.html').read_text(encoding='utf-8')
+                expired = not session and (session_token or parse_qs(parsed.query).get('session') == ['expired'])
+                page = page.replace(' hidden>__SESSION_NOTICE__', '>Your session expired. Log in again.' if expired else ' hidden>')
+                headers = [self.cookie_header(session_cookie, '', 0)] if expired and session_token else ()
+                self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8', headers=headers)
+            elif path in ('/assets/cloud.js', '/assets/cloud.css', '/assets/home.css',
+                          '/assets/home.js', '/assets/home-cat.png', '/assets/home-cat-surprised.png',
+                          '/assets/home-sweat-cat.png'):
+                name = path.removeprefix('/assets/')
+                mime = {'.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.png':'image/png'}
+                self.reply(200, (STATIC / name).read_bytes(), mime[Path(name).suffix])
             else:
                 self.reply(404, {'error': 'Not found'})
 

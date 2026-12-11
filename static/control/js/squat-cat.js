@@ -15,6 +15,7 @@ export function createSquatCat(img, original) {
   let animation;
   let stale;
   let blink;
+  let resting = false;
 
   function paint(frame) {
     img.dataset.frame = frame ? String(frame) : '';
@@ -23,23 +24,40 @@ export function createSquatCat(img, original) {
     img.hidden = !useSprite;
     original.hidden = useSprite || !original.naturalWidth;
   }
-  img.addEventListener('load', () => { if (!animation) paint(depthFrame(depth)); });
+  function loaded() { if (!animation) paint(reducedMotion.matches ? 0 : depthFrame(depth)); }
+  img.addEventListener('load', loaded);
+  original.addEventListener('load', loaded);
   paint(0);
   const idle = setInterval(() => {
-    if (document.hidden || reducedMotion.matches || depth !== null || animation || !img.naturalWidth) return;
+    if (resting || document.hidden || reducedMotion.matches || depth !== null || animation || !img.naturalWidth) return;
     paint(17);
     blink = setTimeout(() => { if (!animation) paint(depthFrame(depth)); }, 125);
   }, 6500);
-  window.addEventListener('pagehide', event => {
-    if (event.persisted) return;
+  function destroy() {
     clearInterval(idle);
     clearTimeout(blink);
     clearTimeout(animation);
     clearTimeout(stale);
-  });
+    img.removeEventListener('load', loaded);
+    original.removeEventListener('load', loaded);
+    window.removeEventListener('pagehide', onPageHide);
+  }
+  function onPageHide(event) { if (!event.persisted) destroy(); }
+  window.addEventListener('pagehide', onPageHide);
 
   return {
+    destroy,
+    rest(value) {
+      if (resting === value) return;
+      resting = value;
+      if (!resting) return;
+      depth = null;
+      clearTimeout(stale);
+      clearTimeout(blink);
+      if (!animation) paint(0);
+    },
     follow(value) {
+      if (resting) return;
       depth = Number.isFinite(value) ? value : null;
       clearTimeout(stale);
       if (!animation && !reducedMotion.matches) paint(depthFrame(depth));
@@ -50,11 +68,11 @@ export function createSquatCat(img, original) {
         }, 1000);
       }
     },
-    rep({complete, manual}) {
+    rep({complete, manual, celebrationOnly = false}) {
       clearTimeout(animation);
       animation = undefined;
       const frames = reducedMotion.matches ? [[complete ? 16 : 14, 550]]
-        : [...(manual || depth === null ? [...down, ...up] : []), ...sparkle, ...(complete ? cheer : [])];
+        : [...(!celebrationOnly && (manual || depth === null) ? [...down, ...up] : []), ...sparkle, ...(complete ? cheer : [])];
       function next() {
         const step = frames.shift();
         if (!step) {

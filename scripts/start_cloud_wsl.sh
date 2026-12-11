@@ -26,10 +26,10 @@ done
 if ((${#missing[@]})); then
   echo "Cloud configuration is incomplete: ${missing[*]}"
   echo "Edit $PROJECT_DIR/.env.cloud, then run this script again."
-  echo "Twitch redirect URI: http://127.0.0.1:8090/auth/callback"
+  echo "Twitch redirect URI: http://localhost:8090/auth/callback"
   exit 2
 fi
 
-echo "Squat Capture cloud control panel: http://127.0.0.1:${CLOUD_PORT:-8090}/"
-echo "Viewer Community page: http://127.0.0.1:${CLOUD_PORT:-8090}/viewer"
+echo "Squat Capture cloud control panel: ${CLOUD_ORIGIN:-http://localhost:8090}/"
+echo "Viewer Community page: ${CLOUD_ORIGIN:-http://localhost:8090}/viewer"
 exec .venv/bin/python -m squat_capture.cloud

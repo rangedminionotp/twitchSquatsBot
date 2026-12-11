@@ -43,6 +43,29 @@ class DonationTests(unittest.TestCase):
         self.repo.save('11','streamlabs',{**self.config,'enabled':False})
         self.assertFalse(self.repo.receive('11','streamlabs',self.revision,'one','5','USD'))
 
+    def test_saved_modes_only_change_future_events(self):
+        self.store.set_owed('11', 20)
+        self.store.save_rules('11', {**self.store.rules('11'), 'trigger_mode':'points', 'reward_id':'r', 'reward_reps':4})
+        self.assertFalse(self.repo.receive('11','streamlabs',self.revision,'ignored','5','USD'))
+        sub = {'broadcaster_user_id':'11','is_gift':False}
+        reward = {'broadcaster_user_id':'11','reward':{'id':'r'}}
+        self.store.receive_event('11','channel.subscribe','ignored-sub',sub)
+        self.store.receive_event('11','channel.channel_points_custom_reward_redemption.add','a',{**reward,'id':'a'})
+        self.assertEqual(self.store.profile('11')['owed'],24)
+        self.store.save_rules('11', {**self.store.rules('11'), 'trigger_mode':'both', 'sub_reps':7, 'gift_reps':8, 'bits_reps':9})
+        self.assertFalse(self.repo.receive('11','streamlabs',self.revision,'ignored','5','USD'))
+        self.assertFalse(self.store.receive_event('11','channel.subscribe','ignored-sub',sub))
+        self.assertTrue(self.repo.receive('11','streamlabs',self.revision,'new','5','USD'))
+        self.store.receive_event('11','channel.subscribe','new-sub',sub)
+        self.store.receive_event('11','channel.subscription.gift','gift',{'broadcaster_user_id':'11','total':2})
+        self.store.receive_event('11','channel.cheer','bits',{'broadcaster_user_id':'11','bits':500})
+        self.assertEqual(self.store.profile('11')['owed'],62)
+        self.store.save_rules('11', {**self.store.rules('11'), 'trigger_mode':'paid'})
+        self.store.receive_event('11','channel.channel_points_custom_reward_redemption.add','b',{**reward,'id':'b'})
+        self.assertEqual(self.store.profile('11')['owed'],62)
+        self.assertEqual([row['target'] for row in self.store.queue('11')],[4])
+        self.assertEqual(self.store.profile('22')['owed'],0)
+
     def test_overflow_rolls_back_receipt(self):
         self.store.set_owed('11',1000000000)
         with self.assertRaises(ValueError):self.repo.receive('11','streamlabs',self.revision,'one','5','USD')

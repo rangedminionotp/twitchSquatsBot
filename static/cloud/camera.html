@@ -1,12 +1,54 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Squat Capture · Cloud Camera</title><link rel="stylesheet" href="/assets/cloud.css"><link rel="stylesheet" href="/assets/camera.css"><script type="module" src="/assets/camera.js"></script></head>
-<body><main>
-<header id="controls"><a href="/">← Control panel</a><h1>Camera overlay</h1><p id="account">Checking account…</p>
-<p>Release this camera in Streamlabs first. Open this page in Chrome/Edge and use Window Capture. Keep the window visible. Video stays on this device; Capture downloads a pose model.</p>
-<div class="actions"><button id="start" disabled>Start camera</button><select id="devices" aria-label="Camera device"><option value="">Default camera</option></select><button id="stop" disabled>Camera off</button><button id="capture" disabled>Capture challenge</button><button id="webcam" disabled>Webcam only</button><button id="hide">Hide controls (H)</button></div>
-<p id="status" role="status">Checking session…</p><p id="progress"></p>
-<section id="recovery" hidden><h2>Saved progress needs attention</h2><p id="pending"></p><button id="retry">Retry original report</button><button id="apply">Review and apply saved total</button><button id="discard">Discard unconfirmed report</button><p>Counting is paused. Do not clear site data. Old totals are never silently submitted under a new camera lease.</p></section>
-</header>
-<div class="stage"><video id="video" autoplay playsinline muted></video><div id="hint" role="status">Camera off</div></div>
-<button id="show" hidden>Show controls (H)</button>
-</main></body></html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Squat Capture · Camera Studio</title>
+<link rel="stylesheet" href="/static/capture/camera.css">
+<link rel="stylesheet" href="/assets/camera.css">
+<body class="cloud-studio" data-mirror-preview="true">
+<div class="camera-studio">
+  <header class="studio-header">
+    <span><img src="/static/control/mascot.png" alt="">Squat Capture</span>
+    <a href="/dashboard">Live control ↗</a>
+  </header>
+  <main class="studio-main">
+    <div class="studio-row studio-heading"><h1>Camera monitor</h1><button type="button" id="settings">Settings</button></div>
+    <div class="stage">
+      <video id="video" autoplay muted playsinline></video>
+      <div class="studio-guide" aria-hidden="true"></div>
+      <div class="studio-empty" id="cameraEmpty">
+        <img src="/static/control/squat-cat-original.svg" alt="">
+        <div><h2>Camera off</h2><p>Start the preview to check your squat framing.</p><button id="start" disabled>Start camera</button></div>
+      </div>
+    </div>
+    <div id="controls">
+      <div class="studio-row studio-toolbar"><span id="account">Checking account…</span><button id="stop" disabled>Stop camera</button></div>
+      <div class="camera-tracking-status"><strong id="hint">Camera off</strong><span id="progress"></span></div>
+      <div class="studio-row studio-toolbar"><button id="capture" disabled>Capture challenge</button><button id="webcam" disabled>Webcam only</button></div>
+      <p id="status" role="status">Checking session…</p>
+      <section id="recovery" hidden>
+        <h2>Saved progress needs attention</h2><p id="pending"></p>
+        <button id="retry">Retry original report</button><button id="apply">Review and apply saved total</button>
+        <button id="discard">Discard unconfirmed report</button>
+      </section>
+      <div class="studio-row studio-output"><div><strong>Stream output</strong><small>Camera video stays on this device.</small></div>
+        <button type="button" class="studio-primary" id="streamlabs">Streamlabs setup ↗</button></div>
+    </div>
+    <button id="show" type="button" hidden>Show controls (H)</button>
+  </main>
+  <dialog id="cameraSettings" aria-labelledby="cameraSettingsTitle">
+    <div class="studio-row"><h2 id="cameraSettingsTitle">Camera settings</h2><form method="dialog"><button aria-label="Close settings">×</button></form></div>
+    <label for="devices">Video input</label><select id="devices"><option value="">Default camera</option></select>
+    <label><input type="checkbox" id="mirror" checked> Mirror preview</label>
+    <label><input type="checkbox" id="guide" checked> Show framing guide</label>
+  </dialog>
+  <dialog id="studioOutput" aria-labelledby="studioOutputTitle">
+    <div class="studio-row"><h2 id="studioOutputTitle">Streamlabs setup</h2><form method="dialog"><button aria-label="Close setup">×</button></form></div>
+    <p>Capture the video with Window Capture. Keep this window visible while counting.</p>
+    <button id="hide" type="button">Show video only (H)</button>
+    <p><a href="/dashboard#integrations">Get your counter Overlay URL ↗</a></p>
+  </dialog>
+</div>
+<script type="module" src="/assets/camera.js"></script>
+</body>
+</html>

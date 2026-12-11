@@ -1,2 +1,3 @@
 -r requirements.txt
 cryptography>=46,<51
+tzdata; sys_platform == "win32"

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Squat Capture</title>
+<link rel="stylesheet" href="/assets/home.css"></head><body>
+<header><div class="brand"><img src="/assets/home-cat.png" alt="">Squat Capture</div><a href="/auth/twitch" class="login">Log in</a></header>
+<main><p class="session-notice" role="status" hidden>__SESSION_NOTICE__</p><section class="hero"><div class="copy"><h1>Extra fries?<br><em>Chat ordered extra squats<br><span class="hero-punchline">...instead <img src="/assets/home-sweat-cat.png" alt="Sweating pixel cat"></span></em></h1>
+<p class="intro">Let viewers add squats with subs, gift subs, Bits, donations, or Channel Points. You do the reps on camera. Your pixel cat keeps score.</p>
+<a href="/auth/twitch" class="primary">Continue with Twitch <span aria-hidden="true">↗</span></a></div>
+<div class="studio"><div class="studio-head"><strong>Overlay preview</strong><small>Interactive demo</small></div>
+<div class="scene"><div class="sun"></div><div class="ridge"></div><div class="ridge near"></div><div class="hud"><div class="stats"><img src="/assets/home-cat.png" id="cat" alt=""><div><div class="metric">Squats owed</div><div class="num" id="debt">20</div></div></div><div class="event" aria-live="polite" id="event">Make the cat squat!</div></div></div>
+<div class="demo-controls">
+  <fieldset id="modes"><legend>What adds squats?</legend><div class="choices">
+    <label><input type="radio" name="mode" value="paid"> Paid support only</label>
+    <label><input type="radio" name="mode" value="points"> Channel Points only</label>
+    <label><input type="radio" name="mode" value="both" checked> Both</label>
+  </div></fieldset>
+  <div class="try-event"><label for="sample">Try an event</label><div>
+    <select id="sample"></select>
+    <div class="demo-amount">
+      <label for="demo-reps">Squats per event</label>
+      <div class="demo-stepper">
+        <button type="button" id="demo-minus" aria-label="Decrease squats per event">−</button>
+        <input id="demo-reps" type="number" min="1" max="100000" step="1" value="5" required>
+        <button type="button" id="demo-plus" aria-label="Increase squats per event">+</button>
+      </div>
+    </div>
+    <button type="button" id="add">Add 5 squats</button>
+  </div></div>
+</div></div></section>
+<section class="how" id="how"><h2>How it works</h2><div class="steps"><div><h3>Choose what adds squats</h3><p>Enable paid support, Channel Points, or both. Set how many squats each event adds.</p></div><div><h3>Count your reps</h3><p>Use your camera or count manually during a set.</p></div><div><h3>Add your overlay</h3><p>Place the cat and your counter in your streaming scene.</p></div></div></section></main>
+
+<script type="module" src="/assets/home.js"></script></body></html>

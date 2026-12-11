@@ -81,8 +81,14 @@ class StreamDataTests(unittest.TestCase):
 
     def test_worker_offline_failure_and_cross_user_identity(self):
         client=TwitchData(self.store,Mock(),'client')
-        client.get=Mock(side_effect=[{'data':[]},TimeoutError()])
+        avatar='https://static-cdn.jtvnw.net/jtv_user_pictures/example.png'
+        client.get=Mock(side_effect=[
+            {'data':[{'id':'11','profile_image_url':avatar}]}, {'data':[]},
+            {'data':[{'id':'11','profile_image_url':avatar}]}, TimeoutError(),
+        ])
         client.tick()
+        self.assertEqual(self.store.profile('11')['avatar_url'],avatar)
+        self.assertEqual(self.store.profile('22')['avatar_url'],'')
         self.assertEqual(self.store.stream_summary('11')['state'],'offline')
         self.assertEqual(self.store.stream_summary('22')['state'],'unavailable')
         with self.assertRaises(ValueError):self.store.observe_stream('11',{'id':'bad','user_id':'22','started_at':'date'})

@@ -1,6 +1,7 @@
 """Production preflight must fail closed without exposing secret values."""
 import tempfile
 import unittest
+import os
 from pathlib import Path
 
 from cryptography.fernet import Fernet
@@ -20,6 +21,7 @@ class CloudPreflightTests(unittest.TestCase):
             'CLOUD_ALLOWED_USERS':'11,22','CLOUD_COMMUNITY_OWNER_ID':'11',
             'CLOUD_COMMUNITY_TIMEZONE':'America/Los_Angeles'}
 
+    @unittest.skipUnless(os.name == 'posix', 'Requires POSIX directory permissions')
     def test_valid_beta_configuration_passes_and_hides_secrets(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory);root.chmod(0o700)

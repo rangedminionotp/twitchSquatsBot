@@ -47,6 +47,8 @@ function updateButtons() {
   $('start').disabled=busy || !uid || !!stream;
   $('devices').disabled=!!stream || busy;
   $('stop').disabled=!stream;
+  $('cameraEmpty').hidden=!!stream;
+  video.closest('.stage').classList.toggle('studio-active', !!stream);
   $('capture').disabled=busy || !uid || !stream || !storageOk || !!items.length || mode==='capture';
   $('webcam').disabled=!stream;
   $('recovery').hidden=!items.length;
@@ -105,7 +107,9 @@ $('start').onclick=()=>action(async()=>{
   if (mark!==generation) { acquired.getTracks().forEach(t=>t.stop()); return; }
   stream=acquired; video.srcObject=stream;
   stream.getVideoTracks()[0].addEventListener('ended',()=>stop());
-  await video.play(); await devices();
+  try { await video.play(); }
+  catch (error) { stop(); throw error; }
+  await devices().catch(error => message(error.message));
   $('hint').textContent='Webcam · not counting'; message('Camera ready. Webcam mode does not change counters.');
 });
 $('stop').onclick=stop;
@@ -144,7 +148,11 @@ $('discard').onclick=()=>action(async()=>{
   outbox.discard(item); message('Unconfirmed report discarded. Server totals are unchanged.');
 });
 function clean() { const hidden=!$('controls').hidden; $('controls').hidden=hidden; $('show').hidden=!hidden; document.body.classList.toggle('clean',hidden); }
-$('hide').onclick=clean; $('show').onclick=clean;
+$('settings').onclick=()=>$('cameraSettings').showModal();
+$('streamlabs').onclick=()=>$('studioOutput').showModal();
+$('mirror').onchange=event=>{document.body.dataset.mirrorPreview=String(event.target.checked);};
+$('guide').onchange=event=>{document.querySelector('.studio-guide').hidden=!event.target.checked;};
+$('hide').onclick=()=>{$('studioOutput').close();clean();}; $('show').onclick=clean;
 document.addEventListener('keydown',event=>{ if (event.key.toLowerCase()==='h' && !['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName)) clean(); });
 document.addEventListener('visibilitychange',()=>{ if (document.hidden) { halt('Capture paused because the camera window became hidden. Keep it visible and select Capture to resume.'); updateButtons(); } });
 window.addEventListener('pagehide',stop);
@@ -175,7 +183,7 @@ function frame(now) {
     lastInference=now; lastFrame=video.currentTime;
     const points=model.detectForVideo(video,now).landmarks[0];
     const angle=kneeAngle(points,video.videoWidth,video.videoHeight);
-    $('hint').textContent=angle===null ? 'Person not detected · show shoulders and full leg' : `${Math.round(angle)}° · ${detector.phase==='up'?'Stand tall':'Stand → squat → stand'}`;
+    $('hint').textContent=angle===null ? 'Keep your shoulders and one full leg in frame' : 'Ready to count';
     if (!detector.update(angle,now)) return;
     if (performance.now()>=until) { halt('Lease expired during detection. This rep was not recorded.'); return; }
     const report={run_id:run.id,lease,count:run.accepted+1};

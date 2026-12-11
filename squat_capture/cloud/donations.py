@@ -64,11 +64,13 @@ class Donations:
             if not row or row['config']!=revision:return False  # stale worker cannot add after reconfiguration
             config=json.loads(self.store.cipher.decrypt(row['config']))
             if not config['enabled'] or currency!=config['currency']:return False
-            delta=int(amount//Decimal(config['unit']))*config['squats']
+            rules=db.execute('SELECT trigger_mode FROM rules WHERE user_id=?',(uid,)).fetchone()
+            paid_enabled=not rules or rules['trigger_mode']!='points'
+            delta=int(amount//Decimal(config['unit']))*config['squats'] if paid_enabled else 0
             if delta>1000000000:return False
             changed=db.execute('INSERT OR IGNORE INTO event_receipts VALUES(?,?,?,?,?)',
                                (uid,source+':'+str(event_id),source,delta,time.time())).rowcount
-            if not changed:return False
+            if not changed or not paid_enabled:return False
             if not db.execute('UPDATE users SET owed=owed+? WHERE id=? AND owed+?<=1000000000',(delta,uid,delta)).rowcount:
                 raise ValueError('Counter limit reached')  # rollback receipt as well
             return True
@@ -81,7 +83,7 @@ class TenantSupport(SupportService):
         super().__init__(config,None,lambda *_:None)
         self.repository,self.uid,self.source,self.revision=repository,uid,source,revision
 
-    def add(self, source, event_id, amount=1, currency=None):
+    def add(self, source, event_id, amount=1, currency=None, *, viewer=None):
         if source==self.source:
             self.repository.receive(self.uid,source,self.revision,event_id,amount,currency)
 

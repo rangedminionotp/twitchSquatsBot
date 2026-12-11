@@ -41,7 +41,7 @@ def main():
     owner = saved.get('CLOUD_COMMUNITY_OWNER_ID') or public.get('broadcaster_id', '')
     values = {
         'CLOUD_DEV': '1',
-        'CLOUD_ORIGIN': 'http://127.0.0.1:8090',
+        'CLOUD_ORIGIN': 'http://localhost:8090',
         'CLOUD_PORT': '8090',
         'CLOUD_ALLOWED_USERS': owner,
         'CLOUD_COMMUNITY_OWNER_ID': owner,
@@ -60,7 +60,7 @@ def main():
             values[key] = os.environ[key]
     lines = [
         '# Local private cloud configuration. Ignored by Git; never share this file.',
-        '# Twitch redirect URI: http://127.0.0.1:8090/auth/callback',
+        '# Twitch redirect URI: http://localhost:8090/auth/callback',
         *(f'{key}={values[key]}' for key in ORDER),
         '',
     ]

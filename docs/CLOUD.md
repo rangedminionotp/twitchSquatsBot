@@ -84,16 +84,16 @@ is discovered during validation. Existing read-only overlay links remain valid.
 1. Use the project's virtual environment and install `requirements-cloud.txt`.
 2. Create a **separate confidential web application** in the Twitch developer
    console. The local app's public/device-flow Client ID is not the cloud client.
-   Register `http://127.0.0.1:8090/auth/callback` exactly for development.
+   Register `http://localhost:8090/auth/callback` exactly for development.
 3. Supply environment variables listed in `.env.cloud.example`. This is a template;
    the server does **not** automatically load `.env` files. Do not paste secrets in
    screenshots, Git commits or issue reports. Use an environment/secret manager.
 4. Generate a Fernet key once, store it securely separately from the database,
    and keep it stable across restarts. Losing it makes stored credentials unreadable.
-5. Run `python -m squat_capture.cloud`, then open `http://127.0.0.1:8090`.
+5. Run `python -m squat_capture.cloud`, then open `http://localhost:8090`.
 6. To test Viewer contributions, sign in once as the broadcaster, set
    `CLOUD_COMMUNITY_OWNER_ID` to that numeric Twitch ID, restart, then open
-   `http://127.0.0.1:8090/viewer`. See [the Viewer guide](VIEWER_COMMUNITY.md).
+   `http://localhost:8090/viewer`. See [the Viewer guide](VIEWER_COMMUNITY.md).
 7. Sign in, change the manual owed total, generate an overlay URL and add it to
    OBS as a Browser Source. Resetting the URL revokes the previous one. Treat it
    as private: it grants read access but does not grant control access.
@@ -152,6 +152,16 @@ credentials; provider OAuth onboarding is not implemented.
 
 ## Remaining work before inviting streamers
 
+With the React bundle built (`npm --prefix frontend ci`, then
+`npm --prefix frontend run build`), broadcaster sign-in opens `/dashboard`.
+Live control reads the signed-in broadcaster's existing cloud state.
+Prepare a queued challenge or free set, open `/camera`, start the camera and
+select Capture challenge. Camera Studio runs pose inference locally and sends
+only cumulative rep counts through the existing per-run capture protocol.
+In **Streamlabs**, create a personal read-only Overlay URL. To capture camera
+video, use Window Capture with Camera Studio's video-only mode. Twitch reward
+rules, event listening and account data are available under Account settings.
+
 1. Validate token lifecycle with a real confidential Twitch test application.
    Automated tests use provider mocks only. The current maintenance loop is for
    a small single-instance preview; it is not a distributed job scheduler.
@@ -164,8 +174,8 @@ credentials; provider OAuth onboarding is not implemented.
    a worker. See [camera usage and protocol](CLOUD_CAPTURE.md).
 4. Validate `/viewer` with two Twitch accounts and real phone/desktop cameras,
    including calibration, refresh/retry, daily rollover, flags and revocation.
-5. Reuse the full control UI only after its APIs are tenant-aware. Do not route
-   cloud requests into the local singleton-based handler.
+5. Test React Live control, Camera Studio and the read-only overlay together.
+   Exercise paused sets, refresh recovery and overlay URL rotation.
 6. Review and exercise the supplied HTTPS proxy/service templates, backup restore,
    enrollment and deletion flow in a deployment security review. These are not
    deployed or verified on a production host. See [deployment reference](CLOUD_DEPLOY.md).

@@ -3,6 +3,58 @@ const snapshots = {};
 const listeners = new Set();
 const tracked = new Set(['/api/settings', '/api/diagnostics', '/api/camera', '/api/queue']);
 
+export function supportLabel({kind, quantity, currency}) {
+  if (kind === 'subs') return `${quantity} sub${Number(quantity) === 1 ? '' : 's'}`;
+  if (kind === 'gift_subs') return `${quantity} gift sub${Number(quantity) === 1 ? '' : 's'}`;
+  if (kind === 'bits') return `${quantity} Bits`;
+  if (currency === 'USD' && Number.isFinite(Number(quantity))) {
+    return `${Number(quantity).toLocaleString('en-US', {style:'currency', currency:'USD'})} donation`;
+  }
+  return `${currency} ${quantity} donation`.trim();
+}
+
+export const supporterArt = {
+  chevron:'m6 9 6 6 6-6',
+  crown:'M2 6h3v3h3V4h4v5h3V6h3v8H2zm0 9h16v2H2z',
+};
+
+// Shared artwork for both console renderers. Provider data is never SVG markup.
+export function supportIconPath(kind) {
+  switch (kind) {
+    case 'subs': return 'm12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z';
+    case 'gift_subs': return 'M3 8h18v4H3zM5 12v8h14v-8M12 8v12M12 8C6 9 5 4 8 4c2 0 4 4 4 4s2-4 4-4c3 0 2 5-4 4z';
+    case 'bits': return 'm12 2 8 9-8 11-8-11zM4 11l8 4 8-4M12 2v13';
+    default: return 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v10m2.5-8h-3.7a1.5 1.5 0 0 0 0 3h2.4a1.5 1.5 0 0 1 0 3H9.5';
+  }
+}
+
+export function sessionSupportData(stats) {
+  const rows = stats?.session_support || [];
+  const viewers = new Map();
+  rows.forEach((row, index) => {
+    const viewer = row.viewer?.trim() || 'Anonymous';
+    const name = viewer.toLowerCase();
+    const key = name === 'anonymous' ? `anonymous:${index}` : `viewer:${name}`;
+    if (!viewers.has(key)) viewers.set(key, {key, viewer, added:0, events:[]});
+    const group = viewers.get(key);
+    if (row.twitch_user_id && !group.twitchUserId) group.twitchUserId = row.twitch_user_id;
+    group.added += row.added;
+    group.events.push({...row, label:supportLabel(row), iconPath:supportIconPath(row.kind), key:`${row.time || 'event'}-${index}`});
+  });
+  const ranked = [...viewers.values()].sort((a,b) => b.added - a.added);
+  if (ranked[0] && ranked[0].viewer.toLowerCase() !== 'anonymous') ranked[0].topSupporter = true;
+  return {added:stats?.session_added, viewers:ranked};
+}
+
+export function supporterSummary(viewerCount, added) {
+  return `${viewerCount} ${viewerCount === 1 ? 'viewer' : 'viewers'} · +${added ?? 0} squats`;
+}
+
+export function supporterAvatarsUrl(viewers) {
+  const ids = [...new Set(viewers.map(group => group.twitchUserId).filter(Boolean))].slice(0, 100).sort();
+  return ids.length ? `/api/supporter-avatars?${new URLSearchParams(ids.map(id => ['id', id]))}` : '';
+}
+
 export function recordResponse(path, data, error = null) {
   if (!tracked.has(path)) return;
   snapshots[path] = {data, error, time: Date.now()};

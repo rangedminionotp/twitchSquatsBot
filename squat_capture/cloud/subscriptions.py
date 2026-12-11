@@ -14,8 +14,13 @@ SCOPES = {REDEMPTION:'channel:read:redemptions','channel.subscribe':'channel:rea
 
 
 def desired(rules):
-    return {kind for kind,on in [(REDEMPTION,bool(rules['reward_id'])),('channel.subscribe',rules['sub_reps']),
-                                 ('channel.subscription.gift',rules['gift_reps']),('channel.cheer',rules['bits_reps'])] if on}
+    mode = rules.get('trigger_mode')
+    kinds = {REDEMPTION} if mode != 'paid' and rules['reward_id'] else set()
+    if mode != 'points':
+        kinds.update(kind for kind,on in [('channel.subscribe',rules['sub_reps']),
+                     ('channel.subscription.gift',rules['gift_reps']),
+                     ('channel.cheer',rules['bits_reps'] or rules.get('bits_bundle_reps'))] if on)
+    return kinds
 
 
 class EventSubAPI:

@@ -154,6 +154,8 @@ class CloudTests(unittest.TestCase):
         status, body, headers = self.call('/camera',token=self.a)
         self.assertEqual(status,200)
         self.assertIn(b'Capture challenge',body)
+        self.assertIn(b'Camera Studio',body)
+        self.assertEqual(self.call('/static/capture/camera.css')[0],200)
         camera_policy = dict(headers)['Content-Security-Policy']
         self.assertIn('wasm-unsafe-eval',camera_policy)
         self.assertNotIn("'unsafe-eval'",camera_policy)
@@ -163,6 +165,15 @@ class CloudTests(unittest.TestCase):
         for asset in ('camera.js','capture-core.mjs','pose.mjs','camera.css','viewer.js','viewer-core.mjs','viewer.css'):
             self.assertEqual(self.call('/assets/'+asset)[0],200)
         self.assertEqual(self.call('/assets/../camera.html')[0],404)
+
+    def test_react_console_requires_broadcaster_session(self):
+        with patch('squat_capture.cloud.server.REACT_ENTRY') as entry:
+            entry.is_file.return_value = True
+            self.assertEqual(self.call('/dashboard')[0],303)
+            viewer = self.store.login({'user_id':'33','login':'viewer'}, {'access_token':'TEST'}, role='viewer')
+            self.assertEqual(self.call('/dashboard',token=viewer)[0],303)
+            self.assertIn(b'data-surface="cloud-console"',self.call('/dashboard',token=self.a)[1])
+            self.assertEqual(self.call('/account',token=self.a)[0],200)
 
     def test_capture_run_inspection_requires_owner(self):
         self.store.save_rules('11',{**self.store.rules('11'),'reward_id':'reward'})
@@ -187,7 +198,7 @@ class CloudTests(unittest.TestCase):
         token = self.store.rotate_overlay('11')
         status, raw, _ = self.call('/api/overlay/'+token)
         self.assertEqual(status,200)
-        self.assertEqual(json.loads(raw),{'owed':37,'lifetime':0,'stream':{'state':'checking','completed':0}})
+        self.assertEqual(json.loads(raw),{'owed':37,'lifetime':0,'stream':{'state':'checking','completed':0},'challenge':None})
         self.assertEqual(self.call('/api/owed','POST',token,{'owed':12})[0],401)
         self.assertEqual(self.call('/overlay/'+token)[0],200)
         new = self.store.rotate_overlay('11')
@@ -195,6 +206,18 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.call('/api/overlay/'+new)[0],200)
         bob = self.store.rotate_overlay('22')
         self.assertEqual(self.store.overlay(bob)['owed'],0)
+
+    def test_overlay_shows_only_its_owners_challenge_counts(self):
+        alice_overlay = self.store.rotate_overlay('11')
+        bob_overlay = self.store.rotate_overlay('22')
+        _, raw, _ = self.call('/api/capture/free','POST',self.a,{'request_id':'overlay-free','target':5})
+        run = json.loads(raw)['challenge']['id']
+        _, raw, _ = self.call('/api/capture/claim','POST',self.a,{'run_id':run,'page_id':'camera'})
+        lease = json.loads(raw)['lease']
+        self.assertEqual(self.call('/api/capture/progress','POST',self.a,{'run_id':run,'lease':lease,'count':2})[0],200)
+        self.assertEqual(json.loads(self.call('/api/overlay/'+alice_overlay)[1])['challenge'],
+                         {'done':2,'target':5,'status':'active'})
+        self.assertIsNone(json.loads(self.call('/api/overlay/'+bob_overlay)[1])['challenge'])
 
     def test_tokens_encrypted_sessions_and_overlay_hashed(self):
         token = self.store.rotate_overlay('11')
@@ -259,7 +282,7 @@ class CloudTests(unittest.TestCase):
         self.oauth.exchange.assert_not_called()
         status,_,headers = self.call(path,headers={'Cookie':cookie})
         self.assertEqual(status,303)
-        self.assertEqual(dict(headers)['Location'],'/')
+        self.assertEqual(dict(headers)['Location'], '/dashboard')
         session_headers = [v for k,v in headers if k=='Set-Cookie' and v.startswith('sc_session=')]
         self.assertEqual(len(session_headers),1)
         self.assertIn('HttpOnly',session_headers[0]); self.assertIn('SameSite=Lax',session_headers[0])
@@ -389,10 +412,25 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.call('/assets/server.py')[0],404)
 
     def test_broadcaster_page_includes_community_moderation(self):
-        status,body,_ = self.call('/')
+        status,body,_ = self.call('/account',token=self.a)
         self.assertEqual(status,200)
         self.assertIn(b'id="communityAdmin"',body)
         self.assertIn(b'/viewer',body)
+
+    def test_product_home_demo_and_session_routing(self):
+        status, body, _ = self.call('/')
+        self.assertEqual(status,200)
+        self.assertIn(b'Add 5 squats',body)
+        self.assertEqual(body.count(b'href="/auth/twitch"'),2)
+        self.assertNotIn(b'Your session expired',body)
+        self.assertNotIn(b'<script>',body)
+        for path in ('/assets/home.js','/assets/home.css','/assets/home-cat.png','/assets/home-cat-surprised.png'):
+            self.assertEqual(self.call(path)[0],200)
+        status, _, headers = self.call('/',token=self.a)
+        self.assertEqual((status,dict(headers)['Location']),(303,'/dashboard'))
+        status, body, _ = self.call('/',token='invalid-session')
+        self.assertEqual(status,200)
+        self.assertIn(b'Your session expired. Log in again.',body)
 
     def test_oauth_failures_do_not_leak_provider_response(self):
         state,binding = self.store.start_oauth()

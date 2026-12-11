@@ -77,6 +77,8 @@ class Store:
                 db.execute('ALTER TABLE rules ADD COLUMN bits_bundle_unit INTEGER NOT NULL DEFAULT 1000')
             if 'bits_bundle_reps' not in columns:
                 db.execute('ALTER TABLE rules ADD COLUMN bits_bundle_reps INTEGER NOT NULL DEFAULT 0')
+            if 'trigger_mode' not in columns:
+                db.execute("ALTER TABLE rules ADD COLUMN trigger_mode TEXT NOT NULL DEFAULT 'legacy'")
             session_columns = {row['name'] for row in db.execute('PRAGMA table_info(sessions)')}
             if 'role' not in session_columns:
                 db.execute("ALTER TABLE sessions ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'")
@@ -84,6 +86,8 @@ class Store:
             if 'purpose' not in oauth_columns:
                 db.execute("ALTER TABLE oauth_states ADD COLUMN purpose TEXT NOT NULL DEFAULT 'admin'")
             user_columns = {row['name'] for row in db.execute('PRAGMA table_info(users)')}
+            if 'avatar_url' not in user_columns:
+                db.execute("ALTER TABLE users ADD COLUMN avatar_url TEXT NOT NULL DEFAULT ''")
             if 'has_credentials' not in user_columns:
                 # Accounts created before this migration were operator accounts
                 # and already have a stored Twitch credential bundle.
@@ -306,10 +310,14 @@ class Store:
 
     def profile(self, uid):
         with self.connection() as db:
-            row = db.execute('SELECT id,login,owed,lifetime FROM users WHERE id=?', (uid,)).fetchone()
+            row = db.execute('SELECT id,login,owed,lifetime,avatar_url FROM users WHERE id=?', (uid,)).fetchone()
             if not row:
                 raise ValueError('Unknown user')
             return dict(row)
+
+    def set_avatar(self, uid, url):
+        with self.connection() as db:
+            db.execute('UPDATE users SET avatar_url=? WHERE id=? AND has_credentials=1', (url, uid))
 
     def observe_stream(self, uid, stream):
         with self.connection() as db:
@@ -349,7 +357,7 @@ class Store:
                        'ON CONFLICT(user_id) DO UPDATE SET hash=excluded.hash', (digest(token), uid))
         return token
 
-    def overlay(self, token, include_stream=False):
+    def overlay(self, token, include_stream=False, include_challenge=False):
         with self.connection() as db:
             row = db.execute('SELECT users.id,owed,lifetime FROM users JOIN overlays ON users.id=overlays.user_id '
                              'WHERE overlays.hash=?', (digest(token),)).fetchone()
@@ -359,6 +367,13 @@ class Store:
             if include_stream:
                 summary = self.stream_summary(row['id'])
                 result['stream'] = {key:summary[key] for key in ('state','completed')}
+            if include_challenge:
+                challenge = db.execute(
+                    "SELECT r.status,c.done,c.target FROM capture_runs r JOIN challenges c ON c.seq=r.challenge_seq "
+                    "WHERE r.user_id=? AND r.status IN ('active','paused')",
+                    (row['id'],),
+                ).fetchone()
+                result['challenge'] = dict(challenge) if challenge else None
             return result
 
     def rules(self, uid):
@@ -371,10 +386,13 @@ class Store:
     def save_rules(self, uid, values):
         expected = {'reward_id','reward_reps','sub_reps','gift_reps','bits_unit','bits_reps'}
         bundles = {'bits_bundle_unit','bits_bundle_reps'}
-        if not expected <= set(values) or set(values) - expected - bundles:
+        if not expected <= set(values) or set(values) - expected - bundles - {'trigger_mode'}:
             raise ValueError('Unexpected rule fields')
         # Old clients may omit bundle fields; do not silently erase a saved rule.
         saved = self.rules(uid)
+        mode = values.get('trigger_mode', saved['trigger_mode'])
+        if mode not in ('paid', 'points', 'both', saved['trigger_mode']):
+            raise ValueError('Invalid trigger mode')
         values = {**{key: saved[key] for key in bundles}, **values}
         if not isinstance(values['reward_id'], str) or len(values['reward_id']) > 100:
             raise ValueError('Invalid reward ID')
@@ -384,8 +402,8 @@ class Store:
                 raise ValueError('Invalid rule value')
         bits_squats(0, values['bits_unit'], values['bits_reps'], values['bits_bundle_unit'], values['bits_bundle_reps'])
         with self.connection() as db:
-            db.execute('UPDATE rules SET reward_id=?,reward_reps=?,sub_reps=?,gift_reps=?,bits_unit=?,bits_reps=?,bits_bundle_unit=?,bits_bundle_reps=? WHERE user_id=?',
-                       tuple(values[k] for k in ('reward_id','reward_reps','sub_reps','gift_reps','bits_unit','bits_reps','bits_bundle_unit','bits_bundle_reps')) + (uid,))
+            db.execute('UPDATE rules SET reward_id=?,reward_reps=?,sub_reps=?,gift_reps=?,bits_unit=?,bits_reps=?,bits_bundle_unit=?,bits_bundle_reps=?,trigger_mode=? WHERE user_id=?',
+                       tuple(values[k] for k in ('reward_id','reward_reps','sub_reps','gift_reps','bits_unit','bits_reps','bits_bundle_unit','bits_bundle_reps')) + (mode, uid))
         return self.rules(uid)
 
     def queue(self, uid):
@@ -405,6 +423,7 @@ class Store:
                 raise ValueError('Broadcaster mismatch')
             db.execute('INSERT OR IGNORE INTO rules(user_id) VALUES(?)', (uid,))
             rule = dict(db.execute('SELECT * FROM rules WHERE user_id=?', (uid,)).fetchone())
+            mode = rule['trigger_mode']
             target = 0
             key = kind + ':' + message_id
             amount = 0
@@ -412,9 +431,10 @@ class Store:
                 if not isinstance(event.get('id'), str) or not event['id']:
                     raise ValueError('Missing redemption ID')
                 key = 'redemption:' + event['id']
-                if rule['reward_id'] and event.get('reward', {}).get('id') == rule['reward_id']:
-                    # Channel Points schedule reps, not additional future debt.
+                if mode != 'paid' and rule['reward_id'] and event.get('reward', {}).get('id') == rule['reward_id']:
                     target = rule['reward_reps']
+                    if mode in ('points', 'both'):
+                        amount = target
             elif kind == 'channel.subscribe':
                 if type(event.get('is_gift')) is not bool:
                     raise ValueError('Missing gift flag')
@@ -429,6 +449,8 @@ class Store:
                     quantity, rule['bits_unit'], rule['bits_reps'], rule['bits_bundle_unit'], rule['bits_bundle_reps'])
             else:
                 raise ValueError('Unsupported event')
+            if mode == 'points' and kind != 'channel.channel_points_custom_reward_redemption.add':
+                amount = 0
             if amount > 1000000000:
                 raise ValueError('Event exceeds counter limit')
             receipt = db.execute('INSERT OR IGNORE INTO event_receipts VALUES(?,?,?,?,?)',
