@@ -38,6 +38,16 @@ class CameraTests(unittest.TestCase):
         self.assertNotIn('token',str(status))
         self.assertEqual(status['telemetry']['pending'],2)
 
+    def test_explicit_takeover_and_owner_only_release(self):
+        camera = CameraControl()
+        camera.update({'heartbeat': True, 'page_id': 'a'})
+        self.assertFalse(camera.update({'heartbeat': True, 'page_id': 'b'})['owns_camera'])
+        self.assertTrue(camera.update({'heartbeat': True, 'page_id': 'b', 'takeover': True})['owns_camera'])
+        self.assertFalse(camera.owns('a'))
+        self.assertTrue(camera.update({'release': True, 'page_id': 'a'})['page_connected'])
+        self.assertFalse(camera.update({'release': True, 'page_id': 'b'})['page_connected'])
+        self.assertTrue(camera.update({'heartbeat': True, 'page_id': 'c'})['owns_camera'])
+
     def test_camera_error_codes_are_bounded(self):
         camera = CameraControl()
         for code in ('permission_denied', 'camera_unavailable', 'model_failed', 'private detail'):

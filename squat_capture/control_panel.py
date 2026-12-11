@@ -5,6 +5,7 @@ import re
 STATIC_ROOT = Path(__file__).resolve().parent.parent / "static"
 CONTROL_HTML = (STATIC_ROOT / "control/index.html").read_text(encoding="utf-8")
 POPUP_HTML = (STATIC_ROOT / "capture/index.html").read_text(encoding="utf-8")
+CAMERA_FEED_HTML = (STATIC_ROOT / "capture/feed.html").read_text(encoding="utf-8")
 OVERLAY_HTML = (STATIC_ROOT / "overlay/index.html").read_text(encoding="utf-8")
 REFRESH_HTML = (STATIC_ROOT / "overlay/refresh.html").read_text(encoding="utf-8")
 
@@ -22,6 +23,9 @@ ASSETS = {
     '/static/capture/squat-detector.mjs': ('capture/squat-detector.mjs', 'text/javascript; charset=utf-8'),
     '/static/control/js/features/onboarding.js': ('control/js/features/onboarding.js', 'text/javascript; charset=utf-8'),
     "/static/capture/capture.css": ("capture/capture.css", "text/css; charset=utf-8"),
+    "/static/capture/monitor.js": ("capture/monitor.js", "text/javascript; charset=utf-8"),
+    "/static/capture/feed.js": ("capture/feed.js", "text/javascript; charset=utf-8"),
+    "/static/capture/feed-peer.js": ("capture/feed-peer.js", "text/javascript; charset=utf-8"),
     "/static/capture/capture.js": ("capture/capture.js", "text/javascript; charset=utf-8"),
     "/static/overlay/overlay.css": ("overlay/overlay.css", "text/css; charset=utf-8"),
     "/static/overlay/overlay.js": ("overlay/overlay.js", "text/javascript; charset=utf-8"),

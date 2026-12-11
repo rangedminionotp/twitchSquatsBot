@@ -15,7 +15,8 @@ from urllib.parse import urlparse
 
 from squat_capture.app_config import APP_CONFIG
 from squat_capture.app_stats import APP_STATS
-from squat_capture.control_panel import CONTROL_HTML, POPUP_HTML, OVERLAY_HTML, static_asset, render_refresh_page
+from squat_capture.control_panel import CAMERA_FEED_HTML, CONTROL_HTML, POPUP_HTML, OVERLAY_HTML, static_asset, render_refresh_page
+from squat_capture.camera_feed import CAMERA_FEED, SIGNAL_PATH
 from squat_capture.camera_overlay import CAMERA_CONTROL
 from squat_capture.twitch_eventsub_websocket import TwitchService
 from squat_capture.support_events import SupportService
@@ -755,8 +756,8 @@ class EventSubHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.safe_write(body)
 
-    def serve_popup_page(self):
-        html = POPUP_HTML.encode("utf-8")
+    def serve_popup_page(self, page=POPUP_HTML):
+        html = page.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
@@ -891,6 +892,12 @@ class EventSubHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed_path = urlparse(self.path)
+        if parsed_path.path == SIGNAL_PATH:
+            self.serve_camera_signaling()
+            return
+        if parsed_path.path == "/camera-feed":
+            self.serve_popup_page(CAMERA_FEED_HTML)
+            return
         if parsed_path.path == "/api/web-config":
             self.send_json_response(200, {
                 "popupEventsPath": POPUP_EVENTS_PATH,
@@ -1016,8 +1023,32 @@ class EventSubHandler(BaseHTTPRequestHandler):
         self.send_response(404)
         self.end_headers()
 
+    def serve_camera_signaling(self):
+        host = self.headers.get("Host", "")
+        if host.partition(":")[0] not in ("127.0.0.1", "localhost") or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin"):
+            self.send_json_response(403, {"error": "Camera feed requires a local origin"})
+            return
+        try:
+            payload = None
+            if self.command == "POST":
+                if (self.headers.get("Origin") not in (None, f"http://{host}") or
+                        self.headers.get_content_type() != "application/json" or
+                        not 0 < int(self.headers.get("Content-Length", "0")) <= 20000):
+                    self.send_json_response(400, {"error": "Invalid signaling request"})
+                    return
+                payload = self.read_json_body()
+                if not isinstance(payload, dict):
+                    raise ValueError("Expected a signaling message")
+            rows = CAMERA_FEED.exchange(self.headers.get("X-Camera-Feed-Key", ""), payload)
+            self.send_json_response(200, {"sessions": rows})
+        except (ValueError, TypeError) as error:
+            self.send_json_response(400, {"error": str(error)})
+
     def do_POST(self):
         parsed_path = urlparse(self.path)
+        if parsed_path.path == SIGNAL_PATH:
+            self.serve_camera_signaling()
+            return
         if parsed_path.path == "/api/camera":
             try:
                 payload = self.read_json_body()

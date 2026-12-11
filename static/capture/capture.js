@@ -1,5 +1,6 @@
 import {config} from '/static/shared/config.js';
 import {SquatDetector} from './squat-detector.mjs';
+import {mountCameraMonitor} from './monitor.js';
 document.getElementById('popupVersion').textContent = config.popupVersion;
 if (['/camera-overlay', '/capture', '/capture/'].includes(location.pathname)) document.getElementById('cameraOverlayStyle').media = 'all';
 async function initPopupPage() {
@@ -11,12 +12,13 @@ async function initPopupPage() {
     const startsClean = isCameraOverlay && /(?:^|[?&])clean=1(?:&|$)/.test(location.search || '');
     if (isCameraOverlay) document.title = 'Squat Capture Camera Overlay';
     let cameraMode = 'webcam';
-    let cameraModeBusy = false;
+    let heartbeatInFlight;
+    let cameraPageHidden = false;
     let queueTicket = null;
     const cameraCounts = new Map();
     const cameraPending = new Map();
     let savingCamera = false;
-    const cameraPageId = crypto.randomUUID();
+    const cameraPageId = crypto.randomUUID?.() ?? '';
     let cameraLeaseUntil = 0, cameraStorageOk = true, lastBodySeen = 0;
     const outboxPrefix = 'squat-camera-outbox-v1:';
     function persistCamera(payload){
@@ -90,9 +92,20 @@ async function initPopupPage() {
     let calibrationGeneration = 0;
 
     let poseDetector;
+    let monitor;
+    let trackingPreview = false;
+    let latestDetection;
+    let latestLandmarks;
+    let trackingStatus;
+    let lastTrackingUpdate = -Infinity;
+    let nextModelRetry = 0;
+    let cameraOwnedElsewhere = false;
+    let takeoverButton;
+    let cameraHeartbeat;
     let poseHasResults = false;
     let cameraErrorCode = '';
     let cameraStream = null;
+    let cameraOpening = false;
     let streamStarted = false;
     let renderLoopStarted = false;
     let lastVideoTime = -1;
@@ -101,7 +114,12 @@ async function initPopupPage() {
     let squatTargetTotal = defaultSquatTarget;
     const squatDetector = new SquatDetector();
     if(squatDetector.fixedAngleMode) document.getElementById('calibrationControls').hidden=true;
-    document.addEventListener('visibilitychange', () => squatDetector.reset());
+    document.addEventListener('visibilitychange', () => {
+      squatDetector.reset();
+      latestDetection = null;
+      latestLandmarks = null;
+      canvasContext.clearRect(0, 0, canvas.width, canvas.height);
+    });
     const newline = String.fromCharCode(10);
     let poseScriptsLoaded = false;
     let poseFrameInFlight = false;
@@ -119,12 +137,14 @@ async function initPopupPage() {
     }
 
     function showError(text) {
+      if (monitor) monitor.warning.textContent = text;
       errorBoxEl.textContent = text;
       errorBoxEl.classList.add("visible");
       debugLog("error: " + text);
     }
 
     function clearError() {
+      if (monitor) monitor.warning.textContent = '';
       errorBoxEl.textContent = "";
       errorBoxEl.classList.remove("visible");
     }
@@ -184,6 +204,7 @@ async function initPopupPage() {
       cameraStateEl.textContent = label;
       cameraStateEl.className = "pill";
       if (tone) cameraStateEl.classList.add(tone);
+      updateTrackingStatus();
     }
 
     function updateCountUi(progressStatus, forceProgressReport) {
@@ -329,7 +350,7 @@ async function initPopupPage() {
       if (document.hidden) { squatDetector.reset(); return; }
       poseHasResults = true;
       if (cameraErrorCode === 'model_failed') cameraErrorCode = '';
-      if (isCameraOverlay && ((cameraMode !== 'capture' && !squatDetector.calibrating) || Date.now()>=cameraLeaseUntil || !cameraStorageOk)) { squatDetector.reset(); return; }
+      if (isCameraOverlay && !canTrack()) { squatDetector.reset(); return; }
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
       canvasContext.clearRect(0, 0, canvas.width, canvas.height);
@@ -395,6 +416,8 @@ async function initPopupPage() {
     function stopCameraStream() {
       calibrationGeneration++;
       streamStarted=false;
+      latestDetection = null;
+      latestLandmarks = null;
       squatDetector.clearCalibration();
       canvasContext.clearRect(0,0,canvas.width,canvas.height);
       calibrateButton.disabled=true;
@@ -407,6 +430,8 @@ async function initPopupPage() {
         track.stop();
       });
       cameraStream = null;
+      video.srcObject = null;
+      monitor?.setStream(null);
     }
 
     async function refreshCameraDevices(preferredDeviceId) {
@@ -491,9 +516,17 @@ async function initPopupPage() {
     }
 
     async function openCamera(deviceId) {
+      if (cameraOpening) return;
+      cameraOpening = true;
+      startButton.disabled = true;
       cameraErrorCode = '';
       try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          cameraErrorCode = 'camera_unavailable';
+          throw new Error('Open Camera Monitor in Chrome or Edge at http://127.0.0.1 on the bot’s port.');
+        }
         setCameraState("Switching camera...", "warn");
+        if (isCameraOverlay) stopCameraStream();
         const attempts = getCameraConstraintAttempts(deviceId);
         const errors = [];
         let newStream = null;
@@ -524,11 +557,19 @@ async function initPopupPage() {
         video.srcObject = cameraStream;
         await video.play();
         streamStarted = true;
+        monitor?.setStream(cameraStream);
         calibrateButton.disabled=false;
         calibrateButton.textContent='Calibrate';
         const activeTrack = cameraStream.getVideoTracks()[0];
+        activeTrack.addEventListener('ended', () => {
+          if (cameraStream?.getVideoTracks()[0] !== activeTrack) return;
+          stopCameraStream();
+          cameraErrorCode = 'camera_unavailable';
+          setCameraState('Camera disconnected', 'bad');
+        }, {once:true});
         setCameraState(activeTrack.label || "Camera live", "");
-        await refreshCameraDevices();
+        try { await refreshCameraDevices(); }
+        catch (error) { debugLog('camera list refresh failed: ' + error.message); }
         cameraSelectEl.value = (activeTrack.getSettings && activeTrack.getSettings().deviceId) || cameraSelectEl.value;
         setStatus("Camera started. Calibrate your stance before counting.");
         if (!renderLoopStarted) {
@@ -541,14 +582,22 @@ async function initPopupPage() {
         const errorMessage = "Camera start/switch failed:" + newline + (error.message || error);
         setStatus(errorMessage);
         showError(errorMessage);
+        if (isCameraOverlay) stopCameraStream();
+      } finally {
+        cameraOpening = false;
+        startButton.disabled = false;
       }
     }
 
     async function startCamera() {
-      if(isCameraOverlay&&Date.now()>=cameraLeaseUntil){showError('Another camera page is active, or the server is unavailable. Close other camera pages and wait a few seconds.');return;}
+      if (isCameraOverlay && Date.now() >= cameraLeaseUntil) {
+        await cameraHeartbeat();
+        if (Date.now() >= cameraLeaseUntil) return;
+      }
       debugLog("start camera clicked");
       clearError();
-      if (!isCameraOverlay || cameraMode === 'capture') await ensurePoseLandmarker();
+      nextModelRetry = 0;
+      if (!isCameraOverlay) await ensurePoseLandmarker();
       await openCamera(cameraSelectEl.value || "");
     }
 
@@ -562,6 +611,10 @@ async function initPopupPage() {
     function detectSquatPhase(landmarks) {
       const now = performance.now();
       const detection = squatDetector.update(landmarks, video.videoWidth, video.videoHeight, now);
+      latestDetection = detection;
+      latestLandmarks = landmarks;
+      lastTrackingUpdate = now;
+      updateTrackingStatus();
       if (poseMotion && cameraMode === 'capture' && now - lastMotionAt >= 50) {
         poseMotion.postMessage(detection.calibrated && Number.isFinite(detection.angle) && Number.isFinite(detection.progress)
           ? Math.max(0, Math.min(1, detection.progress)) : null);
@@ -628,9 +681,47 @@ async function initPopupPage() {
       canvasContext.clearRect(0,0,canvas.width,canvas.height);
     };
 
+    function canTrack() {
+      return (cameraMode === 'capture' || squatDetector.calibrating || trackingPreview)
+        && Date.now() < cameraLeaseUntil && cameraStorageOk;
+    }
+
+    function updateTrackingStatus() {
+      if (!trackingStatus) return;
+      let label = 'Start your camera';
+      let hint = 'Select a camera to check your framing.';
+      let tone = 'idle';
+      if (cameraOwnedElsewhere) {
+        [label, hint, tone] = ['Camera Monitor open elsewhere', 'Switch control to this window if you want to use it here.', 'warn'];
+      } else if (cameraErrorCode === 'model_failed') {
+        [label, hint, tone] = ['Tracking unavailable', 'Reconnect the camera to retry pose tracking.', 'warn'];
+      } else if (cameraErrorCode) {
+        [label, hint, tone] = ['Camera disconnected', 'Check permissions and close other apps using the camera.', 'bad'];
+      } else if (streamStarted && (cameraMode === 'capture' || trackingPreview || squatDetector.calibrating)) {
+        if (!latestDetection || performance.now() - lastTrackingUpdate > 1500 || !latestLandmarks) {
+          [label, hint, tone] = ['Move further back', 'Show both shoulders and one full leg.', 'warn'];
+        } else if (latestDetection.angle == null) {
+          [label, hint, tone] = ['Keep your knees in frame', 'Keep your shoulders, hips, knees and ankles visible.', 'warn'];
+        } else if (!latestDetection.calibrated) {
+          [label, hint, tone] = ['Finish calibration', 'Follow the calibration instructions below.', 'warn'];
+        } else if (cameraMode === 'capture' && Date.now() < cameraLeaseUntil && cameraStorageOk) {
+          [label, hint, tone] = ['Ready to count', 'Stand tall between squats.', 'ready'];
+        } else {
+          [label, hint] = ['Camera ready', 'Select Free capture in Live control to count.'];
+        }
+      } else if (streamStarted) {
+        [label, hint] = ['Camera ready', 'Select Free capture in Live control to count.'];
+      }
+      trackingStatus.dataset.tone = tone;
+      if (trackingStatus.firstElementChild.textContent !== label) trackingStatus.firstElementChild.textContent = label;
+      const hintElement = trackingStatus.children[1];
+      if (hintElement.textContent !== hint) hintElement.textContent = hint;
+      takeoverButton.hidden = !cameraOwnedElsewhere;
+    }
+
     async function renderLoop() {
       if(isCameraOverlay&&!streamStarted){requestAnimationFrame(renderLoop);return;}
-      if (isCameraOverlay && ((cameraMode !== 'capture' && !squatDetector.calibrating) || !poseDetector)) { requestAnimationFrame(renderLoop); return; }
+      if (isCameraOverlay && (!canTrack() || !poseDetector)) { requestAnimationFrame(renderLoop); return; }
       if (!streamStarted || !poseDetector) return;
       if (video.currentTime !== lastVideoTime && !poseFrameInFlight) {
         poseFrameInFlight = true;
@@ -709,36 +800,82 @@ async function initPopupPage() {
     });
     if (!isCameraOverlay) connectEventStream();
     if (isCameraOverlay) {
-      document.title='Squat Capture · Camera Overlay';
+      document.title='Squat Capture · Camera Monitor';
       document.body.dataset.cameraMode='webcam';
-      const tools=document.createElement('div');tools.id='cameraTools';
-      const header=document.createElement('div');header.className='sidebar-header';
-      const heading=document.createElement('div');heading.className='sidebar-heading';
-      const title=document.createElement('strong');title.textContent='Squat Capture';
-      const subtitle=document.createElement('span');subtitle.textContent='Camera monitor';heading.append(title,subtitle);
-      const hide=document.createElement('button');hide.className='sidebar-close';hide.textContent='×';hide.title='Hide sidebar (H)';hide.setAttribute('aria-label','Hide camera controls sidebar');hide.onclick=()=>document.body.classList.add('clean');header.append(heading,hide);
-      const help=document.createElement('p');help.className='sidebar-help';help.textContent='Keep this window open and use Window Capture in OBS or Streamlabs.';
-      const cameraSection=document.createElement('section');cameraSection.className='camera-section';
-      const cameraTitle=document.createElement('strong');cameraTitle.className='section-title';cameraTitle.textContent='Camera';
-      const cameraActions=document.createElement('div');cameraActions.className='camera-actions';cameraActions.append(startButton,refreshCamerasButton);
-      cameraSection.append(cameraTitle,cameraSelectEl,cameraActions);
-      const show=document.createElement('button');show.id='cameraPanelToggle';show.textContent='Show controls';show.setAttribute('aria-label','Show camera controls sidebar');show.onclick=()=>document.body.classList.remove('clean');
-      tools.append(header,help,cameraSection,document.getElementById('calibrationControls'),document.getElementById('detectionDetailsCard'));
-      document.body.append(tools,show);
+      trackingStatus = document.createElement('div');
+      trackingStatus.className = 'camera-tracking-status';
+      trackingStatus.setAttribute('role', 'status');
+      takeoverButton = document.createElement('button');
+      takeoverButton.className = 'secondary';
+      takeoverButton.type = 'button';
+      takeoverButton.textContent = 'Use this window';
+      takeoverButton.hidden = true;
+      takeoverButton.onclick = async () => {
+        takeoverButton.disabled = true;
+        try {
+          recoverCamera();
+          await cameraHeartbeat(true);
+          if (!cameraOwnedElsewhere && Date.now() < cameraLeaseUntil) {
+            clearError();
+            warning.textContent = '';
+          }
+        } finally {
+          takeoverButton.disabled = false;
+        }
+      };
+      trackingStatus.append(document.createElement('strong'), document.createElement('span'), takeoverButton);
+      monitor = mountCameraMonitor({video, canvas, start:startButton, select:cameraSelectEl,
+        refresh:refreshCamerasButton, trackingStatus, calibration:document.getElementById('calibrationControls'),
+        metrics:document.getElementById('detectionDetailsCard'), onStop:() => {
+          stopCameraStream();
+          cameraErrorCode = '';
+          clearError();
+          warning.textContent = '';
+          updateTrackingStatus();
+        }, onTrackingPreview: async enabled => {
+        trackingPreview = enabled;
+        if (enabled) {
+          try { await ensurePoseLandmarker(); } catch (error) { showError(error.message); }
+        } else if (cameraMode !== 'capture' && !squatDetector.calibrating) {
+          canvasContext.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }});
+      const {warning, syncInfo} = monitor;
+      updateTrackingStatus();
+      if (!cameraPageId) {
+        startButton.disabled = true;
+        showError('Open Camera Monitor in Chrome or Edge using the bot’s http://127.0.0.1 address.');
+        return;
+      }
       if(startsClean) document.body.classList.add('clean');
-      const warning=document.createElement('div');warning.id='cameraWarning';document.body.append(warning);
-      const syncInfo=document.createElement('p');syncInfo.className='sync-state';syncInfo.setAttribute('role','status');tools.append(syncInfo);
       recoverCamera();
       window.addEventListener('beforeunload',e=>{if(cameraPending.size){e.preventDefault();e.returnValue=''}});
+      window.addEventListener('pagehide', () => {
+        cameraPageHidden = true;
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon('/api/camera', new Blob([JSON.stringify({release:true,page_id:cameraPageId})], {type:'application/json'}));
+        }
+        cameraLeaseUntil = 0;
+      });
+      window.addEventListener('pageshow', () => {
+        cameraPageHidden = false;
+        cameraHeartbeat();
+      });
       document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='h'&&!['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))document.body.classList.toggle('clean')});
-      async function cameraHeartbeat(){
-        if(cameraModeBusy)return;cameraModeBusy=true;
+      async function sendCameraHeartbeat(takeover) {
         try{
-          syncInfo.textContent=cameraPending.size?'Waiting to sync · '+cameraPending.size+' saved batches':'All reps synced';
-          const response=await fetch('/api/camera',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({heartbeat:true,page_id:cameraPageId,telemetry:{error_code:cameraErrorCode,camera_live:!!cameraStream?.getVideoTracks().some(t=>t.readyState==='live'&&!t.muted),model_ready:poseHasResults,body_detected:Date.now()-lastBodySeen<2000,storage_ok:cameraStorageOk,actual_mode:cameraMode,calibration:squatDetector.stage,pending:cameraPending.size}}),signal:AbortSignal.timeout(4000)});
+          syncInfo.textContent=cameraPending.size?'Waiting to sync · '+cameraPending.size+' saved batches':streamStarted?'Camera on · All reps synced':'Camera off';
+          const response=await fetch('/api/camera',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({heartbeat:true,takeover,page_id:cameraPageId,telemetry:{error_code:cameraErrorCode,camera_live:!!cameraStream?.getVideoTracks().some(t=>t.readyState==='live'&&!t.muted),model_ready:poseHasResults,body_detected:Date.now()-lastBodySeen<2000,storage_ok:cameraStorageOk,actual_mode:cameraMode,calibration:squatDetector.stage,pending:cameraPending.size}}),signal:AbortSignal.timeout(4000)});
           if(!response.ok)throw Error('Control connection unavailable');
           const state=await response.json();
-          if(!state.owns_camera){cameraLeaseUntil=0;stopCameraStream();streamStarted=false;throw Error('Another camera page owns capture. Close it and wait 8 seconds, then Start Camera here.');}
+          if (cameraPageHidden) return;
+          cameraOwnedElsewhere = !state.owns_camera;
+          if (cameraOwnedElsewhere) {
+            cameraLeaseUntil = 0;
+            if (cameraStream) stopCameraStream();
+            warning.textContent = '';
+            return;
+          }
           cameraLeaseUntil=Date.now()+3500;
           if(!cameraStorageOk&&cameraPending.size===0)throw Error('Local storage unavailable; capture disabled');
           await flushCameraCounts();
@@ -748,7 +885,13 @@ async function initPopupPage() {
             // Disable counting while the model loads or a mode change is pending.
             cameraMode='webcam';document.body.dataset.cameraMode='webcam';
             squatDetector.reset();
-            if(state.mode==='capture')await ensurePoseLandmarker();
+            if (state.mode === 'capture' && !poseDetector) {
+              if (streamStarted && Date.now() >= nextModelRetry) {
+                nextModelRetry = Date.now() + 10000;
+                void ensurePoseLandmarker().catch(error => showError(error.message));
+              }
+              return;
+            }
             cameraMode=state.mode;document.body.dataset.cameraMode=cameraMode;
             bannerEl.textContent='Squat capture';targetEl.textContent='reps this window';
           }
@@ -757,8 +900,16 @@ async function initPopupPage() {
           else{bannerEl.textContent='Free capture';targetEl.textContent='reps this window';}
           warning.textContent=errorBoxEl ? errorBoxEl.textContent : '';
         }catch(e){cameraLeaseUntil=0;cameraMode='webcam';squatDetector.reset();document.body.dataset.cameraMode='webcam';document.body.dataset.calibrating='false';warning.textContent='Capture paused: '+e.message}
-        finally{cameraModeBusy=false}
+        finally{updateTrackingStatus()}
       }
+      cameraHeartbeat = async function(takeover = false) {
+        if (cameraPageHidden) return;
+        if (!takeover && heartbeatInFlight) return heartbeatInFlight;
+        if (heartbeatInFlight) await heartbeatInFlight;
+        heartbeatInFlight = sendCameraHeartbeat(takeover);
+        try { await heartbeatInFlight; }
+        finally { heartbeatInFlight = null; }
+      };
       cameraHeartbeat();setInterval(cameraHeartbeat,1500);
     }
     fetch("/api/stats").then(function (response) { return response.json(); }).then(function (stats) {

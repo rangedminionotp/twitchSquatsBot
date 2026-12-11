@@ -9,11 +9,12 @@ let now=10000,raf,results,points,mode='webcam',queueRun=null,draws=0,modelFail=f
 function element(id) {
   if(!elements.has(id))elements.set(id,{id,textContent:'',value:'',disabled:false,hidden:false,style:{},dataset:{},events:{},children:[],
     classList:{add(){},remove(){},toggle(){}},append(...items){this.children.push(...items);},appendChild(item){this.children.push(item);},
+    get firstElementChild(){return this.children[0];},get lastElementChild(){return this.children.at(-1);},
     addEventListener(name,fn){this.events[name]=fn;},setAttribute(){},getContext(){return {clearRect(){}};},async play(){}});
   return elements.get(id);
 }
 const storage={get length(){return disk.size;},key:i=>[...disk.keys()][i],getItem:k=>disk.get(k)??null,setItem:(k,v)=>disk.set(k,v),removeItem:k=>disk.delete(k)};
-const track={label:'Fake camera',readyState:'live',muted:false,stop(){},getSettings:()=>({deviceId:'test'})};
+const track={label:'Fake camera',readyState:'live',muted:false,stop(){},addEventListener(){},getSettings:()=>({deviceId:'test'})};
 const video=element('video');video.videoWidth=1280;video.videoHeight=720;video.currentTime=0;
 class FakePose { constructor(){if(modelFail)throw Error('Fake model error');}setOptions(){}onResults(fn){results=fn;}async send(){results({poseLandmarks:points});} }
 const context=vm.createContext({console,AbortSignal,performance:{now:()=>now},Date:class extends Date{static now(){return now;}},
@@ -30,12 +31,19 @@ const context=vm.createContext({console,AbortSignal,performance:{now:()=>now},Da
   }
 });
 const main=new vm.SourceTextModule(source,{context});
-await main.link(name=>new vm.SourceTextModule(name.includes('squat-detector')?detectorSource:'export const config={defaultSquatTarget:10};',{context}));
+await main.link(name=>new vm.SourceTextModule(
+  name.includes('squat-detector') ? detectorSource :
+  name.includes('monitor.js') ? 'export const mountCameraMonitor=()=>({setStream(){},warning:{},syncInfo:{}});' :
+  'export const config={defaultSquatTarget:10};',{context}));
 await main.evaluate();
 const settle=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve));};
 await settle();
+mode='capture';
+modelFail=true;
+await intervals[0]();
 element('startButton').events.click();await settle();
 assert.equal(element('calibrateButton').disabled,false);
+assert.ok(video.srcObject,'Preview opens even if capture mode is selected and the pose model is unavailable');
 function body(angle=148,rise=.45) {
   const p=Array.from({length:33},()=>({x:.5,y:.3,visibility:.9}));
   for(const [side,[hip,knee,ankle]] of [[23,25,27],[24,26,28]].entries()){
@@ -53,9 +61,10 @@ async function hold(angle,rise,ms=1000) {
 }
 const progress=()=>requests.filter(r=>r.path==='/api/camera/progress');
 // Model failure leaves controls usable and never creates a progress report.
-modelFail=true;await element('calibrateButton').onclick();
+await element('calibrateButton').onclick();
 assert.equal(element('calibrationLabel').textContent,'Model unavailable');
 assert.equal(element('calibrateButton').disabled,false);modelFail=false;
+await element('calibrateButton').onclick();
 mode='capture';await intervals[0]();await hold(170,.45,500);
 assert.equal(disk.size,0);assert.ok(draws>0,'Skeleton draws in capture mode');
 await hold(110,.33);await hold(170,.45);

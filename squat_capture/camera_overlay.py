@@ -21,6 +21,11 @@ class CameraControl:
 
     def update(self, payload):
         with self.lock:
+            if payload.get('release') is True:
+                if self.owner == payload.get('page_id'):
+                    self.owner = self.last_seen = None
+                    self.telemetry = {}
+                return self.snapshot()
             if "mode" in payload:
                 if payload["mode"] not in ("webcam", "capture"):
                     raise ValueError("Mode must be webcam or capture")
@@ -29,7 +34,7 @@ class CameraControl:
                 page_id = payload.get('page_id', 'legacy')
                 if not isinstance(page_id, str) or not 1 <= len(page_id) <= 100:
                     raise ValueError('Invalid camera page')
-                if self.snapshot()['page_connected'] and self.owner != page_id:
+                if self.snapshot()['page_connected'] and self.owner != page_id and payload.get('takeover') is not True:
                     return {**self.snapshot(), 'owns_camera': False}
                 self.owner = page_id
                 self.last_seen = time.monotonic()
