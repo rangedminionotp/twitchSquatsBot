@@ -1,14 +1,20 @@
-"""Transactional tenant storage. Public links and sessions store only token hashes."""
+"""Transactional tenant storage with hashed token lookups and encrypted overlay recovery."""
 import hashlib
 import json
 import secrets
 import sqlite3
 import time
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 
 from cryptography.fernet import Fernet
-from squat_capture.support_events import bits_squats
+from squat_capture.cloud.debt_rules import DebtChange, event_change, validated_rules
+from squat_capture.cloud.events import debt_notification
+from squat_capture.cloud.calendar_periods import calendar_starts
+from squat_capture.cloud.rep_rules import local_day_bounds
+from squat_capture.cloud.subscription_rules import SUBSCRIPTION_PAIR_WINDOW_SECONDS, counterpart_kind
+from squat_capture.squat_rates import MAX_OWED
 
 SESSION_SECONDS = 12 * 60 * 60
 
@@ -18,6 +24,10 @@ def digest(value):
 
 
 class Store:
+    def check_health(self):
+        with self.connection() as db:
+            db.execute('SELECT 1')
+
     def __init__(self, path, encryption_key):
         self.cipher = Fernet(encryption_key)
         self.path = Path(path)
@@ -37,6 +47,9 @@ class Store:
                     purpose TEXT NOT NULL DEFAULT 'admin');
                 CREATE TABLE IF NOT EXISTS overlays (
                     hash TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE REFERENCES users(id));
+                CREATE TABLE IF NOT EXISTS overlay_preferences (
+                    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                    animation TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS rules (
                     user_id TEXT PRIMARY KEY REFERENCES users(id),
                     reward_id TEXT NOT NULL DEFAULT '', reward_reps INTEGER NOT NULL DEFAULT 10,
@@ -48,6 +61,32 @@ class Store:
                     user_id TEXT NOT NULL REFERENCES users(id), event_key TEXT NOT NULL,
                     kind TEXT NOT NULL, amount INTEGER NOT NULL, created REAL NOT NULL,
                     PRIMARY KEY(user_id,event_key));
+                CREATE TABLE IF NOT EXISTS support_receipt_viewers (
+                    user_id TEXT NOT NULL, event_key TEXT NOT NULL,
+                    viewer_key TEXT NOT NULL, viewer TEXT NOT NULL,
+                    PRIMARY KEY(user_id,event_key),
+                    FOREIGN KEY(user_id,event_key) REFERENCES event_receipts(user_id,event_key) ON DELETE CASCADE);
+                CREATE INDEX IF NOT EXISTS event_receipts_by_time ON event_receipts(user_id,created);
+                CREATE TABLE IF NOT EXISTS subscription_notices (
+                    user_id TEXT NOT NULL, event_key TEXT NOT NULL, kind TEXT NOT NULL,
+                    viewer_id TEXT NOT NULL, tier TEXT NOT NULL, notified_at REAL NOT NULL,
+                    paired INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(user_id,event_key),
+                    FOREIGN KEY(user_id,event_key) REFERENCES event_receipts(user_id,event_key) ON DELETE CASCADE);
+                CREATE INDEX IF NOT EXISTS subscription_counterparts
+                    ON subscription_notices(user_id,viewer_id,tier,kind,paired,notified_at);
+                CREATE TABLE IF NOT EXISTS fries_alerts (
+                    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                    event_key TEXT NOT NULL, viewer TEXT NOT NULL,
+                    removed INTEGER NOT NULL, created REAL NOT NULL);
+                CREATE TABLE IF NOT EXISTS point_redemption_usage (
+                    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    viewer_id TEXT NOT NULL, redeemed_at REAL NOT NULL);
+                CREATE INDEX IF NOT EXISTS point_redemption_usage_by_viewer
+                    ON point_redemption_usage(user_id, viewer_id, redeemed_at);
+                CREATE TABLE IF NOT EXISTS broadcaster_rep_limits (
+                    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                    rep_limit INTEGER NOT NULL, timezone TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS challenges (
                     seq INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL REFERENCES users(id),
                     event_key TEXT NOT NULL, viewer TEXT NOT NULL, target INTEGER NOT NULL,
@@ -71,6 +110,11 @@ class Store:
                     user_id TEXT PRIMARY KEY REFERENCES users(id), stream_id TEXT,
                     state TEXT NOT NULL, checked REAL NOT NULL);
             ''')
+            if 'ended' not in {row['name'] for row in db.execute('PRAGMA table_info(stream_sessions)')}:
+                db.execute('ALTER TABLE stream_sessions ADD COLUMN ended REAL')
+            overlay_columns = {row['name'] for row in db.execute('PRAGMA table_info(overlays)')}
+            if 'encrypted_token' not in overlay_columns:
+                db.execute('ALTER TABLE overlays ADD COLUMN encrypted_token BLOB')
             # Additive migration: existing tenants retain their single-rate rule.
             columns = {row['name'] for row in db.execute('PRAGMA table_info(rules)')}
             if 'bits_bundle_unit' not in columns:
@@ -79,6 +123,12 @@ class Store:
                 db.execute('ALTER TABLE rules ADD COLUMN bits_bundle_reps INTEGER NOT NULL DEFAULT 0')
             if 'trigger_mode' not in columns:
                 db.execute("ALTER TABLE rules ADD COLUMN trigger_mode TEXT NOT NULL DEFAULT 'legacy'")
+            if 'fries_reward_id' not in columns:
+                db.execute("ALTER TABLE rules ADD COLUMN fries_reward_id TEXT NOT NULL DEFAULT ''")
+            if 'fries_reps' not in columns:
+                db.execute('ALTER TABLE rules ADD COLUMN fries_reps INTEGER NOT NULL DEFAULT 1')
+            if 'reward_daily_limit' not in columns:
+                db.execute('ALTER TABLE rules ADD COLUMN reward_daily_limit INTEGER NOT NULL DEFAULT 0')
             session_columns = {row['name'] for row in db.execute('PRAGMA table_info(sessions)')}
             if 'role' not in session_columns:
                 db.execute("ALTER TABLE sessions ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'")
@@ -88,6 +138,8 @@ class Store:
             user_columns = {row['name'] for row in db.execute('PRAGMA table_info(users)')}
             if 'avatar_url' not in user_columns:
                 db.execute("ALTER TABLE users ADD COLUMN avatar_url TEXT NOT NULL DEFAULT ''")
+            if 'onboarding_done' not in user_columns:
+                db.execute('ALTER TABLE users ADD COLUMN onboarding_done INTEGER NOT NULL DEFAULT 1')
             if 'has_credentials' not in user_columns:
                 # Accounts created before this migration were operator accounts
                 # and already have a stored Twitch credential bundle.
@@ -135,9 +187,11 @@ class Store:
         session, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         with self.connection() as db:
             if role == 'admin':
-                db.execute('INSERT INTO users(id,login,credentials,has_credentials) VALUES(?,?,?,1) '
+                db.execute('INSERT INTO users(id,login,credentials,has_credentials,onboarding_done) VALUES(?,?,?,1,0) '
                            'ON CONFLICT(id) DO UPDATE SET login=excluded.login,'
-                           'credentials=excluded.credentials,has_credentials=1',
+                           'credentials=excluded.credentials,'
+                           'onboarding_done=CASE WHEN users.has_credentials=0 THEN 0 ELSE users.onboarding_done END,'
+                           'has_credentials=1',
                            (uid, name, encrypted))
             else:
                 db.execute('INSERT INTO users(id,login,credentials,has_credentials) VALUES(?,?,?,0) '
@@ -319,6 +373,15 @@ class Store:
         with self.connection() as db:
             db.execute('UPDATE users SET avatar_url=? WHERE id=? AND has_credentials=1', (url, uid))
 
+    def onboarding_pending(self, uid):
+        with self.connection() as db:
+            row = db.execute('SELECT onboarding_done FROM users WHERE id=?', (uid,)).fetchone()
+            return bool(row and not row['onboarding_done'])
+
+    def finish_onboarding(self, uid):
+        with self.connection() as db:
+            db.execute('UPDATE users SET onboarding_done=1 WHERE id=?', (uid,))
+
     def observe_stream(self, uid, stream):
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
@@ -327,9 +390,15 @@ class Store:
                     raise ValueError('Invalid stream identity')
                 db.execute('INSERT OR IGNORE INTO stream_sessions(user_id,stream_id,started) VALUES(?,?,?)',
                            (uid,stream['id'],stream['started_at']))
+                db.execute('UPDATE stream_sessions SET ended=NULL WHERE user_id=? AND stream_id=? AND ended IS NOT NULL',
+                           (uid, stream['id']))
                 db.execute("INSERT INTO stream_state VALUES(?,?,'live',?) ON CONFLICT(user_id) DO UPDATE SET stream_id=excluded.stream_id,state='live',checked=excluded.checked",(uid,stream['id'],time.time()))
             else:
-                db.execute("INSERT INTO stream_state VALUES(?,NULL,'offline',?) ON CONFLICT(user_id) DO UPDATE SET state='offline',checked=excluded.checked",(uid,time.time()))
+                now = time.time()
+                db.execute('UPDATE stream_sessions SET ended=? WHERE rowid = ('
+                           'SELECT rowid FROM stream_sessions WHERE user_id=? ORDER BY started DESC, rowid DESC LIMIT 1'
+                           ') AND ended IS NULL', (now, uid))
+                db.execute("INSERT INTO stream_state VALUES(?,NULL,'offline',?) ON CONFLICT(user_id) DO UPDATE SET state='offline',checked=excluded.checked",(uid,now))
 
     def stream_unavailable(self, uid):
         with self.connection() as db:
@@ -353,9 +422,42 @@ class Store:
     def rotate_overlay(self, uid):
         token = secrets.token_urlsafe(32)
         with self.connection() as db:
-            db.execute('INSERT INTO overlays(hash,user_id) VALUES(?,?) '
-                       'ON CONFLICT(user_id) DO UPDATE SET hash=excluded.hash', (digest(token), uid))
+            db.execute('INSERT INTO overlays(hash,user_id,encrypted_token) VALUES(?,?,?) '
+                       'ON CONFLICT(user_id) DO UPDATE SET hash=excluded.hash,encrypted_token=excluded.encrypted_token',
+                       (digest(token), uid, self.cipher.encrypt(token.encode())))
         return token
+
+    def overlay_hash(self, uid):
+        with self.connection() as db:
+            row = db.execute('SELECT hash FROM overlays WHERE user_id=?', (uid,)).fetchone()
+            return row['hash'] if row else None
+
+    def overlay_link(self, uid, origin):
+        with self.connection() as db:
+            row = db.execute('SELECT encrypted_token FROM overlays WHERE user_id=?', (uid,)).fetchone()
+        if row is None:
+            return {'url': None, 'legacy': False}
+        if row['encrypted_token'] is None:
+            return {'url': None, 'legacy': True}
+        return {'url': origin + '/overlay/' + self.cipher.decrypt(row['encrypted_token']).decode(),
+                'legacy': False}
+
+    @staticmethod
+    def read_overlay_animation(db, uid):
+        row = db.execute('SELECT animation FROM overlay_preferences WHERE user_id=?', (uid,)).fetchone()
+        return row['animation'] if row else 'both'
+
+    def overlay_animation(self, uid):
+        with self.connection() as db:
+            return self.read_overlay_animation(db, uid)
+
+    def save_overlay_animation(self, uid, animation):
+        if animation not in ('both', 'surprise', 'fries', 'off'):
+            raise ValueError('Invalid overlay animation')
+        with self.connection() as db:
+            db.execute('INSERT INTO overlay_preferences VALUES(?,?) ON CONFLICT(user_id) '
+                       'DO UPDATE SET animation=excluded.animation', (uid, animation))
+        return animation
 
     def overlay(self, token, include_stream=False, include_challenge=False):
         with self.connection() as db:
@@ -367,6 +469,29 @@ class Store:
             if include_stream:
                 summary = self.stream_summary(row['id'])
                 result['stream'] = {key:summary[key] for key in ('state','completed')}
+                if include_challenge:
+                    period = summary if summary['state'] == 'live' else db.execute(
+                        'SELECT started,completed,ended FROM stream_sessions WHERE user_id=? '
+                        'ORDER BY started DESC,rowid DESC LIMIT 1', (row['id'],)
+                    ).fetchone()
+                    if period and summary['state'] != 'live':
+                        result['stream']['last_completed'] = period['completed']
+                    if period and period['started']:
+                        result['stream'].update(self.stream_debt_totals(db, row['id'], dict(period)))
+                    result['supporters'] = self.stream_supporters(db, row['id'], dict(period)) if period else []
+                    zone = db.execute('SELECT timezone FROM broadcaster_rep_limits WHERE user_id=?', (row['id'],)).fetchone()
+                    now = time.time()
+                    starts = calendar_starts(now, zone['timezone'] if zone else None)
+                    result['supporter_periods'] = {
+                        key: self.supporters_between(db, row['id'], starts[key], now)
+                        for key in ('weekly', 'monthly')
+                    }
+                    result['completed_periods'] = dict(db.execute('''
+                        SELECT COALESCE(SUM(CASE WHEN recorded>=:today THEN reps END),0) AS today,
+                               COALESCE(SUM(CASE WHEN recorded>=:weekly THEN reps END),0) AS weekly,
+                               COALESCE(SUM(CASE WHEN recorded>=:monthly THEN reps END),0) AS monthly
+                        FROM broadcaster_rep_log WHERE user_id=:uid AND recorded BETWEEN :earliest AND :now
+                    ''', {**starts, 'uid': row['id'], 'earliest': min(starts.values()), 'now': now}).fetchone())
             if include_challenge:
                 challenge = db.execute(
                     "SELECT r.status,c.done,c.target FROM capture_runs r JOIN challenges c ON c.seq=r.challenge_seq "
@@ -374,7 +499,63 @@ class Store:
                     (row['id'],),
                 ).fetchone()
                 result['challenge'] = dict(challenge) if challenge else None
+                cutoff = time.time() - 6
+                result['animation'] = self.read_overlay_animation(db, row['id'])
+                fries = db.execute(
+                    'SELECT event_key AS id,viewer,removed,created FROM fries_alerts WHERE user_id=? AND created>?',
+                    (row['id'], cutoff),
+                ).fetchone()
+                if fries:
+                    result['fries'] = {**dict(fries), 'id': digest(fries['id'])}
+                support = db.execute(
+                    "SELECT r.event_key, v.viewer, r.amount AS added, r.created FROM event_receipts r "
+                    "LEFT JOIN support_receipt_viewers v USING (user_id,event_key) "
+                    "WHERE r.user_id=? AND r.created>? AND r.amount>0 AND "
+                    "(r.kind LIKE 'channel.%' OR r.kind IN ('streamlabs','streamelements')) "
+                    "ORDER BY r.created DESC, r.event_key DESC LIMIT 1", (row['id'], cutoff),
+                ).fetchone()
+                if support:
+                    result['support'] = {'id':digest(support['event_key']), 'viewer':support['viewer'],
+                                         'added':support['added'], 'created':support['created']}
             return result
+
+    @staticmethod
+    def stream_debt_totals(db, uid, period):
+        start = datetime.fromisoformat(period['started']).timestamp()
+        end = period.get('ended') or time.time()
+        return dict(db.execute('''
+            SELECT COALESCE(SUM(CASE WHEN amount > 0 THEN amount END),0) AS added,
+                   COALESCE(SUM(CASE WHEN amount < 0 THEN -amount END),0) AS removed
+            FROM event_receipts WHERE user_id=? AND created BETWEEN ? AND ?
+        ''', (uid, start, end)).fetchone())
+
+    @staticmethod
+    def stream_supporters(db, uid, stream):
+        if not stream['started']:
+            return []
+        started = datetime.fromisoformat(stream['started']).timestamp()
+        return Store.supporters_between(db, uid, started, stream.get('ended') or time.time())
+
+    @staticmethod
+    def supporters_between(db, uid, started, ended):
+        return [dict(row) for row in db.execute('''
+            WITH ranked AS (
+                SELECT v.viewer_key, v.viewer, r.amount,
+                       ROW_NUMBER() OVER (PARTITION BY v.viewer_key ORDER BY r.created DESC, r.event_key DESC) AS latest
+                FROM event_receipts r JOIN support_receipt_viewers v USING (user_id,event_key)
+                WHERE r.user_id=? AND r.created BETWEEN ? AND ?
+                  AND r.amount>0 AND r.kind NOT LIKE 'channel.channel_points_%'
+            )
+            SELECT MAX(CASE WHEN latest=1 THEN viewer END) AS viewer, SUM(amount) AS added
+            FROM ranked GROUP BY viewer_key ORDER BY added DESC, viewer COLLATE NOCASE, viewer_key LIMIT 3
+        ''', (uid, started, ended))]
+
+    @staticmethod
+    def record_support_viewer(db, uid, event_key, viewer, viewer_id=None):
+        if not isinstance(viewer, str) or not (viewer := viewer.strip()[:100]):
+            return
+        identity = f'twitch:{viewer_id}' if isinstance(viewer_id, str) and viewer_id.isdecimal() else viewer.casefold()
+        db.execute('INSERT INTO support_receipt_viewers VALUES(?,?,?,?)', (uid, event_key, identity, viewer))
 
     def rules(self, uid):
         with self.connection() as db:
@@ -384,83 +565,125 @@ class Store:
             return row
 
     def save_rules(self, uid, values):
-        expected = {'reward_id','reward_reps','sub_reps','gift_reps','bits_unit','bits_reps'}
-        bundles = {'bits_bundle_unit','bits_bundle_reps'}
-        if not expected <= set(values) or set(values) - expected - bundles - {'trigger_mode'}:
-            raise ValueError('Unexpected rule fields')
-        # Old clients may omit bundle fields; do not silently erase a saved rule.
-        saved = self.rules(uid)
-        mode = values.get('trigger_mode', saved['trigger_mode'])
-        if mode not in ('paid', 'points', 'both', saved['trigger_mode']):
-            raise ValueError('Invalid trigger mode')
-        values = {**{key: saved[key] for key in bundles}, **values}
-        if not isinstance(values['reward_id'], str) or len(values['reward_id']) > 100:
-            raise ValueError('Invalid reward ID')
-        for key in (expected | bundles) - {'reward_id'}:
-            minimum = 1 if key in ('reward_reps','bits_unit','bits_bundle_unit') else 0
-            if type(values[key]) is not int or not minimum <= values[key] <= 100000:
-                raise ValueError('Invalid rule value')
-        bits_squats(0, values['bits_unit'], values['bits_reps'], values['bits_bundle_unit'], values['bits_bundle_reps'])
         with self.connection() as db:
-            db.execute('UPDATE rules SET reward_id=?,reward_reps=?,sub_reps=?,gift_reps=?,bits_unit=?,bits_reps=?,bits_bundle_unit=?,bits_bundle_reps=?,trigger_mode=? WHERE user_id=?',
-                       tuple(values[k] for k in ('reward_id','reward_reps','sub_reps','gift_reps','bits_unit','bits_reps','bits_bundle_unit','bits_bundle_reps')) + (mode, uid))
-        return self.rules(uid)
+            db.execute('INSERT OR IGNORE INTO rules(user_id) VALUES(?)', (uid,))
+            return self.write_rules(db, uid, values)
+
+    @staticmethod
+    def write_rules(db, uid, values):
+        saved = db.execute('SELECT * FROM rules WHERE user_id=?', (uid,)).fetchone()
+        values = validated_rules(values, saved)
+        db.execute('UPDATE rules SET reward_id=:reward_id,reward_reps=:reward_reps,sub_reps=:sub_reps,'
+                       'gift_reps=:gift_reps,bits_unit=:bits_unit,bits_reps=:bits_reps,bits_bundle_unit=:bits_bundle_unit,'
+                       'bits_bundle_reps=:bits_bundle_reps,trigger_mode=:trigger_mode,fries_reward_id=:fries_reward_id,'
+                       'fries_reps=:fries_reps,reward_daily_limit=:reward_daily_limit WHERE user_id=:uid',
+                       {**values, 'uid': uid})
+        return values
 
     def queue(self, uid):
         with self.connection() as db:
             return [dict(row) for row in db.execute("SELECT seq,viewer,target,done FROM challenges WHERE user_id=? AND done<target AND event_key NOT LIKE 'free:%' ORDER BY seq", (uid,))]
 
     def receive_event(self, uid, kind, message_id, event):
-        """Commit a receipt with either support debt or a queued challenge."""
+        """Compatibility entry point for callers with an EventSub payload."""
+        return self.record_debt_notification(uid, debt_notification(uid, kind, message_id, event))
+
+    @staticmethod
+    def insert_event_receipt(db, uid, key, kind, amount, now):
+        return bool(db.execute('INSERT OR IGNORE INTO event_receipts VALUES(?,?,?,?,?)',
+                               (uid, key, kind, amount, now)).rowcount)
+
+    @staticmethod
+    def apply_owed_delta(db, uid, amount):
+        updated = db.execute('UPDATE users SET owed=owed+? WHERE id=? AND owed+?<=?',
+                             (amount, uid, amount, MAX_OWED))
+        if not updated.rowcount:
+            raise ValueError('Counter limit reached')
+
+    def credit_owed_once(self, uid, source, event_id, amount):
+        """Apply a feature's credit once per broadcaster, source, and event."""
+        if not isinstance(source, str) or not source or ':' in source:
+            raise ValueError('Invalid credit source')
+        if not isinstance(event_id, str) or not 1 <= len(event_id) <= 200:
+            raise ValueError('Invalid credit event ID')
+        if type(amount) is not int or not 1 <= amount <= MAX_OWED:
+            raise ValueError('Invalid credit amount')
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
-            if not db.execute('SELECT id FROM users WHERE id=?', (uid,)).fetchone():
+            key = f'feature:{source}:{event_id}'
+            if not self.insert_event_receipt(db, uid, key, source, amount, time.time()):
+                return False
+            self.apply_owed_delta(db, uid, amount)
+            return True
+
+    def record_debt_notification(self, uid, notification):
+        """Commit a receipt and any owed balance, queue, or alert changes."""
+        with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            user = db.execute('SELECT owed FROM users WHERE id=?', (uid,)).fetchone()
+            if not user:
                 raise ValueError('Unknown broadcaster')
             auth = db.execute('SELECT state FROM auth_health WHERE user_id=?',(uid,)).fetchone()
             if auth and auth['state'] == 'reconnect_required':
                 raise ValueError('Broadcaster authorization revoked')
-            if event.get('broadcaster_user_id') != uid:
-                raise ValueError('Broadcaster mismatch')
             db.execute('INSERT OR IGNORE INTO rules(user_id) VALUES(?)', (uid,))
-            rule = dict(db.execute('SELECT * FROM rules WHERE user_id=?', (uid,)).fetchone())
-            mode = rule['trigger_mode']
-            target = 0
-            key = kind + ':' + message_id
-            amount = 0
-            if kind == 'channel.channel_points_custom_reward_redemption.add':
-                if not isinstance(event.get('id'), str) or not event['id']:
-                    raise ValueError('Missing redemption ID')
-                key = 'redemption:' + event['id']
-                if mode != 'paid' and rule['reward_id'] and event.get('reward', {}).get('id') == rule['reward_id']:
-                    target = rule['reward_reps']
-                    if mode in ('points', 'both'):
-                        amount = target
-            elif kind == 'channel.subscribe':
-                if type(event.get('is_gift')) is not bool:
-                    raise ValueError('Missing gift flag')
-                # Gift recipients also produce subscribe events; count gifts only
-                # from subscription.gift, never twice.
-                amount = 0 if event['is_gift'] else rule['sub_reps']
-            elif kind in ('channel.subscription.gift','channel.cheer'):
-                quantity = event.get('total' if kind.endswith('.gift') else 'bits')
-                if type(quantity) is not int or not 1 <= quantity <= 10000000:
-                    raise ValueError('Invalid event quantity')
-                amount = quantity * rule['gift_reps'] if kind.endswith('.gift') else bits_squats(
-                    quantity, rule['bits_unit'], rule['bits_reps'], rule['bits_bundle_unit'], rule['bits_bundle_reps'])
-            else:
-                raise ValueError('Unsupported event')
-            if mode == 'points' and kind != 'channel.channel_points_custom_reward_redemption.add':
-                amount = 0
-            if amount > 1000000000:
-                raise ValueError('Event exceeds counter limit')
-            receipt = db.execute('INSERT OR IGNORE INTO event_receipts VALUES(?,?,?,?,?)',
-                                 (uid,key,kind,amount,time.time()))
-            if not receipt.rowcount:
+            rules = db.execute('SELECT * FROM rules WHERE user_id=?', (uid,)).fetchone()
+            change = event_change(notification.event, rules, user['owed'])
+            now = time.time()
+            budgeted = change.fries or change.points_order or change.queue_target > 0
+            limit = rules['reward_daily_limit']
+            viewer_id, redeemed_at = notification.viewer_id, notification.redeemed_at
+            has_identity = isinstance(viewer_id, str) and viewer_id.isdecimal() and redeemed_at is not None
+            if budgeted and limit:
+                if not has_identity:
+                    raise ValueError('Missing redemption viewer ID or timestamp')
+                if self.point_redemptions_for_day(db, uid, viewer_id, redeemed_at) >= limit:
+                    change = DebtChange()
+                    budgeted = False
+            opposite = counterpart_kind(notification.receipt_kind) if change.amount > 0 else None
+            subscriber = notification.support_viewer_id
+            tier = notification.subscription_tier
+            notice_at = notification.notified_at if notification.notified_at is not None else now
+            matchable = opposite and isinstance(subscriber, str) and subscriber.isdecimal() and tier in ('1000', '2000', '3000')
+            pair = None
+            if matchable:
+                window = SUBSCRIPTION_PAIR_WINDOW_SECONDS
+                pair = db.execute('''SELECT event_key FROM subscription_notices
+                    WHERE user_id=? AND viewer_id=? AND tier=? AND kind=? AND paired=0
+                    AND notified_at BETWEEN ? AND ? ORDER BY ABS(notified_at-?),event_key LIMIT 1''',
+                                  (uid, subscriber, tier, opposite, notice_at-window, notice_at+window, notice_at)).fetchone()
+                if pair:
+                    change = DebtChange()
+            if not self.insert_event_receipt(db, uid, notification.key, notification.receipt_kind, change.amount, now):
                 return False
-            updated = db.execute('UPDATE users SET owed=owed+? WHERE id=? AND owed+?<=1000000000', (amount,uid,amount))
-            if not updated.rowcount:
-                raise ValueError('Counter limit reached')
-            if target:
+            if matchable:
+                db.execute('INSERT INTO subscription_notices VALUES(?,?,?,?,?,?,?)',
+                           (uid, notification.key, notification.receipt_kind, subscriber, tier, notice_at, int(pair is not None)))
+                if pair:
+                    db.execute('UPDATE subscription_notices SET paired=1 WHERE user_id=? AND event_key=?',
+                               (uid, pair['event_key']))
+            if change.points_order:
+                self.record_support_viewer(db, uid, notification.key, notification.queue_viewer, notification.viewer_id)
+            elif notification.event.kind != 'reward' and change.amount > 0:
+                self.record_support_viewer(db, uid, notification.key, notification.support_viewer, notification.support_viewer_id)
+            if budgeted and has_identity:
+                db.execute('INSERT INTO point_redemption_usage VALUES(?,?,?)', (uid, viewer_id, redeemed_at))
+            self.apply_owed_delta(db, uid, change.amount)
+            if change.fries:
+                db.execute(
+                    'INSERT INTO fries_alerts VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET '
+                    'event_key=excluded.event_key,viewer=excluded.viewer,removed=excluded.removed,created=excluded.created',
+                    (uid, notification.key, notification.fries_viewer, -change.amount, now),
+                )
+            if change.queue_target:
                 db.execute('INSERT INTO challenges(user_id,event_key,viewer,target) VALUES(?,?,?,?)',
-                           (uid,key,str(event.get('user_name','Viewer'))[:100],target))
+                           (uid, notification.key, notification.queue_viewer, change.queue_target))
             return True
+
+    @staticmethod
+    def point_redemptions_for_day(db, uid, viewer_id, redeemed_at):
+        timezone = db.execute('SELECT timezone FROM broadcaster_rep_limits WHERE user_id=?', (uid,)).fetchone()
+        start, end = local_day_bounds(redeemed_at, timezone['timezone'] if timezone else None)
+        return db.execute('SELECT COUNT(*) FROM point_redemption_usage '
+                          'WHERE user_id=? AND viewer_id=? AND redeemed_at>=? AND redeemed_at<?',
+                          (uid, viewer_id, start, end)).fetchone()[0]

@@ -1,0 +1,146 @@
+"""Cloud HTTP transport. Route handlers are supplied by the composition root."""
+import hmac
+import json
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler
+from urllib.parse import urlsplit
+
+from squat_capture.cloud.http_safety import RateLimiter
+
+
+def build_handler(settings, session_lookup, get_routes, actions, eventsub, action_error, camera_feed=None):
+    limiter = RateLimiter()
+    session_cookie = 'sc_session' if settings.development else '__Host-sc_session'
+    state_cookie = 'sc_oauth' if settings.development else '__Host-sc_oauth'
+
+    class Handler(BaseHTTPRequestHandler):
+        def setup(self):
+            super().setup()
+            self.connection.settimeout(10)
+
+        def log_message(self, *_args):
+            # Default logs leak OAuth codes and OBS bearer URLs. No request URLs.
+            pass
+
+        def cookie(self, name):
+            jar = SimpleCookie()
+            try:
+                jar.load(self.headers.get('Cookie', ''))
+                return jar[name].value if name in jar else ''
+            except Exception:
+                return ''
+
+        def cookie_header(self, name, value, seconds):
+            return ('Set-Cookie', f'{name}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={seconds}'
+                    + ('' if settings.development else '; Secure'))
+
+        def reply(self, status, body=b'', mime='application/json', headers=()):
+            if isinstance(body, dict):
+                body = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header('Content-Type', mime)
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Referrer-Policy', 'no-referrer')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('X-Frame-Options', 'DENY')
+            path = urlsplit(self.path).path
+            camera_page = path in ('/camera', '/viewer')
+            model_host = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/'
+            policy = (f"script-src 'self' 'wasm-unsafe-eval' {model_host}; connect-src 'self' {model_host} https://storage.googleapis.com/mediapipe-models/; media-src 'self' blob:; worker-src 'self' blob:; "
+                      if camera_page else "script-src 'self'; connect-src 'self'; ")
+            if path == '/camera-feed':
+                policy += "media-src 'self' blob:; "
+            images = "'self' https://static-cdn.jtvnw.net" if urlsplit(self.path).path == '/dashboard' else "'self'"
+            fonts = "font-src 'self'; " if urlsplit(self.path).path == '/' else ''
+            self.send_header('Content-Security-Policy', "default-src 'none'; " + policy + fonts + f"style-src 'self'; img-src {images}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+            self.send_header('Permissions-Policy', 'camera=(self), microphone=()' if camera_page else 'camera=(), microphone=()')
+            if not settings.development:
+                self.send_header('Strict-Transport-Security', 'max-age=31536000')
+            for key, value in headers:
+                self.send_header(key, value)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def redirect(self, target, headers=()):
+            self.reply(303, headers=[('Location', target), *headers])
+
+        def valid_host(self):
+            if self.headers.get('Host') != urlsplit(settings.origin).netloc:
+                self.reply(400, {'error': 'Unexpected host'})
+                return False
+            path=urlsplit(self.path).path
+            if (path.startswith('/auth/') or path == '/viewer/login') and not limiter.allow('auth',30):
+                self.reply(429,{'error':'Too many login attempts. Wait a minute.'})
+                return False
+            return True
+
+        def do_GET(self):
+            if self.valid_host():
+                parsed = urlsplit(self.path)
+                if camera_feed and parsed.path == '/api/camera-feed':
+                    camera_feed.receiver(self, parsed)
+                else:
+                    get_routes(self, parsed, session_cookie, state_cookie)
+
+        def do_POST(self):
+            if not self.valid_host():
+                return
+            parsed = urlsplit(self.path)
+            if camera_feed and parsed.path == '/api/camera-feed':
+                camera_feed.receiver(self, parsed)
+                return
+            if urlsplit(self.path).path == '/eventsub':
+                if not settings.enable_events:
+                    self.reply(503, b'EventSub not enabled', 'text/plain')
+                    return
+                try:
+                    length = int(self.headers.get('Content-Length', '0'))
+                    if not 0 < length <= 65536 or self.headers.get('Transfer-Encoding'):
+                        raise ValueError('Invalid body size')
+                    status, body = eventsub(self.headers, self.rfile.read(length))
+                    self.reply(status, body, 'text/plain; charset=utf-8')
+                except ValueError:
+                    self.reply(400, {'error': 'Invalid body size'})
+                return
+            session_token = self.cookie(session_cookie)
+            session = session_lookup(session_token)
+            if not session:
+                self.reply(401, {'error': 'Login required'})
+                return
+            path = urlsplit(self.path).path
+            action = actions.get(path)
+            if session['role'] != 'admin' and not (action and action.allow_viewer):
+                self.reply(403, {'error': 'Broadcaster access required'})
+                return
+            if not limiter.allow('write:'+session['user_id'],300):
+                self.reply(429,{'error':'Too many changes. Wait a minute.'})
+                return
+            if (self.headers.get('Origin') != settings.origin or
+                    not hmac.compare_digest(self.headers.get('X-CSRF-Token', '').encode(), session['csrf'].encode())):
+                self.reply(403, {'error': 'Request verification failed'})
+                return
+            try:
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 0 < length <= (action.max_body if action else 4096) or self.headers.get('Content-Type') != 'application/json' or self.headers.get('Transfer-Encoding'):
+                    raise ValueError('Expected a small JSON request')
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict):
+                    raise ValueError('Expected a JSON object')
+                if not action or not action.accepts(payload):
+                    self.reply(400, {'error': 'Unknown action or unexpected fields'})
+                    return
+                status, body, clear_session = action.handle(session, payload, session_token)
+                headers = [self.cookie_header(session_cookie, '', 0)] if clear_session else ()
+                self.reply(status, body, headers=headers)
+            except (ValueError, UnicodeDecodeError):
+                self.reply(400, {'error': 'Invalid request or counter value'})
+            except Exception as error:
+                response = action.on_error(error) if action and action.on_error else None
+                if response is None:
+                    response = action_error(error)
+                if response is None:
+                    raise
+                self.reply(*response)
+
+    return Handler

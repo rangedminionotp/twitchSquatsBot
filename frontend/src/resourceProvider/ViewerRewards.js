@@ -1,0 +1,23 @@
+export default {
+  title: 'Viewer rewards',
+  editRules: 'Edit rules',
+  saveButton: 'Save changes',
+  cancelButton: 'Cancel',
+  savedStatus: 'Reward amounts saved.',
+  settingsLink: 'Reward settings',
+  amountLabel: action => `Squats for ${action}`,
+  viewerAction: 'Viewer action',
+  squats: 'Squats',
+  rewardLabels: {
+    sub: () => '1 sub',
+    gift: () => '1 gift sub',
+    bits: ({unit}) => `${Number(unit).toLocaleString('en-US')} Bits`,
+    donation: ({unit, currency}) => `${new Intl.NumberFormat('en-US', {style:'currency', currency}).format(unit)} donation`,
+    points: () => 'Channel Points redemption',
+    pointsQueue: () => 'Channel Points redemption',
+    fries: () => 'Feed the cat',
+  },
+  rewardAmount: reps => `${reps < 0 ? '−' : '+'}${Math.abs(reps).toLocaleString('en-US')}`,
+  queueAmount: reps => `${reps.toLocaleString('en-US')} queued`,
+  noSources: 'No reward rules enabled',
+};

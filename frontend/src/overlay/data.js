@@ -20,5 +20,10 @@ export function cloudOverlayData(data) {
   if (!data) return {owed:'—', lifetime:'—', completed:'—', stream:'Checking…'};
   const stream = data.stream || {};
   const labels = {live:'Live', offline:'Offline · last stream retained', checking:'Checking Twitch stream', unavailable:'Twitch unavailable · lifetime still counts'};
-  return {owed:data.owed, lifetime:data.lifetime, completed:['live','offline'].includes(stream.state) ? stream.completed : '—', stream:labels[stream.state] || 'Checking'};
+  const live = stream.state === 'live';
+  return {owed:data.owed, lifetime:data.lifetime, live,
+    completedPeriods:data.completed_periods,
+    added:stream.added, removed:stream.removed,
+    completed:live ? stream.completed : stream.last_completed ?? '—',
+    stream:stream.last_completed != null && !live ? 'Last stream' : labels[stream.state] || 'Checking'};
 }

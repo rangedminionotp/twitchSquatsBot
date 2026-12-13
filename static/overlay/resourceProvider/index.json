@@ -1,0 +1,16 @@
+{
+  "pageTitle": "Twitch Squat Overlay",
+  "viewLabel": "Exerfries live stats",
+  "header": "Exerfries",
+  "eyebrow": "EVERY REP COUNTS",
+  "idleStatus": "Standby",
+  "owedLabel": "Owed",
+  "initialCount": "0",
+  "owedDescription": "overall remaining",
+  "completedLabel": "Completed",
+  "sessionPlaceholder": "checking Twitch session",
+  "targetPlaceholder": "/ 0 reps",
+  "percentPlaceholder": "0%",
+  "viewerPlaceholder": "Your next rep starts here",
+  "statusPlaceholder": "Ready"
+}

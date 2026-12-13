@@ -4,6 +4,25 @@ This is an **experimental, separate entry point**, not a production deployment.
 The existing `python -m squat_capture` local app and local data remain unchanged.
 Do not expose the local app's port 8080 through a public tunnel.
 
+## Adding a cloud feature
+
+Put the feature's rules and use case in its own module. Keep it independent of
+HTTP and SQLite by accepting the operations it needs as arguments. Register its
+authenticated JSON POST commands from `FEATURES` in
+[`server.py`](../squat_capture/cloud/server.py). The registry supplies the
+authenticated actor ID, validates the declared payload fields, and applies the
+shared session, origin, CSRF, and rate-limit checks. Commands are broadcaster-only
+unless they explicitly allow viewer sessions. A command can map its own expected
+errors to HTTP responses without changing the built-in routes.
+
+For an independently approved increase to Squats Owed, the registration callback
+receives `credit_owed_once`. The feature chooses the recipient, amount, and stable
+event ID after checking eligibility. The adapter records the receipt and applies
+the credit atomically. Use a stable source name unique to that feature. The
+callback covers the credit and receipt. If a future use case must commit other
+feature state in the same transaction, give that use case a storage adapter that
+owns the whole transaction.
+
 ## Implemented
 
 - Viewer Community Squats: separate Viewer Twitch sessions, a public `/viewer`
@@ -29,7 +48,7 @@ Do not expose the local app's port 8080 through a public tunnel.
 - Browser-bound, expiring, single-use OAuth state.
 - SQLite user isolation: mutations use the server session's user ID, never an ID
   supplied by the browser. Account login does not overwrite existing counters.
-- Encrypted OAuth credentials (Fernet); hashed opaque sessions and overlay keys.
+- Encrypted OAuth credentials and recoverable overlay keys (Fernet); hashed session and overlay lookups.
 - HttpOnly / SameSite cookies; Secure and `__Host-` prefix outside development.
 - Origin + CSRF verification for all mutations; bounded JSON bodies.
 - Personal manual owed counter and read-only, revocable OBS overlay link.
@@ -129,7 +148,12 @@ In the cloud account page:
 
 1. Select **Authorize event permissions** to grant read access to redemptions,
    subscriptions and Bits. Default sign-in requests identity only.
-2. Save your rules (reward ID remains manual). Select **Enable listening**.
+2. Load your Twitch rewards and select the reward that adds squats and the reward
+   that feeds the cat. Set the counts and the shared daily Channel Points limit
+   per viewer, then save the rules and select **Enable listening**. The daily limit
+   affects the squat counter and resets at midnight in the broadcaster's daily
+   rep limit time zone, or UTC if unset. Paid support uses its own rules. Twitch
+   may still charge points for a redemption that exceeds the app's limit.
 3. Allow about a minute for reconciliation and Twitch callback verification.
    Only **Twitch events listening** means all requested subscriptions are enabled.
 4. **Stop listening** immediately rejects incoming notifications; the worker
@@ -146,8 +170,12 @@ until cleanup completes before enabling again. Keep the callback secret stable:
 rotating it requires deleting/recreating the remote subscriptions.
 
 Bits use whole units per event (250 Bits / 100 = 2 units), without fractional carry.
-New subscription events exclude gifts and do not cover resubs. Gift batches use
-their total once. Optional donation platforms use manually supplied connection
+New subscription events exclude gifts. Twitch resubscription notices use the same
+subscription rate and retain the viewer's name for the live leaderboard. Twitch
+does not include a common purchase ID across both notification types, so the app
+pairs one notice of each type for the same viewer and tier within ten minutes.
+Automatic renewals without a shared Twitch notice are unavailable to the app.
+Gift batches use their total once. Optional donation platforms use manually supplied connection
 credentials; provider OAuth onboarding is not implemented.
 
 ## Remaining work before inviting streamers
@@ -158,8 +186,11 @@ Live control reads the signed-in broadcaster's existing cloud state.
 Prepare a queued challenge or free set, open `/camera`, start the camera and
 select Capture challenge. Camera Studio runs pose inference locally and sends
 only cumulative rep counts through the existing per-run capture protocol.
-In **Streamlabs**, create a personal read-only Overlay URL. To capture camera
-video, use Window Capture with Camera Studio's video-only mode. Twitch reward
+In the dashboard's **Streamlabs** tab, create and save the private **Camera Feed**
+URL as a Browser Source on the same computer. The URL stays the same until reset.
+Start the camera in Camera Studio each time you stream. The browsers exchange
+video directly over WebRTC while the server exchanges short-lived signaling.
+The separate read-only Overlay URL displays the squat counter. Twitch reward
 rules, event listening and account data are available under Account settings.
 
 1. Validate token lifecycle with a real confidential Twitch test application.

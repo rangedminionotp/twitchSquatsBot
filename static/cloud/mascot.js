@@ -1,0 +1,43 @@
+// Replace these sources and frame sequences when changing the cloud mascot.
+export const mascot = {
+  resting: '/assets/home-cat.png',
+  lifting: '/static/control/squat-cat-original.svg',
+  tracking: '/static/control/squat-cat.png',
+  surprise: {src:'/assets/home-cat-surprised.png', overlayMs:1250},
+  fries: {
+    src:'/assets/home-cat-feeding.png', width:96, height:84, columns:6,
+    frames:[[0,70], [1,210], [2,220], [3,220], [4,210], [5,140]],
+  },
+  standby: {
+    src:'/assets/exerfries-standby.png', width:64, height:56, columns:10,
+    frames:[[0,1400], [1,130], [0,830], [2,80], [3,80], [4,80], [5,80], [6,80],
+      [7,80], [8,80], [9,240], [8,75], [7,75], [6,75], [5,75], [4,75], [3,75], [2,75], [0,620]],
+  },
+};
+
+export function spriteStyle(clip) {
+  return {
+    aspectRatio: `${clip.width} / ${clip.height}`,
+    backgroundImage: `url("${clip.src}")`,
+    backgroundSize: `${clip.columns * 100}% 100%`,
+    backgroundPositionX: framePosition(clip, clip.frames[0][0]),
+  };
+}
+
+function framePosition(clip, frame) {
+  return `${100 * frame / Math.max(1, clip.columns - 1)}%`;
+}
+
+export function playSprite(element, clip, {loop = false, reduced = false} = {}) {
+  Object.assign(element.style, spriteStyle(clip));
+  if (reduced) return;
+  const duration = clip.frames.reduce((total, [, ms]) => total + ms, 0);
+  let elapsed = 0;
+  const keyframes = clip.frames.map(([frame, ms]) => {
+    const offset = elapsed / duration;
+    elapsed += ms;
+    return {offset, backgroundPositionX:framePosition(clip, frame), easing:'steps(1, end)'};
+  });
+  keyframes.push({...keyframes.at(-1), offset:1});
+  return element.animate(keyframes, {duration, iterations:loop ? Infinity : 1, fill:'forwards'});
+}

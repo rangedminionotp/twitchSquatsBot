@@ -49,6 +49,8 @@ class TwitchService:
         self._refresh_lock = threading.Lock()
         self.stream_health = {"state": "connecting", "message": "Checking Twitch live status"}
         self.listening_types = set()
+        self._avatar_cache = {}
+        self._avatar_lock = threading.Lock()
 
     def health(self):
         connected = self.status.get("state") == "connected"
@@ -80,6 +82,7 @@ class TwitchService:
 
     def _watch_stream(self):
         while not self._stop.is_set():
+            generation = self.config.twitch_generation()
             try:
                 user_id = self.config.get("broadcaster_id")
                 if not user_id or not self.config.get("twitch_access_token"):
@@ -89,11 +92,13 @@ class TwitchService:
                     result = self._request_with_refresh(API_URL + "/streams?" + urllib.parse.urlencode({"user_id": user_id}))
                     streams = result["data"]
                     # Ignore responses for an account that changed during the request.
-                    if user_id == self.config.get("broadcaster_id"):
+                    if generation == self.config.twitch_generation() and user_id == self.config.get("broadcaster_id"):
                         self.stream_health = {"state": "ready", "message": "Live stream detected" if streams else "Channel is offline"}
                         self.on_stream(user_id + ":" + streams[0]["id"] if streams else None,
                                        "live" if streams else "offline")
             except Exception as error:
+                if generation != self.config.twitch_generation():
+                    continue
                 message = ("Twitch authorization expired. Reconnect Twitch to resume the stream counter"
                            if isinstance(error, TwitchHTTPError) and error.status in (400, 401)
                            else "Could not verify Twitch live status. Retrying automatically")
@@ -108,14 +113,17 @@ class TwitchService:
         }
 
     def identify(self):
+        generation = self.config.twitch_generation()
         payload = _request_json(API_URL + "/users", headers=self.api_headers())
         users = payload.get("data", [])
         if not users:
             raise RuntimeError("The Twitch token did not resolve to a user")
-        self.config.update_identity(users[0])
+        if not self.config.update_identity(users[0], generation=generation):
+            raise RuntimeError("Twitch account disconnected")
         return users[0]
 
     def refresh_access_token(self):
+        generation = self.config.twitch_generation()
         refresh_token = self.config.get("twitch_refresh_token")
         if not refresh_token:
             raise RuntimeError("Twitch login expired; reconnect from /control")
@@ -128,7 +136,8 @@ class TwitchService:
                 "refresh_token": refresh_token,
             },
         )
-        self.config.update_tokens(result["access_token"], result.get("refresh_token", ""))
+        if not self.config.update_tokens(result["access_token"], result.get("refresh_token", ""), generation=generation):
+            raise RuntimeError("Twitch account disconnected")
         return result["access_token"]
 
     def rewards(self):
@@ -139,7 +148,27 @@ class TwitchService:
         url = API_URL + "/channel_points/custom_rewards?" + urllib.parse.urlencode({"broadcaster_id": broadcaster_id})
         return _request_json(url, headers=self.api_headers()).get("data", [])
 
+    def supporter_avatars(self, user_ids):
+        """Fetch only public profile images, without blocking the event listener."""
+        if not self.config.get("twitch_access_token") or not user_ids:
+            return {}
+        with self._avatar_lock:
+            now = time.monotonic()
+            self._avatar_cache = {key: item for key, item in self._avatar_cache.items() if item[0] > now}
+            missing = [key for key in user_ids if key not in self._avatar_cache]
+            if missing:
+                query = urllib.parse.urlencode([("id", key) for key in missing])
+                users = self._request_with_refresh(API_URL + "/users?" + query).get("data", [])
+                images = {user.get("id"): user.get("profile_image_url") for user in users}
+                for key in missing:
+                    image = images.get(key)
+                    self._avatar_cache[key] = (now + 1800, image if isinstance(image, str) and image.startswith("https://") else "")
+                while len(self._avatar_cache) > 1000:
+                    del self._avatar_cache[next(iter(self._avatar_cache))]
+            return {key: self._avatar_cache[key][1] for key in user_ids if self._avatar_cache[key][1]}
+
     def start_device_login(self):
+        generation = self.config.twitch_generation()
         if self._auth_thread and self._auth_thread.is_alive():
             raise RuntimeError("A Twitch login is already in progress")
         client_id = self.config.get("twitch_client_id")
@@ -158,7 +187,7 @@ class TwitchService:
             raise RuntimeError("A Twitch login is already in progress")
         self.status = {"state": "authorizing", "message": "Waiting for Twitch authorization"}
         self.auth_state = "pending"
-        self._auth_thread = threading.Thread(target=self._poll_device_login, args=(result,), daemon=True)
+        self._auth_thread = threading.Thread(target=self._poll_device_login, args=(result, generation), daemon=True)
         self._auth_thread.start()
         try:
             webbrowser.open(result["verification_uri"])
@@ -170,10 +199,10 @@ class TwitchService:
             "expires_in": result.get("expires_in"),
         }
 
-    def _poll_device_login(self, device):
+    def _poll_device_login(self, device, generation):
         deadline = time.time() + int(device.get("expires_in", 900))
         interval = max(2, int(device.get("interval", 5)))
-        while time.time() < deadline:
+        while time.time() < deadline and generation == self.config.twitch_generation():
             try:
                 result = _request_json(
                     IDENTITY_URL + "/token",
@@ -184,21 +213,38 @@ class TwitchService:
                         "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
                     },
                 )
-                self.config.update_tokens(result["access_token"], result.get("refresh_token", ""))
+                if not self.config.update_tokens(result["access_token"], result.get("refresh_token", ""), generation=generation):
+                    return
                 user = self.identify()
+                if generation != self.config.twitch_generation():
+                    return
                 self.auth_state = "success"
                 self.status = {"state": "authorized", "message": f"Logged in as {user['login']}"}
                 self.reconfigure()
                 return
             except Exception as error:
+                if generation != self.config.twitch_generation():
+                    return
                 message = str(error)
                 if "authorization_pending" not in message and "slow_down" not in message:
                     self.status = {"state": "error", "message": message}
                     self.auth_state = "failed"
                     return
             time.sleep(interval)
-        self.status = {"state": "error", "message": "Twitch login expired"}
-        self.auth_state = "failed"
+        if generation == self.config.twitch_generation():
+            self.status = {"state": "error", "message": "Twitch login expired"}
+            self.auth_state = "failed"
+
+    def disconnect(self):
+        self.config.disconnect_twitch()
+        self.auth_state = "idle"
+        self.listening_types.clear()
+        self.status = {"state": "setup_required", "message": "Twitch disconnected"}
+        self.stream_health = {"state": "attention", "message": "Reconnect Twitch to track this stream's completed reps"}
+        if self._socket:
+            self._socket.close(timeout=0)
+        if self.on_stream:
+            self.on_stream(None, "unknown")
 
     def reconfigure(self):
         if self._socket:
@@ -226,13 +272,19 @@ class TwitchService:
             return
         delay = 2
         while not self._stop.is_set():
+            if not self.config.get("twitch_access_token"):
+                self._stop.wait(1)
+                continue
+            generation = self.config.twitch_generation()
             self.status = {"state": "connecting", "message": "Connecting to Twitch EventSub"}
             try:
                 self._socket = websocket.create_connection(EVENTSUB_URL, timeout=45)
                 delay = 2
                 seamless_reconnect = False
-                while not self._stop.is_set():
+                while not self._stop.is_set() and generation == self.config.twitch_generation():
                     packet = json.loads(self._socket.recv())
+                    if generation != self.config.twitch_generation():
+                        break
                     message_type = packet.get("metadata", {}).get("message_type")
                     if message_type == "session_welcome":
                         session_id = packet["payload"]["session"]["id"]
@@ -253,6 +305,8 @@ class TwitchService:
                                 except Exception:
                                     self.support_errors.append(kind)
                         seamless_reconnect = False
+                        if generation != self.config.twitch_generation():
+                            break
                         self.status = {"state": "connected", "message": "Listening for channel point redeems"}
                         if getattr(self, "support_errors", []):
                             self.status["message"] += "; support events unavailable — reconnect Twitch to grant permissions"
@@ -269,11 +323,16 @@ class TwitchService:
                         self._socket = websocket.create_connection(reconnect_url, timeout=45)
                         seamless_reconnect = True
             except Exception as error:
+                if generation != self.config.twitch_generation():
+                    continue
                 self.status = {"state": "disconnected", "message": str(error)}
                 if self._socket:
                     self._socket.close()
                 if not self._stop.wait(delay):
                     delay = min(delay * 2, 30)
+            finally:
+                if self._socket and generation != self.config.twitch_generation():
+                    self._socket.close(timeout=0)
 
     def _subscribe(self, session_id, allow_refresh=True, event_type=REDEMPTION_TYPE):
         broadcaster_id = self.config.get("broadcaster_id")

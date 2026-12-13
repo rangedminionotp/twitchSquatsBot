@@ -64,5 +64,5 @@ export function useCloudConsole() {
       setBusy(false);
     }
   }
-  return {snapshot, error, busy, mutate};
+  return {snapshot, error, busy, mutate, refresh};
 }

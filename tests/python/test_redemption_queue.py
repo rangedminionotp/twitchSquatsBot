@@ -25,6 +25,28 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(self.s.queue_snapshot()['items'][0]['done'],1)
         self.assertEqual(len(self.s.queue_snapshot()['items']),1)
 
+    def test_stream_challenge_cap_preserves_separate_redemption_credit(self):
+        viewer = {'viewer_key':'twitch:123', 'viewer':'Cole'}
+        self.s.observe_stream('stream-1', 'live')
+        self.s.enqueue('r1', 'Cole', 'Challenge', 10, contribution=viewer, stream_limit=12)
+        self.s.enqueue('r2', 'Cole', 'Challenge', 10, contribution=viewer, stream_limit=12)
+        self.s.enqueue('r3', 'Cole', 'Challenge', 10, contribution=viewer, stream_limit=12)
+        self.s.enqueue('r3', 'Cole', 'Challenge', 10, contribution=viewer, stream_limit=12)
+        self.assertEqual([row['target'] for row in self.s.queue_snapshot()['items']], [10, 2])
+        self.assertEqual(self.s.control_snapshot()['session_challenge_added'], 12)
+        restored = PersistentStats()
+        restored.observe_stream('stream-1', 'live')
+        self.assertEqual(restored.snapshot()['owed_squats'], 0)
+        self.assertEqual(restored.control_snapshot()['session_support'], [])
+        restored.add_support('sub:123', 5, contribution={**viewer, 'kind':'subs'})
+        self.assertEqual(restored.control_snapshot()['session_support'][0]['lifetime_added'], 5)
+        self.assertEqual(restored._data['viewer_redemption_contributions']['twitch:123']['total'], 30)
+        self.assertEqual(restored.control_snapshot()['session_added'], 5)
+        restored.observe_stream('stream-2', 'live')
+        restored.enqueue('r4', 'Cole', 'Challenge', 10, contribution=viewer, stream_limit=12)
+        self.assertEqual(restored.control_snapshot()['session_challenge_added'], 10)
+        self.assertEqual(restored.snapshot()['owed_squats'], 5)
+
     def test_pause_restart_and_free_capture(self):
         self.s.add_support('bits:x',10)
         self.s.enqueue('a','A','5 squats',5)
@@ -34,6 +56,18 @@ class QueueTests(unittest.TestCase):
         self.assertFalse(reloaded.queue_snapshot()['active'])
         self.assertEqual(reloaded.queue_snapshot()['items'][0]['done'],2)
         self.assertEqual(reloaded.snapshot()['owed_squats'],7)
+
+    def test_queue_distinguishes_unstarted_set_from_pause_at_zero(self):
+        self.s.enqueue('first', 'A', 'Challenge', 10)
+        self.s.enqueue('second', 'B', 'Challenge', 10)
+        self.assertFalse(self.s.queue_snapshot()['items'][0].get('started', False))
+        self.s.set_queue_active(True)
+        self.s.set_queue_active(False)
+        queue = PersistentStats().queue_snapshot()
+        self.assertFalse(queue['active'])
+        self.assertEqual(queue['items'][0]['done'], 0)
+        self.assertTrue(queue['items'][0]['started'])
+        self.assertFalse(queue['items'][1].get('started', False))
 
     def test_manual_rep_reverses_only_its_own_effects(self):
         self.s.enqueue('manual:a', 'Streamer', 'Manual set', 5, manual=True)

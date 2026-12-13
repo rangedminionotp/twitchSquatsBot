@@ -11,11 +11,11 @@ import uuid
 from pathlib import Path
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from squat_capture.app_config import APP_CONFIG
 from squat_capture.app_stats import APP_STATS
-from squat_capture.control_panel import CAMERA_FEED_HTML, CONTROL_HTML, POPUP_HTML, OVERLAY_HTML, static_asset, render_refresh_page
+from squat_capture.control_panel import CAMERA_FEED_HTML, CONTROL_HTML, POPUP_HTML, OVERLAY_HTML, REACT_ENTRY, REACT_URL, react_page, static_asset, render_refresh_page
 from squat_capture.camera_feed import CAMERA_FEED, SIGNAL_PATH
 from squat_capture.camera_overlay import CAMERA_CONTROL
 from squat_capture.twitch_eventsub_websocket import TwitchService
@@ -649,9 +649,15 @@ def process_eventsub_notification(payload):
     import re
     amount = re.search(r'\d+', matched.get('reward_title') or '')
     target = int(amount.group()) if amount else DEFAULT_SQUAT_TARGET
+    viewer = matched.get('user_name') or matched.get('user_login') or 'Viewer'
+    user_id = event.get('user_id')
+    contribution = {'viewer': viewer}
+    if isinstance(user_id, str) and user_id.isascii() and user_id.isdecimal():
+        contribution['viewer_key'] = f'twitch:{user_id}'
+    limit = APP_CONFIG.get('stream_challenge_limit', '0')
     APP_STATS.enqueue(str(event.get('broadcaster_user_id', '')) + ':' + event['id'],
-                      matched.get('user_name') or matched.get('user_login') or 'Viewer',
-                      matched.get('reward_title') or 'Squats', target)
+                      viewer, matched.get('reward_title') or 'Squats', target,
+                      contribution=contribution, stream_limit=int(limit) if str(limit).isascii() and str(limit).isdecimal() else 0)
     OVERLAY_STATE.publish(APP_STATS.snapshot())
 
 
@@ -748,8 +754,8 @@ class EventSubHandler(BaseHTTPRequestHandler):
         print(json.dumps({"control_api_error": str(error)}), flush=True)
         self.send_json_response(400, {"ok": False, "error": str(error)})
 
-    def serve_control_page(self):
-        body = CONTROL_HTML.encode("utf-8")
+    def serve_control_page(self, *, react=False):
+        body = (react_page(CONTROL_HTML) if react else CONTROL_HTML).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -768,7 +774,7 @@ class EventSubHandler(BaseHTTPRequestHandler):
         self.wfile.write(html)
 
     def serve_overlay_page(self):
-        html = OVERLAY_HTML.encode("utf-8")
+        html = react_page(OVERLAY_HTML, surface='local-overlay').encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
@@ -779,7 +785,7 @@ class EventSubHandler(BaseHTTPRequestHandler):
         self.safe_write(html)
 
     def serve_overlay_refresh_page(self):
-        html = build_refresh_overlay_html().encode("utf-8")
+        html = react_page(build_refresh_overlay_html()).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
@@ -790,7 +796,7 @@ class EventSubHandler(BaseHTTPRequestHandler):
         self.safe_write(html)
 
     def serve_overlay_key_page(self):
-        html = build_refresh_overlay_html("#00ff00").encode("utf-8")
+        html = react_page(build_refresh_overlay_html("#00ff00")).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
@@ -801,7 +807,7 @@ class EventSubHandler(BaseHTTPRequestHandler):
         self.safe_write(html)
 
     def serve_overlay_magenta_key_page(self):
-        html = build_refresh_overlay_html("#ff00ff").encode("utf-8")
+        html = react_page(build_refresh_overlay_html("#ff00ff")).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
@@ -898,6 +904,15 @@ class EventSubHandler(BaseHTTPRequestHandler):
         if parsed_path.path == "/camera-feed":
             self.serve_popup_page(CAMERA_FEED_HTML)
             return
+        if parsed_path.path == REACT_URL and REACT_ENTRY.is_file():
+            body = REACT_ENTRY.read_bytes()
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/javascript; charset=utf-8')
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', 'no-cache')
+            self.end_headers()
+            self.safe_write(body)
+            return
         if parsed_path.path == "/api/web-config":
             self.send_json_response(200, {
                 "popupEventsPath": POPUP_EVENTS_PATH,
@@ -926,6 +941,9 @@ class EventSubHandler(BaseHTTPRequestHandler):
         if parsed_path.path in ("/control", "/control/"):
             self.serve_control_page()
             return
+        if parsed_path.path == "/control/react":
+            self.serve_control_page(react=True)
+            return
 
         if parsed_path.path == "/api/settings":
             self.send_json_response(200, {
@@ -943,7 +961,25 @@ class EventSubHandler(BaseHTTPRequestHandler):
             return
 
         if parsed_path.path == "/api/stats":
-            self.send_json_response(200, {"ok": True, **APP_STATS.snapshot()})
+            self.send_json_response(200, {"ok": True, **APP_STATS.control_snapshot()})
+            return
+
+        if parsed_path.path == "/api/broadcast-overlay":
+            self.send_json_response(200, APP_STATS.broadcast_snapshot())
+            return
+
+        if parsed_path.path == "/api/supporter-avatars":
+            requested = urlparse(self.path).query
+            ids = set()
+            if len(requested) <= 2500:
+                ids = set(parse_qs(requested).get("id", []))
+            allowed = dict.fromkeys(row.get("twitch_user_id") for row in APP_STATS.control_snapshot()["session_support"])
+            visible = [key for key in allowed if key in ids][:100]
+            try:
+                avatars = TWITCH_SERVICE.supporter_avatars(visible)
+            except Exception:
+                avatars = {}
+            self.send_json_response(200, {"avatars": avatars})
             return
 
         if parsed_path.path == "/api/twitch/rewards":
@@ -1136,9 +1172,22 @@ class EventSubHandler(BaseHTTPRequestHandler):
                     completed=payload.get("completed_squats"),
                 )
                 OVERLAY_STATE.publish(stats)
-                self.send_json_response(200, {"ok": True, **stats})
+                self.send_json_response(200, {"ok": True, **APP_STATS.control_snapshot()})
             except ValueError as error:
                 self.send_api_error(error)
+            return
+
+        if parsed_path.path == "/api/twitch/disconnect":
+            if self.headers.get_content_type() != "application/json":
+                self.send_json_response(415, {"error": "Expected application/json"})
+                return
+            try:
+                self.read_json_body()
+                TWITCH_SERVICE.disconnect()
+                self.send_json_response(200, {"settings": APP_CONFIG.public(),
+                    "twitch": {**TWITCH_SERVICE.status, "auth_state": TWITCH_SERVICE.auth_state}})
+            except OSError:
+                self.send_api_error(ValueError("Could not save the local Twitch disconnect"))
             return
 
         if parsed_path.path == "/api/twitch/login":

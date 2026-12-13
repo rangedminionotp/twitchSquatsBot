@@ -1,32 +1,84 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Squat Capture</title>
+<title>{{header}}</title>
+<link rel="icon" type="image/png" href="/assets/exerfries-logo.png?v=glow">
 <link rel="stylesheet" href="/assets/home.css"></head><body>
-<header><div class="brand"><img src="/assets/home-cat.png" alt="">Squat Capture</div><a href="/auth/twitch" class="login">Log in</a></header>
-<main><p class="session-notice" role="status" hidden>__SESSION_NOTICE__</p><section class="hero"><div class="copy"><h1>Extra fries?<br><em>Chat ordered extra squats<br><span class="hero-punchline">...instead <img src="/assets/home-sweat-cat.png" alt="Sweating pixel cat"></span></em></h1>
-<p class="intro">Let viewers add squats with subs, gift subs, Bits, donations, or Channel Points. You do the reps on camera. Your pixel cat keeps score.</p>
-<a href="/auth/twitch" class="primary">Continue with Twitch <span aria-hidden="true">↗</span></a></div>
-<div class="studio"><div class="studio-head"><strong>Overlay preview</strong><small>Interactive demo</small></div>
-<div class="scene"><div class="sun"></div><div class="ridge"></div><div class="ridge near"></div><div class="hud"><div class="stats"><img src="/assets/home-cat.png" id="cat" alt=""><div><div class="metric">Squats owed</div><div class="num" id="debt">20</div></div></div><div class="event" aria-live="polite" id="event">Make the cat squat!</div></div></div>
+<header><div class="brand"><img class="brand-logo" src="/assets/exerfries-logo.png?v=glow" alt="">{{header}}</div><a href="/auth/twitch" class="login">{{loginButton}}</a></header>
+<main><p class="session-notice" role="status" hidden>{{sessionExpired}}</p><section class="hero"><div class="copy"><h1>{{title1}}<br><em>{{title2}}<br><span class="hero-punchline">{{title3}} <img src="/assets/home-sweat-cat.png" alt="{{heroImageAlt}}"></span></em></h1>
+<p class="intro"><strong>{{descriptionLead}}</strong><br>{{description}}</p>
+<a href="/auth/twitch" class="primary">{{primaryButton}} <span aria-hidden="true">{{primaryButtonIcon}}</span></a></div>
+<div class="studio"><div class="studio-head"><strong>{{previewTitle}}</strong><small>{{previewBadge}}</small></div>
+<div class="scene"><div class="sun"></div><div class="ridge"></div><div class="ridge near"></div><div class="hud"><div class="stats"><span class="demo-mascot"><img id="cat" alt=""><span id="feeding-frame" aria-hidden="true"></span></span><div><div class="metric">{{previewMetricLabel}}</div><div class="num" id="debt">{{previewInitialValue}}</div></div></div><div class="event" aria-live="polite" id="event">{{previewInitialMessage}}</div></div></div>
 <div class="demo-controls">
-  <fieldset id="modes"><legend>What adds squats?</legend><div class="choices">
-    <label><input type="radio" name="mode" value="paid"> Paid support only</label>
-    <label><input type="radio" name="mode" value="points"> Channel Points only</label>
-    <label><input type="radio" name="mode" value="both" checked> Both</label>
+  <fieldset id="modes"><legend>{{modeLegend}}</legend><div class="choices">
+    <label><input type="radio" name="mode" value="paid"><span>{{paidModeLabel}}</span></label>
+    <label><input type="radio" name="mode" value="points"><span>{{pointsModeLabel}}</span></label>
+    <label><input type="radio" name="mode" value="both" checked><span>{{bothModeLabel}}</span></label>
   </div></fieldset>
-  <div class="try-event"><label for="sample">Try an event</label><div>
-    <select id="sample"></select>
+  <div class="try-event"><label id="sample-label" for="sample">{{eventFieldLabel}}</label><div>
+    <div class="demo-event-control">
+      <button type="button" id="sample" aria-labelledby="sample-label sample-value" aria-expanded="false" aria-controls="sample-options">
+        <span id="sample-value"></span>
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+      </button>
+      <div id="sample-options" class="demo-event-options" role="group" aria-labelledby="sample-label" hidden></div>
+    </div>
     <div class="demo-amount">
-      <label for="demo-reps">Squats per event</label>
+      <label for="demo-reps">{{amountFieldLabel}}</label>
       <div class="demo-stepper">
-        <button type="button" id="demo-minus" aria-label="Decrease squats per event">−</button>
+        <button type="button" id="demo-minus" aria-label="{{decrementButtonLabel}}">{{decrementButtonIcon}}</button>
         <input id="demo-reps" type="number" min="1" max="100000" step="1" value="5" required>
-        <button type="button" id="demo-plus" aria-label="Increase squats per event">+</button>
+        <button type="button" id="demo-plus" aria-label="{{incrementButtonLabel}}">+</button>
       </div>
     </div>
-    <button type="button" id="add">Add 5 squats</button>
   </div></div>
+  <div class="demo-actions">
+    <button type="button" id="add"><span aria-hidden="true">{{addButtonIcon}}</span> {{addButton}}</button>
+    <button type="button" id="feed"><img class="pixel-fries" src="/assets/home-fries.png" alt=""> {{feedButton}}</button>
+  </div>
+  <section class="demo-rep-limit" aria-labelledby="daily-rep-limit">
+    <div class="demo-limit-row">
+      <label id="daily-rep-limit" for="demo-limit">{{dailyLimitLabel}}</label>
+      <div class="demo-limit-control">
+        <input id="demo-limit" type="number" min="0" max="100000" step="1" placeholder="{{limitPlaceholder}}" aria-describedby="demo-limit-help">
+        <button class="demo-limit-toggle" type="button" id="demo-limit-toggle" aria-label="{{limitMenuLabel}}" aria-expanded="false" aria-controls="demo-limit-options">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        </button>
+        <ul id="demo-limit-options" class="demo-limit-options" hidden>
+          <li><button type="button" data-limit="0">{{limitPlaceholder}}</button></li>
+          <li><button type="button" data-limit="25">{{limitPreset25}}</button></li>
+          <li><button type="button" data-limit="50">{{limitPreset50}}</button></li>
+          <li><button type="button" data-limit="100">{{limitPreset100}}</button></li>
+        </ul>
+      </div>
+    </div>
+    <span id="demo-limit-help" class="demo-limit-help">{{noLimitHint}}</span>
+    <p id="demo-completed" role="status">{{initialCompletedStatus}}</p>
+    <button type="button" id="log-demo-rep">{{logRepButton}}</button>
+  </section>
 </div></div></section>
-<section class="how" id="how"><h2>How it works</h2><div class="steps"><div><h3>Choose what adds squats</h3><p>Enable paid support, Channel Points, or both. Set how many squats each event adds.</p></div><div><h3>Count your reps</h3><p>Use your camera or count manually during a set.</p></div><div><h3>Add your overlay</h3><p>Place the cat and your counter in your streaming scene.</p></div></div></section></main>
+<section class="how" id="how">
+  <h2>{{instructionsTitle}}</h2>
+  <div class="steps">
+    <div>
+      <h3>{{step1Title}}</h3>
+      <p class="step-rule"><span class="step-icon" aria-hidden="true">{{step1AddIcon}}</span><span><strong>{{step1AddLabel}}</strong>{{step1Separator}}{{step1Description}}</span></p>
+      <p class="step-rule"><span class="step-icon"><img class="pixel-fries" src="/assets/home-fries.png" alt=""></span><span><strong>{{step1RewardName}}</strong>{{step1Separator}}{{step1FriesDescription}}</span></p>
+    </div>
+    <div>
+      <h3 class="step-heading"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="4" width="9" height="8" rx="1.5"/><path d="m10.5 7 4-2.5v7l-4-2.5"/></svg>{{step2Title}}</h3>
+      <p>{{step2Description}}</p>
+    </div>
+    <div>
+      <h3>{{step3Title}}</h3>
+      <p>{{step3Description}}</p>
+      <ul class="step-platforms">
+        <!-- Platform marks from Simple Icons. -->
+        <li><a href="https://obsproject.com/download" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12,24C5.383,24,0,18.617,0,12S5.383,0,12,0s12,5.383,12,12S18.617,24,12,24z M12,1.109 C5.995,1.109,1.11,5.995,1.11,12C1.11,18.005,5.995,22.89,12,22.89S22.89,18.005,22.89,12C22.89,5.995,18.005,1.109,12,1.109z M6.182,5.99c0.352-1.698,1.503-3.229,3.05-3.996c-0.269,0.273-0.595,0.483-0.844,0.78c-1.02,1.1-1.48,2.692-1.199,4.156 c0.355,2.235,2.455,4.06,4.732,4.028c1.765,0.079,3.485-0.937,4.348-2.468c1.848,0.063,3.645,1.017,4.7,2.548 c0.54,0.799,0.962,1.736,0.991,2.711c-0.342-1.295-1.202-2.446-2.375-3.095c-1.135-0.639-2.529-0.802-3.772-0.425 c-1.56,0.448-2.849,1.723-3.293,3.293c-0.377,1.25-0.216,2.628,0.377,3.772c-0.825,1.429-2.315,2.449-3.932,2.756 c-1.244,0.261-2.551,0.059-3.709-0.464c1.036,0.302,2.161,0.355,3.191-0.011c1.381-0.457,2.522-1.567,3.024-2.935 c0.556-1.49,0.345-3.261-0.591-4.54c-0.7-1.007-1.803-1.717-3.002-1.969c-0.38-0.068-0.764-0.098-1.148-0.134 c-0.611-1.231-0.834-2.66-0.528-3.996L6.182,5.99z"/></svg>{{step3ObsLabel}}</a></li>
+        <li><a href="https://streamlabs.com/desktop-app" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6878 1.3459a1.365 1.365 0 0 0-.2734.0058c-.528.066-1.0133.1616-1.4843.3086A10.0568 10.0568 0 0 0 .3208 8.2697c-.147.471-.2445.9583-.3105 1.4863-.091.734.431 1.4041 1.166 1.4961.734.091 1.404-.43 1.496-1.164.05-.406.119-.7316.209-1.0196A7.3736 7.3736 0 0 1 7.727 4.221c.288-.09.6145-.157 1.0195-.207.735-.092 1.255-.7631 1.164-1.4981a1.3394 1.3394 0 0 0-1.2226-1.17Zm4.0488 5.2226c-2.629 0-3.9432.0007-4.9472.5117A4.684 4.684 0 0 0 5.7406 9.131c-.512 1.004-.5117 2.3183-.5117 4.9473v4.289c0 1.502-.001 2.2542.291 2.8282.257.505.6679.9149 1.1719 1.1719.574.292 1.326.291 2.828.291h6.9706c2.628 0 3.9442.0012 4.9472-.5098a4.6883 4.6883 0 0 0 2.0507-2.0508c.512-1.004.5117-2.3182.5117-4.9472v-1.0723c0-2.629.0003-3.9433-.5117-4.9473a4.6883 4.6883 0 0 0-2.0507-2.0508c-1.003-.511-2.3193-.5117-4.9472-.5117zm.537 6.7051c.741 0 1.3399.5998 1.3399 1.3398v2.6836c0 .74-.5988 1.3399-1.3398 1.3399-.74 0-1.3418-.5999-1.3418-1.3399v-2.6836c0-.74.6018-1.3398 1.3418-1.3398zm5.3632 0c.74 0 1.3399.5998 1.3399 1.3398v2.6836c0 .74-.5999 1.3399-1.3399 1.3399-.741 0-1.3398-.5999-1.3398-1.3399v-2.6836c0-.74.5989-1.3398 1.3398-1.3398z"/></svg>{{step3StreamlabsLabel}}</a></li>
+      </ul>
+    </div>
+  </div>
+</section></main>
 
 <script type="module" src="/assets/home.js"></script></body></html>

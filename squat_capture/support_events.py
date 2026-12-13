@@ -5,6 +5,8 @@ import time
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
 
+from squat_capture.squat_rates import bits_squats, number
+
 SOURCES = ("subs", "bits", "streamlabs", "streamelements")
 SUPPORT_DEFAULTS = {}
 for source in SOURCES:
@@ -15,29 +17,6 @@ SUPPORT_DEFAULTS.update({"subs_enabled": "1", "subs_squats": "5",
     "streamelements_unit": "1", "streamlabs_currency": "USD",
     "streamelements_currency": "USD", "streamlabs_token": "",
     "streamelements_token": "", "streamelements_channel": ""})
-
-
-def number(value):
-    result = Decimal(str(value))
-    if not result.is_finite() or result < 0 or result > 1000000000:
-        raise ValueError("Amount must be finite and between 0 and 1,000,000,000")
-    return result
-
-
-def bits_squats(amount, unit, squats, bundle_unit=1000, bundle_squats=0):
-    """Per-event bundles first, then base units; never carry remainders forward."""
-    fields = [number(value) for value in (amount, unit, squats, bundle_unit, bundle_squats)]
-    if any(value != value.to_integral_value() for value in fields):
-        raise ValueError("Bits rules require whole numbers")
-    amount, unit, squats, bundle_unit, bundle_squats = map(int, fields)
-    if unit < 1 or bundle_unit < 1:
-        raise ValueError("Bits units must be positive")
-    if bundle_squats and (bundle_unit <= unit or bundle_unit % unit):
-        raise ValueError("Bits bundle must be a larger multiple of the base unit")
-    if not squats:  # Cloud uses zero base reps to disable Bits entirely.
-        return 0
-    bundles, remainder = divmod(amount, bundle_unit) if bundle_squats else (0, amount)
-    return bundles * bundle_squats + (remainder // unit) * squats
 
 
 def validate_support_settings(values, current=None):

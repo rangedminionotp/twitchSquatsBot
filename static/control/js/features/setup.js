@@ -3,6 +3,27 @@ import {selectedTriggers} from '../state.js';
 import {$, jumpTo, diagnosticRow, escapeHtml, renderSetupReadiness} from '../render.js';
 
 export function initSetup(ctx) {
+  const limitForm = $('streamChallengeLimitForm');
+  const limitInput = $('streamChallengeLimit');
+  const limitSubmit = limitForm.querySelector('button');
+  const limitStatus = limitForm.querySelector('[role="status"]');
+  void json('/api/settings').then(({settings}) => {
+    if (settings.stream_challenge_limit === undefined) {
+      limitStatus.textContent = 'Restart Squat Capture to enable the stream challenge limit.';
+      return;
+    }
+    limitInput.value = settings.stream_challenge_limit;
+    limitSubmit.disabled = false;
+  }).catch(error => { limitStatus.textContent = error.message; });
+  limitForm.onsubmit = async event => {
+    event.preventDefault();
+    limitSubmit.disabled = true;
+    try {
+      await save({stream_challenge_limit:limitInput.value});
+      limitStatus.textContent = 'Challenge limit saved.';
+    } catch (error) { limitStatus.textContent = error.message; }
+    finally { limitSubmit.disabled = false; }
+  };
 let guideLoaded=false,guideBusy=false,guideWasComplete=false;
 $('setupOverlay').value=location.origin+'/overlay';
 $('setupConnect').onclick=()=>ctx.twitchEntry();

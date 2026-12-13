@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from cryptography.fernet import Fernet
 
-from squat_capture.cloud.server import Settings
+from squat_capture.cloud.settings import Settings
 
 
 PLACEHOLDERS = {'test', 'missing', 'change-me', 'changeme', 'replace-me', 'secret', 'your-secret'}

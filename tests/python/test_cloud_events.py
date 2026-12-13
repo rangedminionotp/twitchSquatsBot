@@ -79,12 +79,144 @@ class CloudEventTests(unittest.TestCase):
         self.assertEqual(restored.queue('22'),[])
         self.assertEqual(restored.profile('22')['owed'],0)
 
+    def test_cloud_overlay_ranks_named_paid_support_during_current_stream(self):
+        from squat_capture.cloud.challenges import Challenges
+
+        Challenges(self.store)
+        sub = 'channel.subscribe'
+        event = {'broadcaster_user_id':'11', 'is_gift':False, 'user_id':'123', 'user_name':'PrimeViewer'}
+        self.deliver(sub, event, mid='earlier-stream')
+        with self.store.connection() as db:
+            db.execute('UPDATE event_receipts SET created=0')
+        self.store.observe_stream('11', {'user_id':'11', 'id':'live-id',
+                                         'started_at':(self.now - timedelta(seconds=10)).isoformat()})
+        self.deliver(sub, event, mid='first')
+        self.deliver(sub, event, mid='first')
+        self.deliver(sub, {**event, 'user_name':'PrimeViewerRenamed'}, mid='second')
+        self.deliver('channel.cheer', {**event, 'is_anonymous':True, 'bits':100}, mid='anon')
+        overlay = self.store.overlay(self.store.rotate_overlay('11'), include_stream=True, include_challenge=True)
+        self.assertEqual(overlay['supporters'], [{'viewer':'PrimeViewerRenamed', 'added':10}])
+
+        token = self.store.rotate_overlay('11')
+        with self.store.connection() as db:
+            db.execute('UPDATE stream_sessions SET completed=38 WHERE user_id=?', ('11',))
+        self.store.stream_unavailable('11')
+        overlay = self.store.overlay(token, include_stream=True, include_challenge=True)
+        self.assertEqual(overlay['stream']['last_completed'], 38)
+        self.assertEqual(overlay['supporters'], [{'viewer':'PrimeViewerRenamed', 'added':10}])
+        self.store.observe_stream('11', None)
+        self.deliver(sub, {**event, 'user_name':'OfflineViewer'}, mid='offline')
+        with self.store.connection() as db:
+            db.execute("UPDATE event_receipts SET created=(SELECT ended + 1 FROM stream_sessions WHERE user_id='11') "
+                       "WHERE event_key=?", (sub + ':offline',))
+        overlay = self.store.overlay(token, include_stream=True, include_challenge=True)
+        self.assertEqual(overlay['supporters'], [{'viewer':'PrimeViewerRenamed', 'added':10}])
+
+    def test_overlay_support_and_completion_have_calendar_cutoffs(self):
+        from datetime import datetime, timezone
+        from unittest.mock import patch
+        from squat_capture.cloud.challenges import Challenges
+
+        Challenges(self.store)
+        token = self.store.rotate_overlay('11')
+        now = datetime(2026, 12, 9, 12, tzinfo=timezone.utc).timestamp()
+        with self.store.connection() as db:
+            db.execute("INSERT INTO broadcaster_rep_limits VALUES ('11', 0, 'America/Los_Angeles')")
+            for key, day, hour, amount in [('before-month',1,7,100), ('month',1,8,20),
+                                           ('before-week',7,7,10), ('week',7,8,5)]:
+                at = datetime(2026, 12, day, hour, tzinfo=timezone.utc).timestamp()
+                self.store.insert_event_receipt(db, '11', key, 'channel.subscribe', amount, at)
+                self.store.record_support_viewer(db, '11', key, 'Viewer', '123')
+                db.execute('INSERT INTO broadcaster_rep_log VALUES(?,?,?)', ('11', at, amount))
+            for hour, reps in [(7, 6), (8, 2)]:
+                at = datetime(2026, 12, 9, hour, tzinfo=timezone.utc).timestamp()
+                db.execute('INSERT INTO broadcaster_rep_log VALUES(?,?,?)', ('11', at, reps))
+        with patch('squat_capture.cloud.store.time.time', return_value=now):
+            result = self.store.overlay(token, include_stream=True, include_challenge=True)
+        self.assertEqual(result['supporters'], [])
+        self.assertEqual(result['supporter_periods'], {
+            'weekly': [{'viewer':'Viewer', 'added':5}],
+            'monthly': [{'viewer':'Viewer', 'added':35}],
+        })
+        self.assertEqual(result['completed_periods'], {'today':2, 'weekly':13, 'monthly':43})
+
+    def test_resub_retries_and_cross_type_notifications_credit_only_once(self):
+        from squat_capture.cloud.subscription_rules import RESUBSCRIPTION, SUBSCRIPTION
+
+        for viewer, first in (('123', SUBSCRIPTION), ('124', RESUBSCRIPTION)):
+            event = {'broadcaster_user_id':'11', 'user_id':viewer, 'user_name':'Subscriber',
+                     'tier':'1000', 'is_gift':False, 'cumulative_months':12}
+            second = RESUBSCRIPTION if first == SUBSCRIPTION else SUBSCRIPTION
+            self.assertEqual(self.deliver(first, event, mid=viewer+'1')[0], 204)
+            self.assertEqual(self.deliver(second, event, mid=viewer+'2')[0], 204)
+            self.assertEqual(self.deliver(RESUBSCRIPTION, event, mid=viewer+'3')[0], 204)
+            self.assertEqual(self.deliver(RESUBSCRIPTION, {**event, 'cumulative_months':13}, mid=viewer+'4')[0], 204)
+        self.assertEqual(self.store.profile('11')['owed'], 20)
+
     def test_concurrent_duplicate_is_atomic(self):
         with ThreadPoolExecutor(max_workers=5) as pool:
             results = list(pool.map(lambda _: self.store.receive_event('11','channel.channel_points_custom_reward_redemption.add','m',self.redemption()),range(10)))
         self.assertEqual(sum(results),1)
         self.assertEqual(self.store.profile('11')['owed'],0)
         self.assertEqual(len(self.store.queue('11')),1)
+
+    def test_points_rewards_share_one_daily_budget_by_viewer(self):
+        kind = 'channel.channel_points_custom_reward_redemption.add'
+        self.store.save_rules('11', {**self.rules, 'trigger_mode':'both', 'reward_reps':1,
+                                     'fries_reward_id':'fries', 'reward_daily_limit':5})
+        self.store.set_owed('11', 10)
+        with self.store.connection() as db:
+            db.execute('INSERT INTO broadcaster_rep_limits VALUES(?,?,?)', ('11', 0, 'America/Los_Angeles'))
+        before_midnight = '2026-06-10T06:59:00+00:00'
+        after_midnight = '2026-06-10T07:00:00+00:00'
+
+        def redeem(number, reward='reward-a', viewer='55', at=before_midnight):
+            return self.deliver(kind, {**self.redemption(), 'id':str(number), 'reward':{'id':reward},
+                                       'user_id':viewer, 'redeemed_at':at}, mid=str(number))[0]
+
+        for index, reward in enumerate(('unrelated', 'reward-a', 'fries', 'reward-a', 'fries', 'reward-a')):
+            self.assertEqual(redeem(index, reward), 204)
+        self.assertEqual(redeem(2, 'fries'), 204)
+        self.assertEqual(redeem(6), 204)
+        self.assertEqual(self.store.profile('11')['owed'], 11)
+        self.assertEqual(self.store.queue('11'), [])
+        self.assertEqual(redeem(7, viewer='56'), 204)
+        self.assertEqual(redeem(8, at=after_midnight), 204)
+        self.assertEqual(self.deliver('channel.cheer', {'broadcaster_user_id':'11','bits':100}, mid='cheer')[0], 204)
+        self.assertEqual(self.store.profile('11')['owed'], 15)
+
+    def test_fries_reward_reduces_owed_in_paid_mode_only_once(self):
+        from squat_capture.cloud.challenges import Challenges
+        from squat_capture.cloud.subscriptions import REDEMPTION, desired
+
+        Challenges(self.store)
+        rules = {**self.rules, 'trigger_mode':'paid', 'fries_reward_id':'fries'}
+        self.assertEqual(self.store.save_rules('11', rules)['fries_reps'], 1)
+        self.assertIn(REDEMPTION, desired(self.store.rules('11')))
+        with self.assertRaises(ValueError):
+            self.store.save_rules('11', {**rules, 'fries_reward_id':rules['reward_id']})
+        token = self.store.rotate_overlay('11')
+        other_token = self.store.rotate_overlay('22')
+        self.store.receive_event('11', 'channel.subscribe', 'sub',
+                                 {'broadcaster_user_id':'11','is_gift':False,'user_name':'Gifter'})
+        with self.store.connection() as db:
+            db.execute('UPDATE users SET lifetime=7 WHERE id=?', ('11',))
+        fries = {**self.redemption(), 'reward':{'id':'fries'}, 'user_name':'Jade'}
+        self.assertEqual(self.deliver(REDEMPTION, fries)[0], 204)
+        self.assertEqual(self.deliver(REDEMPTION, fries, mid='retry')[0], 204)
+        state = self.store.overlay(token, include_challenge=True)
+        self.assertEqual((state['owed'], state['lifetime']), (4, 7))
+        self.assertEqual(state['fries']['viewer'], 'Jade')
+        self.assertEqual(state['fries']['removed'], 1)
+        self.assertNotIn('fries', self.store.overlay(other_token, include_challenge=True))
+        self.assertFalse(self.store.queue('11'))
+
+        self.store.set_owed('11', 0)
+        self.assertEqual(self.deliver(REDEMPTION, {**fries, 'id':'floor'}, mid='floor')[0], 204)
+        self.assertEqual(self.store.overlay(token, include_challenge=True)['fries']['removed'], 0)
+        self.assertEqual(self.store.profile('11')['owed'], 0)
+        self.store.save_rules('11', {**rules, 'fries_reward_id':''})
+        self.assertNotIn(REDEMPTION, desired(self.store.rules('11')))
 
     def test_redemption_can_queue_at_owed_limit(self):
         self.store.set_owed('11',1000000000)

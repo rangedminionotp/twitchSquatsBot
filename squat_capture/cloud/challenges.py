@@ -4,15 +4,17 @@ Camera frames stay in the browser. A lease is coordination, not proof of exercis
 """
 import secrets
 import time
-
-
-class ChallengeConflict(Exception):
-    pass
+from squat_capture.cloud.daily_reps import DailyReps
+from squat_capture.cloud.rep_rules import (
+    ChallengeConflict, DailyLimitReached, completion_totals, pending_reps,
+    plan_progress, validate_free_target, validate_reported_count, validate_set_capacity,
+)
 
 
 class Challenges:
     def __init__(self, store, clock=time.time):
         self.store, self.clock = store, clock
+        self.daily = DailyReps(store, clock)
         with store.connection() as db:
             db.executescript('''
                 CREATE TABLE IF NOT EXISTS capture_runs (
@@ -46,14 +48,14 @@ class Challenges:
         result['camera_connected'] = result.pop('lease_until') > self.clock()
         return result
 
-    def state(self, uid):
+    def state(self, uid, run_id=None):
         with self.store.connection() as db:
-            return self.snapshot(db,uid)
+            return self.snapshot(db,uid,run_id)
 
     def start(self, uid, request_id, free_target=None):
         self.identifier(request_id)
-        if free_target is not None and (type(free_target) is not int or not 1 <= free_target <= 500):
-            raise ValueError('Free capture target must be 1–500')
+        if free_target is not None:
+            validate_free_target(free_target)
         with self.store.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             prior = db.execute('SELECT run_id FROM capture_commands WHERE user_id=? AND request_id=?',
@@ -80,6 +82,17 @@ class Challenges:
                            (run_id,uid,challenge['seq']))
             db.execute('INSERT INTO capture_commands VALUES(?,?,?)',(uid,request_id,run_id))
             return self.snapshot(db,uid,run_id)
+
+    def set_target(self, uid, run_id, target):
+        self.identifier(run_id)
+        with self.store.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            run = self.snapshot(db, uid, run_id)
+            if not run or run['status'] not in ('active', 'paused'):
+                raise ChallengeConflict('Start a set to change its upper limit.')
+            validate_free_target(target, run['done'])
+            db.execute('UPDATE challenges SET target=? WHERE seq=?', (target, run['seq']))
+            return self.snapshot(db, uid, run_id)
 
     def end_free(self, uid, run_id):
         self.identifier(run_id)
@@ -110,6 +123,8 @@ class Challenges:
             if not run or run['status'] != 'active':
                 raise ChallengeConflict('Start or resume this challenge first.')
             now = self.clock()
+            if self.daily.snapshot(db, uid, now)['remaining'] == 0:
+                raise DailyLimitReached('Daily rep limit reached. Try again after local midnight.')
             if run['lease_until'] > now and run['page_id'] != page_id:
                 raise ChallengeConflict('Another camera page owns this challenge. Close it and wait 15 seconds.')
             lease = run['lease'] if run['page_id'] == page_id and run['lease_until'] > now else secrets.token_urlsafe(32)
@@ -119,30 +134,41 @@ class Challenges:
 
     def progress(self, uid, run_id, lease, count):
         self.identifier(run_id); self.identifier(lease)
-        if type(count) is not int or not 0 <= count <= 100000:
-            raise ValueError('Count must be a bounded nonnegative integer')
+        validate_reported_count(count)
         with self.store.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             run = db.execute('SELECT * FROM capture_runs WHERE user_id=? AND id=?',(uid,run_id)).fetchone()
             if not run:
                 raise ChallengeConflict('Challenge not found for this account.')
-            # Lost acknowledgments can safely retry, even after completion or pause.
-            if count <= run['accepted']:
+            now = self.clock()
+            requested = pending_reps(
+                count, accepted=run['accepted'], status=run['status'], lease_until=run['lease_until'],
+                current_lease=run['lease'], lease=lease, now=now,
+            )
+            if not requested:
                 return {'accepted':run['accepted'],'run':self.snapshot(db,uid,run_id)}
-            if run['status'] != 'active' or run['lease_until'] <= self.clock() or not secrets.compare_digest(lease,run['lease']):
-                raise ChallengeConflict('Camera lease expired or challenge paused. Reconcile before counting.')
             challenge = db.execute('SELECT target,done FROM challenges WHERE seq=?',(run['challenge_seq'],)).fetchone()
-            delta = count-run['accepted']
-            if delta > challenge['target']-challenge['done']:
-                raise ValueError('Count exceeds remaining challenge')
-            changed = db.execute('UPDATE users SET owed=MAX(0,owed-?),lifetime=lifetime+? WHERE id=? AND lifetime+?<=1000000000',
-                                 (delta,delta,uid,delta)).rowcount
-            if not changed:
-                raise ChallengeConflict('Lifetime counter limit reached.')
-            db.execute('UPDATE challenges SET done=done+? WHERE seq=?',(delta,run['challenge_seq']))
-            # Only attribute reps to a recently observed live Twitch session.
-            db.execute("UPDATE stream_sessions SET completed=completed+? WHERE user_id=? AND stream_id=(SELECT stream_id FROM stream_state WHERE user_id=? AND state='live' AND checked>?)",
-                       (delta,uid,uid,time.time()-120))
-            status = 'completed' if challenge['done']+delta == challenge['target'] else 'active'
-            db.execute('UPDATE capture_runs SET accepted=?,status=? WHERE id=?',(count,status,run_id))
-            return {'accepted':count,'run':self.snapshot(db,uid,run_id)}
+            validate_set_capacity(requested, challenge['done'], challenge['target'])
+            remaining = self.daily.snapshot(db, uid, now)['remaining']
+            plan = plan_progress(requested, accepted=run['accepted'], done=challenge['done'],
+                                 target=challenge['target'], daily_remaining=remaining)
+            if plan.release_lease:
+                db.execute("UPDATE capture_runs SET lease='',lease_until=0 WHERE id=?", (run_id,))
+            if plan.delta:
+                self.record_progress(db, uid, run, plan, now)
+            result = {'accepted':plan.accepted,'run':self.snapshot(db,uid,run_id)}
+            if plan.daily_limit_reached:
+                result['daily_limit_reached'] = True
+            return result
+
+    @staticmethod
+    def record_progress(db, uid, run, plan, now):
+        user = db.execute('SELECT owed,lifetime FROM users WHERE id=?', (uid,)).fetchone()
+        owed, lifetime = completion_totals(user['owed'], user['lifetime'], plan.delta)
+        db.execute('UPDATE users SET owed=?,lifetime=? WHERE id=?', (owed, lifetime, uid))
+        db.execute('UPDATE challenges SET done=done+? WHERE seq=?', (plan.delta, run['challenge_seq']))
+        # The Twitch observation timestamp uses wall time, independent of the capture clock.
+        db.execute("UPDATE stream_sessions SET completed=completed+? WHERE user_id=? AND stream_id=(SELECT stream_id FROM stream_state WHERE user_id=? AND state='live' AND checked>?)",
+                   (plan.delta, uid, uid, time.time() - 120))
+        db.execute('UPDATE capture_runs SET accepted=?,status=? WHERE id=?', (plan.accepted, plan.status, run['id']))
+        db.execute('INSERT INTO broadcaster_rep_log VALUES(?,?,?)', (uid, now, plan.delta))

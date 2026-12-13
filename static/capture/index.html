@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Twitch Squat Popup</title>
+  <title>{{pageTitle}}</title>
   <link rel="stylesheet" href="/static/capture/capture.css">
 <link id="cameraOverlayStyle" rel="stylesheet" href="/static/capture/camera.css" media="not all">
 </head>
@@ -18,103 +18,103 @@
             <span class="camera-brand-mark">
               <svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
             </span>
-            <span><strong>Squat Capture</strong><small>CAMERA OVERLAY</small></span>
+            <span><strong>{{header}}</strong><small>{{cameraLabel}}</small></span>
           </div>
-          <div id="banner" class="banner">Waiting for a Twitch redeem...</div>
+          <div id="banner" class="banner">{{bannerPlaceholder}}</div>
         </div>
         <div class="meter">
           <div>
-            <div id="count" class="count">0</div>
-            <div id="target" class="target">Target 10 squats</div>
+            <div id="count" class="count">{{countInitial}}</div>
+            <div id="target" class="target">{{targetInitial}}</div>
           </div>
           <div class="pill-row">
-            <div id="cameraState" class="pill warn">Camera not started</div>
-            <div id="poseState" class="pill bad">Pose idle</div>
+            <div id="cameraState" class="pill warn">{{cameraStatusInitial}}</div>
+            <div id="poseState" class="pill bad">{{poseStatusInitial}}</div>
           </div>
         </div>
       </div>
     </section>
     <aside class="panel">
       <div>
-        <div class="eyebrow">Live Redeem Trigger</div>
-        <h1 class="title">Squat Counter Popup</h1>
+        <div class="eyebrow">{{eyebrow}}</div>
+        <h1 class="title">{{title}}</h1>
       </div>
-      <div id="status" class="status">Open this page before stream or let the listener auto-open it when a matching redeem arrives.</div>
+      <div id="status" class="status">{{statusInitial}}</div>
       <div id="calibrationControls" class="calibration-controls">
-        <button id="calibrateButton" type="button" disabled>Calibrate</button>
-        <button id="cancelCalibration" type="button" class="secondary" hidden>Cancel</button>
-        <div><strong id="calibrationLabel">Calibration needed</strong><p id="calibrationHint" role="status">Start your camera, then calibrate. The demo does not count.</p></div>
+        <button id="calibrateButton" type="button" disabled>{{calibrateButton}}</button>
+        <button id="cancelCalibration" type="button" class="secondary" hidden>{{cancelButton}}</button>
+        <div><strong id="calibrationLabel">{{calibrationTitle}}</strong><p id="calibrationHint" role="status">{{calibrationDescription}}</p></div>
       </div>
       <div class="card">
-        <strong>Viewer</strong>
-        <span id="viewer">Waiting...</span>
+        <strong>{{viewerLabel}}</strong>
+        <span id="viewer">{{viewerPlaceholder}}</span>
       </div>
       <div class="card">
-        <strong>Reward</strong>
-        <span id="reward">No active redeem</span>
+        <strong>{{rewardLabel}}</strong>
+        <span id="reward">{{rewardPlaceholder}}</span>
       </div>
       <div class="card">
-        <strong>Squats Owed</strong>
-        <span id="owedCount">0</span>
+        <strong>{{owedLabel}}</strong>
+        <span id="owedCount">{{countInitial}}</span>
       </div>
       <div class="card">
-        <strong>Completed · Twitch stream</strong>
-        <span id="completedCount">0</span>
+        <strong>{{completedLabel}}</strong>
+        <span id="completedCount">{{countInitial}}</span>
       </div>
       <div class="card">
-        <strong>Form Hint</strong>
-        <span id="phase">Stand tall with your full body visible.</span>
+        <strong>{{formHintTitle}}</strong>
+        <span id="phase">{{formHintDescription}}</span>
       </div>
-      <div class="form-guide" aria-label="Squat phase guide">
+      <div class="form-guide" aria-label="{{phaseGuideLabel}}">
         <div id="standIndicator" class="form-step active">
-          <strong>1. STAND</strong>
-          <span>Your calibrated standing position</span>
+          <strong>{{standStepTitle}}</strong>
+          <span>{{standStepDescription}}</span>
         </div>
         <div id="downIndicator" class="form-step">
-          <strong>2. DOWN</strong>
-          <span>Your calibrated squat depth</span>
+          <strong>{{squatStepTitle}}</strong>
+          <span>{{squatStepDescription}}</span>
         </div>
       </div>
       <div id="detectionDetailsCard" class="card detection-details">
         <div class="angle-readout">
-          <strong>Calibrated range</strong>
+          <strong>{{rangeLabel}}</strong>
           <span id="angleValue">--°</span>
         </div>
         <div class="depth-track">
           <div id="depthFill" class="depth-fill"></div>
         </div>
         <div class="threshold-labels">
-          <span>Your standing height</span>
-          <span>Your demonstrated depth</span>
+          <span>{{standingThresholdLabel}}</span>
+          <span>{{squatThresholdLabel}}</span>
         </div>
-        <dl class="pose-metrics" aria-label="Live squat detection details">
-          <div><dt>Current knee</dt><dd id="metricCurrentAngle">—</dd></div>
-          <div><dt>Standing knee</dt><dd id="metricStandingAngle">—</dd></div>
-          <div><dt>Squat knee</dt><dd id="metricSquatAngle">—</dd></div>
-          <div><dt>Hip drop</dt><dd id="metricHipDrop">—</dd></div>
-          <div><dt>Depth score</dt><dd id="metricDepthScore">—</dd></div>
-          <div><dt>Tracking</dt><dd id="metricTracking">—</dd></div>
+        <dl class="pose-metrics" aria-label="{{metricsLabel}}">
+          <div><dt>{{currentAngleLabel}}</dt><dd id="metricCurrentAngle">{{emptyMetric}}</dd></div>
+          <div><dt>{{standingAngleLabel}}</dt><dd id="metricStandingAngle">{{emptyMetric}}</dd></div>
+          <div><dt>{{squatAngleLabel}}</dt><dd id="metricSquatAngle">{{emptyMetric}}</dd></div>
+          <div><dt>{{hipDropLabel}}</dt><dd id="metricHipDrop">{{emptyMetric}}</dd></div>
+          <div><dt>{{depthLabel}}</dt><dd id="metricDepthScore">{{emptyMetric}}</dd></div>
+          <div><dt>{{trackingLabel}}</dt><dd id="metricTracking">{{emptyMetric}}</dd></div>
         </dl>
-        <p class="metric-note">Original angle mode: DOWN ≤ 120° · STAND ≥ 155°</p>
+        <p class="metric-note">{{metricsFootnote}}</p>
       </div>
       <div class="card">
-        <strong>Camera Device</strong>
+        <strong>{{deviceTitle}}</strong>
         <div class="camera-picker">
-          <select id="cameraSelect" aria-label="Camera device">
-            <option value="">Start camera to load devices</option>
+          <select id="cameraSelect" aria-label="{{deviceFieldLabel}}">
+            <option value="">{{devicePlaceholder}}</option>
           </select>
-          <button id="refreshCamerasButton" class="secondary small-button">Refresh</button>
+          <button id="refreshCamerasButton" class="secondary small-button">{{refreshButton}}</button>
         </div>
       </div>
       <div id="errorBox" class="error-box"></div>
-      <div id="debugBox" class="debug-box">Debug log starting...</div>
+      <div id="debugBox" class="debug-box">{{debugPlaceholder}}</div>
       <div class="button-row">
-        <button id="startButton">Start Camera</button>
-        <button id="resetButton" class="secondary">Reset Counter</button>
+        <button id="startButton">{{startButton}}</button>
+        <button id="resetButton" class="secondary">{{resetButton}}</button>
       </div>
-      <div class="version">Popup version <span id="popupVersion"></span></div>
+      <div class="version">{{versionLabel}} <span id="popupVersion"></span></div>
       <div class="tiny">
-        This page uses your webcam in-browser and MediaPipe pose landmarks to estimate squat reps. Keep your full body in frame, preferably from the side or slight angle.
+        {{description}}
       </div>
     </aside>
   </div>

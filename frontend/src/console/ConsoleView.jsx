@@ -1,17 +1,23 @@
-import {useEffect, useRef} from 'react';
+import copy from '../resourceProvider/ConsoleView.js';
+import {useEffect, useRef, useState} from 'react';
 import {sessionSupportData} from './data.js';
 import {StreamSupportView} from './StreamSupportView.jsx';
 import {consoleLinks, consoleSectionHref, consoleShortcuts} from '../navigation.js';
 import {useMascot} from './useMascot.js';
+import {mascot} from '../../../static/cloud/mascot.js';
 
 function Mascot({item, paused}) {
   const {still, sprite} = useMascot(item, paused);
-  return <span className="live-mascot" aria-hidden="true"><img ref={still} className="cat-original" src="/static/control/squat-cat-original.svg" alt=""/><img ref={sprite} className="cat-sprite" src="/static/control/squat-cat.png" alt="" hidden/></span>;
+  return <span className="live-mascot" aria-hidden="true"><img ref={still} className="cat-original" src={mascot.lifting} alt=""/><img ref={sprite} className="cat-sprite" src={mascot.tracking} alt="" hidden/></span>;
 }
 
-export function ConsoleView({data, busy, error, change, focus, setFocus, cloud = false, cameraLink = consoleLinks.camera, settingsLink = consoleSectionHref('settings'), overlayLink = consoleLinks.overlay}) {
+export function ConsoleView({data, busy, error, change, focus, setFocus, cloud = false, cameraLink = consoleLinks.camera, settingsLink = consoleSectionHref('settings'), overlayLink = consoleLinks.overlay, onCopyOverlay, overlayCopyStatus, demo, dailyLimit, viewerRewards}) {
   const {current, upcoming, mode, active, connected, cameraMode, cameraStatus, stats} = data;
   const {added, viewers} = sessionSupportData(stats);
+  const [nextTarget, setNextTarget] = useState('10');
+  const draftTarget = Number(nextTarget);
+  const readyTarget = Number.isInteger(draftTarget) && draftTarget >= 1 && draftTarget <= 500 ? draftTarget : null;
+  const score = current || (cloud ? {done:0, target:readyTarget} : null);
   const startPause = useRef(null);
   const minus = useRef(null);
   const plus = useRef(null);
@@ -20,7 +26,10 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
       if (event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
           event.target.closest?.('input, select, textarea, button, a, summary, [contenteditable]')) return;
       switch (event.key.length === 1 ? event.key.toLowerCase() : event.key) {
-        case consoleShortcuts.startPause: startPause.current.click(); break;
+        case consoleShortcuts.startPause:
+          if (!startPause.current) return;
+          startPause.current.click();
+          break;
         case consoleShortcuts.undo: minus.current?.click(); break;
         case consoleShortcuts.add: plus.current?.click(); break;
         case consoleShortcuts.focus: setFocus(value => !value); break;
@@ -34,47 +43,67 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
   }, [setFocus]);
   const queue = (action, fields) => change('queue', {action, ...fields});
   const adjust = delta => queue('rep', {item_id:current.id, delta});
-  function add(event) {
+  function submitTarget(event, action) {
     event.preventDefault();
     const target = Number(new FormData(event.currentTarget).get('target'));
-    queue('add', {target});
+    queue(action, {target});
   }
   return <div className="workspace" data-page="live" data-focus={focus}>
-    <div className="workspace-heading"><h1>Squat challenge</h1><button className="btn btn-text" id="focusMode" aria-pressed={focus} onClick={() => setFocus(value => !value)}>{focus ? 'Exit focus' : 'Focus mode'}</button></div>
+    <div className="workspace-heading"><h1>{copy.title}</h1><button className="btn btn-text" id="focusMode" aria-pressed={focus} onClick={() => setFocus(value => !value)}>{focus ? copy.exitFocusButton : copy.focusButton}</button></div>
     <div className="dashboard-grid">
       <div className="stack">
-        <section className="card live-console" id="liveConsole" aria-labelledby="liveTitle">
-          <header className="live-heading"><h2 id="liveTitle">Current set</h2><span id="queueState" className="badge" data-mode={mode} role="status">{mode}</span></header>
-          <div className="current-set"><div id="setScore" aria-label={current ? `${current.done} of ${current.target} reps` : 'No current set'}><strong id="setDone">{current?.done ?? '—'}</strong>{current && <><span id="setSeparator" aria-hidden="true">/</span><span id="setTarget">{current.target}</span></>}</div><Mascot item={current} paused={mode === 'Paused'}/></div>
-          <div className="queue-progress"><progress max={current?.target || 1} value={current?.done || 0} aria-label="Current set progress"/></div>
+        {demo || <section className="card live-console" id="liveConsole" aria-labelledby="liveTitle">
+          <header className="live-heading"><h2 id="liveTitle">{copy.setTitle}</h2><span id="queueState" className="badge" data-mode={mode} role="status">{mode}</span></header>
+          <div className="current-set"><div id="setScore" aria-label={score?.target != null ? copy.scoreLabel(score.done, score.target) : copy.noCurrentSet}><strong id="setDone">{score?.done ?? copy.emptyValue}</strong>{score && <><span id="setSeparator" aria-hidden="true">{copy.scoreSeparator}</span><span id="setTarget">{score.target ?? copy.emptyValue}</span></>}</div><Mascot item={current} paused={mode === 'Paused'}/></div>
+          <div className="queue-progress"><progress max={score?.target || 1} value={score?.done || 0} aria-label={copy.progressLabel}/></div>
+          {cloud && data.canEditSetTarget && current?.mode && <form key={`${current.id}:${current.target}`} className="url-row set-target-form" onSubmit={event => submitTarget(event, 'target')}>
+            <label htmlFor="setTargetInput">{copy.setTargetLabel}</label>
+            <input id="setTargetInput" className="control" name="target" type="number" min={current.done + 1} max="500" defaultValue={current.target} required/>
+            <button className="btn btn-secondary" disabled={busy}>{copy.saveTargetButton}</button>
+          </form>}
           <div id="liveActions" className="live-actions">
-            <button ref={startPause} id={active ? 'queuePause' : 'queueStart'} className="btn btn-primary" disabled={busy || !current || (!active && !connected)} onClick={() => active ? queue('pause') : queue('start', {manual:true})}>{active ? 'Pause set' : current?.started || current?.done ? 'Resume set' : 'Start set'}</button>
-            {!cloud && <><span className="rep-control" data-tooltip="Undo one rep if the camera overcounted"><button ref={minus} id="repMinus" className="btn btn-secondary" disabled={busy || !current?.can_undo_rep} aria-label="Undo one rep" onClick={() => adjust(-1)}>−1</button></span>
-            <span className="rep-control" data-tooltip="Add one rep manually"><button ref={plus} id="repPlus" className="btn btn-secondary" disabled={busy || !active || !current} aria-label="Add one rep" onClick={() => adjust(1)}>+1</button></span></>}
-            {cloud && current?.mode === 'free' && <button className="btn btn-secondary" disabled={busy} onClick={() => queue('end')}>End free set</button>}
+            {cloud && !current ? <form className="url-row set-target-form" onSubmit={event => submitTarget(event, 'add')}>
+              <label htmlFor="setTargetInput">{copy.setTargetLabel}</label>
+              <input id="setTargetInput" className="control" name="target" type="number" min="1" max="500" value={nextTarget} onChange={event => setNextTarget(event.target.value)} required/>
+              <button ref={startPause} className="btn btn-primary" disabled={busy}>{copy.startFreeSet}</button>
+            </form> : <button ref={startPause} id={active ? 'queuePause' : 'queueStart'} className="btn btn-primary" disabled={busy || !current || (!active && !connected)} onClick={() => active ? queue('pause') : queue('start', {manual:true})}>{active ? copy.pauseSet : current?.mode === 'free' || current?.started || current?.done ? copy.resumeSet : copy.startSet}</button>}
+            {!cloud && <><span className="rep-control" data-tooltip={copy.undoTooltip}><button ref={minus} id="repMinus" className="btn btn-secondary" disabled={busy || !current?.can_undo_rep} aria-label={copy.undoOneRep} onClick={() => adjust(-1)}>{copy.decrementButtonGlyph}</button></span>
+            <span className="rep-control" data-tooltip={copy.addTooltip}><button ref={plus} id="repPlus" className="btn btn-secondary" disabled={busy || !active || !current} aria-label={copy.addOneRep} onClick={() => adjust(1)}>{copy.incrementButtonGlyph}</button></span></>}
+            {cloud && current?.mode === 'free' && <button className="btn btn-secondary" disabled={busy} onClick={() => queue('end')}>{copy.endFreeSet}</button>}
           </div>
           <p role="status" className="hint">{error}</p>
-        </section>
+        </section>}
+        {cloud && !focus && <div className="live-today">
+          <div className="live-owed-inline"><strong>{stats?.owed_squats ?? copy.emptyValue}</strong> {copy.squatsOwed}</div>
+          {dailyLimit}
+          {(stats?.stream_status === 'live' && stats.completed_squats != null || stats?.last_stream_completed != null) && <dl className="live-stream-summary">
+            {stats?.stream_status === 'live' && stats.completed_squats != null && <div><dt>{copy.completed}</dt><dd>{stats.completed_squats}</dd></div>}
+            {stats?.last_stream_completed != null && <div><dt>{copy.lastStream}</dt><dd>{stats.last_stream_completed}</dd></div>}
+          </dl>}
+        </div>}
       </div>
       <aside className="stack tool-column">
         <section id="cameraCard" className="card">
-          <div className="card-head"><h2>Camera</h2>{!cloud && <select className="control" id="cameraModeSelect" aria-label="Camera mode" disabled={busy} value={cameraMode} onChange={event => change('camera', {mode:event.target.value})}><option value="webcam">Webcam</option><option value="capture">Free capture</option></select>}</div>
-          <div className="camera-viewfinder"><span>{cameraStatus.label}</span><a className="btn btn-secondary camera-open" href={cameraLink} target="_blank" rel="noopener">Open camera ↗</a></div>
+          <div className="card-head"><h2>{copy.camera}</h2>{!cloud && <select className="control" id="cameraModeSelect" aria-label={copy.cameraMode} disabled={busy} value={cameraMode} onChange={event => change('camera', {mode:event.target.value})}><option value="webcam">{copy.webcam}</option><option value="capture">{copy.freeCapture}</option></select>}</div>
+          <div className="camera-viewfinder"><span>{cameraStatus.label}</span><a className="btn btn-secondary camera-open" href={cameraLink} target="_blank" rel="noopener">{copy.openCamera}</a></div>
           <p className="hint">{cameraStatus.detail}</p>
-          <a className="btn btn-text" href={settingsLink}>{cloud ? 'Streamlabs setup' : 'Camera settings'}</a>
+          {cloud && onCopyOverlay && <button type="button" className="btn btn-text" onClick={onCopyOverlay}>{copy.copyOverlayUrl}</button>}
+          <a className="btn btn-text" href={settingsLink}>{cloud ? copy.streamlabsSetup : copy.cameraSettings}</a>
+          {overlayCopyStatus && <p className="hint" role="status">{overlayCopyStatus}</p>}
         </section>
-        <section className="queue-sidebar"><h3>Up next {upcoming.length > 0 && <span className="badge">{upcoming.length}</span>}</h3>
-          <div id="queueItems">{upcoming.length ? upcoming.map(item => <div className="queue-row" key={item.id}><div>{item.viewer}<small>{item.title}</small></div><strong>{item.target} squats</strong></div>) : 'No more sets queued.'}</div>
-          <form className="url-row" onSubmit={add}><input className="control" name="target" aria-label="Set size" type="number" min="1" max={cloud ? 500 : 100} defaultValue="10" required/><button className="btn btn-secondary" disabled={busy || (cloud && Boolean(current?.mode))}>{cloud ? 'Start free set' : 'Add set'}</button></form>
-        </section>
-        <a href={overlayLink} target={cloud ? undefined : '_blank'} rel="noopener">{cloud ? 'Copy Overlay URL' : 'Open OBS overlay ↗'}</a>
+        {viewerRewards}
+        {!data.streamerSets && <section className="queue-sidebar"><h3>{copy.queueTitle}{upcoming.length > 0 && <span className="badge">{upcoming.length}</span>}</h3>
+          <div id="queueItems">{upcoming.length ? upcoming.map(item => <div className="queue-row" key={item.id}><div>{item.viewer}<small>{item.title}</small></div><strong>{item.target}{copy.targetSuffix}</strong></div>) : copy.queueEmpty}</div>
+          {(!cloud || (current && !current.mode)) && <form className="url-row" onSubmit={event => submitTarget(event, 'add')}><input className="control" name="target" aria-label={copy.setSize} type="number" min="1" max={cloud ? 500 : 100} defaultValue="10" required/><button className="btn btn-secondary" disabled={busy}>{cloud ? copy.startFreeSet : copy.addSet}</button></form>}
+        </section>}
+        {!cloud && <a href={overlayLink} target="_blank" rel="noopener">{copy.openObsOverlay}</a>}
       </aside>
     </div>
-    {!focus && <><section id="liveTotals"><div className="stat-grid">
-      <div className="stat"><span>Total owed</span><strong>{stats?.owed_squats ?? '—'}</strong></div>
-      <div className="stat"><span>Completed</span><strong>{stats?.stream_status === 'live' ? stats.completed_squats : '—'}</strong></div>
-      {!cloud && <div className="stat"><span>Added</span><strong>{added == null ? '—' : `+${added}`}</strong></div>}
-      <div className="stat"><span>Last stream</span><strong>{stats?.last_stream_completed ?? '—'}</strong></div>
-    </div></section>{!cloud && <StreamSupportView viewers={viewers} added={added}/>}</>}
+    {!focus && !cloud && <><section id="liveTotals"><div className="stat-grid">
+      <div className="stat"><span>{copy.totalOwed}</span><strong>{stats?.owed_squats ?? copy.emptyValue}</strong></div>
+      <div className="stat"><span>{copy.completed}</span><strong>{stats?.stream_status === 'live' ? stats.completed_squats : copy.emptyValue}</strong></div>
+      <div className="stat"><span>{copy.added}</span><strong>{added == null ? copy.emptyValue : `+${added}`}</strong></div>
+      <div className="stat"><span>{copy.lastStream}</span><strong>{stats?.last_stream_completed ?? copy.emptyValue}</strong></div>
+    </div></section><StreamSupportView viewers={viewers} added={added}/></>}
   </div>;
 }

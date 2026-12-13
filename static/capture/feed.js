@@ -25,7 +25,7 @@ async function connect() {
         break;
       }
       await new Promise(resolve => setTimeout(resolve, 500));
-      sessions = await exchange(token);
+      sessions = await exchange(token, null, id);
     }
     while (!terminal() && (Date.now() < deadline || ['connected', 'completed'].includes(peer.iceConnectionState))) {
       await new Promise(resolve => setTimeout(resolve, 500));
@@ -36,7 +36,7 @@ async function connect() {
   }
 }
 
-if (new URLSearchParams(location.search).get('window') === '1' && window.opener) {
+if (video.hasAttribute('data-window-output') && new URLSearchParams(location.search).get('window') === '1' && window.opener) {
   window.squatCaptureOutput = showTrack;
   window.opener.postMessage('squat-camera-window-ready', location.origin);
 } else if (token && typeof RTCPeerConnection === 'function') {

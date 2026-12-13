@@ -15,6 +15,7 @@ if Fernet:
     from squat_capture.cloud.subscriptions import SubscriptionService, EventSubAPI, SCOPES
     from squat_capture.cloud.oauth import TwitchOAuth
     from squat_capture.cloud.server import Settings
+    from squat_capture.cloud.subscription_rules import RESUBSCRIPTION
 
 
 @unittest.skipUnless(Fernet, 'Install requirements-cloud.txt')
@@ -43,18 +44,19 @@ class SubscriptionTests(unittest.TestCase):
 
     def test_create_then_restart_adopts_without_duplicate(self):
         self.service.tick()
-        self.api.create.assert_called_once()
+        self.assertEqual(self.api.create.call_count,2)
         self.assertEqual(self.store.listener('11')['message'],'pending_or_attention')
-        self.api.list.return_value = [self.remote(status='enabled')]
+        self.api.list.return_value = [self.remote(status='enabled'), self.remote(kind=RESUBSCRIPTION,status='enabled',remote_id='resub')]
         self.service.tick()
-        self.api.create.assert_called_once()
+        self.assertEqual(self.api.create.call_count,2)
         self.assertEqual(self.store.listener('11')['message'],'listening')
         self.assertFalse(self.store.listener('22')['enabled'])
 
     def test_callback_before_create_response_preserves_enabled(self):
         def create(*args):
-            self.assertTrue(self.store.accept_subscription(self.remote(),'webhook_callback_verification'))
-            return self.remote()
+            subscription = self.remote(kind=args[1], remote_id='remote-'+args[1])
+            self.assertTrue(self.store.accept_subscription(subscription,'webhook_callback_verification'))
+            return subscription
         self.api.create.side_effect = create
         self.service.tick()
         self.assertEqual(self.store.listener('11')['message'],'listening')
@@ -90,12 +92,12 @@ class SubscriptionTests(unittest.TestCase):
         self.service.tick()
         self.api.delete.assert_called_once_with('remote-1')
         self.assertEqual(self.store.listener('11')['message'],'missing_permission')
-        self.assertEqual(self.api.create.call_count,1)
+        self.assertEqual(self.api.create.call_count,2)
 
     def test_revoked_record_not_resurrected_by_stale_inventory(self):
         self.service.tick()
         self.assertTrue(self.store.accept_subscription(self.remote(),'revocation'))
-        self.api.list.return_value = [self.remote(status='enabled')]
+        self.api.list.return_value = [self.remote(status='enabled'), self.remote(kind=RESUBSCRIPTION,status='enabled',remote_id='resub')]
         self.service.tick()
         self.assertEqual(self.store.subscriptions('11')[0]['status'],'revoked')
         self.assertFalse(self.store.accept_subscription(self.remote(),'notification'))
@@ -108,10 +110,10 @@ class SubscriptionTests(unittest.TestCase):
 
     def test_existing_remote_replacement_adopted(self):
         self.service.tick()
-        self.api.list.return_value = [self.remote(status='enabled',remote_id='replacement')]
+        self.api.list.return_value = [self.remote(status='enabled',remote_id='replacement'), self.remote(kind=RESUBSCRIPTION,status='enabled',remote_id='resub')]
         self.service.tick()
         self.assertEqual(self.store.subscriptions('11')[0]['remote_id'],'replacement')
-        self.assertEqual(self.api.create.call_count,1)
+        self.assertEqual(self.api.create.call_count,2)
 
     def test_opt_in_requires_https_secret_and_standard_port(self):
         for origin, dev, secret in [('http://127.0.0.1:8090',True,'x'*32),('https://example.test',False,''),('https://example.test:8090',False,'x'*32)]:

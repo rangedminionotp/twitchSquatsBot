@@ -1,0 +1,87 @@
+"""Built-in cloud command routes and domain error mappings."""
+from squat_capture.cloud.community import CommunityConflict
+from squat_capture.cloud.rep_rules import ChallengeConflict, DailyLimitReached
+from squat_capture.cloud.reward_rates import save_reward_rates
+
+
+def action_error(error):
+    if isinstance(error, DailyLimitReached):
+        return 409, {'error': str(error), 'code': 'daily_rep_limit'}
+    if isinstance(error, (ChallengeConflict, CommunityConflict)):
+        return 409, {'error': str(error)}
+    return None
+
+
+def register_core_actions(actions, settings, store, challenges, donations, community):
+    ok = actions.command
+
+    def finish_onboarding(uid):
+        store.finish_onboarding(uid)
+        return {'onboarding_pending': False}
+
+    def listener(session, payload, _token):
+        uid = session['user_id']
+        available = settings.enable_events or (settings.local_eventsub and uid == settings.community_owner_id)
+        if payload['enabled'] is True and not available:
+            return 409, {'error': 'Live events are not enabled for this account'}, False
+        store.enable_listener(uid, payload['enabled'])
+        return 200, {'listener': store.listener(uid)}, False
+
+    def logout(_session, _payload, token):
+        store.logout(token)
+        return 200, {'ok': True}, True
+
+    def delete_account(session, _payload, _token):
+        try:
+            store.delete_account(session['user_id'])
+        except ValueError as error:
+            return 409, {'error': str(error)}, False
+        return 200, {'ok': True}, True
+
+    def delete_viewer(session, _payload, _token):
+        if session['role'] != 'viewer':
+            return 403, {'error': 'Viewer session required'}, False
+        store.delete_viewer_data(session['user_id'], settings.community_owner_id)
+        return 200, {'ok': True}, True
+
+    def viewer_run(operation):
+        def handle(uid, **fields):
+            return {'run': operation(uid, **fields), 'community': community.viewer(uid)}
+        return handle
+
+    def confirmed(payload):
+        return payload == {'confirm': 'DELETE'}
+
+    ok('/api/owed', lambda uid, owed: {'user': store.set_owed(uid, owed)}, fields=('owed',))
+    ok('/api/daily-reps', lambda uid, limit, timezone: {'daily_reps': challenges.daily.save(uid, limit, timezone)},
+       fields=('limit', 'timezone'))
+    ok('/api/onboarding/finish', finish_onboarding)
+    actions.add('/api/rules', lambda session, payload, _token: (
+        200, {'rules': store.save_rules(session['user_id'], payload)}, False
+    ), accepts=lambda _payload: True)
+    ok('/api/reward-rates', lambda uid, amounts: save_reward_rates(store, uid, amounts), fields=('amounts',))
+    ok('/api/challenge/start', lambda uid, request_id: {'challenge': challenges.start(uid, request_id)},
+       fields=('request_id',))
+    ok('/api/capture/free', lambda uid, request_id, target: {'challenge': challenges.start(uid, request_id, target)},
+       fields=('request_id', 'target'))
+    ok('/api/capture/end', lambda uid, run_id: {'challenge': challenges.end_free(uid, run_id)}, fields=('run_id',))
+    ok('/api/capture/target', lambda uid, run_id, target: {'challenge': challenges.set_target(uid, run_id, target)},
+       fields=('run_id', 'target'))
+    ok('/api/donations', lambda uid, source, settings: {'donations': donations.save(uid, source, settings)},
+       accepts=lambda payload: payload.keys() == {'source', 'settings'} and isinstance(payload['settings'], dict))
+    ok('/api/challenge/pause', lambda uid, run_id: {'challenge': challenges.pause(uid, run_id)}, fields=('run_id',))
+    ok('/api/capture/claim', challenges.claim, fields=('run_id', 'page_id'))
+    ok('/api/capture/progress', challenges.progress, fields=('run_id', 'lease', 'count'))
+    actions.add('/api/listener', listener, fields=('enabled',))
+    ok('/api/overlay/rotate', lambda uid: {'url': settings.origin + '/overlay/' + store.rotate_overlay(uid)})
+    ok('/api/overlay/animation', lambda uid, animation: {'animation': store.save_overlay_animation(uid, animation)},
+       fields=('animation',))
+    actions.add('/api/logout', logout, allow_viewer=True)
+    actions.add('/api/account/delete', delete_account, accepts=confirmed)
+    ok('/api/community/revoke', community.revoke, fields=('contribution_id',))
+    ok('/api/viewer/start', viewer_run(community.start), allow_viewer=True)
+    ok('/api/viewer/calibrate', viewer_run(community.calibrate),
+       fields=('run_id', 'standing_angle', 'squat_angle', 'duration_ms'), allow_viewer=True)
+    ok('/api/viewer/progress', viewer_run(community.progress),
+       fields=('run_id', 'sequence', 'count', 'elapsed_ms'), allow_viewer=True)
+    actions.add('/api/viewer/delete', delete_viewer, accepts=confirmed, allow_viewer=True)

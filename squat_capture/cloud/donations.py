@@ -3,6 +3,9 @@ import json
 import threading
 import time
 from decimal import Decimal, InvalidOperation
+
+from squat_capture.cloud.debt_rules import donation_change
+from squat_capture.squat_rates import number
 from squat_capture.support_events import SupportService, SUPPORT_DEFAULTS
 
 PROVIDERS=('streamlabs','streamelements')
@@ -52,27 +55,30 @@ class Donations:
             db.execute('INSERT INTO donation_settings VALUES(?,?,?) ON CONFLICT(user_id,source) DO UPDATE SET config=excluded.config',(uid,source,encrypted))
         return self.public(uid)
 
-    def receive(self, uid, source, revision, event_id, amount, currency):
+    def receive(self, uid, source, revision, event_id, amount, currency, *, viewer=None):
         if not isinstance(event_id,(str,int)) or not 1<=len(str(event_id))<=200:return False
         try:
-            amount=Decimal(str(amount))
-            if not amount.is_finite() or not 0<=amount<=1000000000:return False
-        except InvalidOperation:return False
+            amount = number(amount)
+        except (InvalidOperation, ValueError):
+            return False
         with self.store.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             row=db.execute('SELECT config FROM donation_settings WHERE user_id=? AND source=?',(uid,source)).fetchone()
             if not row or row['config']!=revision:return False  # stale worker cannot add after reconfiguration
             config=json.loads(self.store.cipher.decrypt(row['config']))
-            if not config['enabled'] or currency!=config['currency']:return False
             rules=db.execute('SELECT trigger_mode FROM rules WHERE user_id=?',(uid,)).fetchone()
-            paid_enabled=not rules or rules['trigger_mode']!='points'
-            delta=int(amount//Decimal(config['unit']))*config['squats'] if paid_enabled else 0
-            if delta>1000000000:return False
-            changed=db.execute('INSERT OR IGNORE INTO event_receipts VALUES(?,?,?,?,?)',
-                               (uid,source+':'+str(event_id),source,delta,time.time())).rowcount
-            if not changed or not paid_enabled:return False
-            if not db.execute('UPDATE users SET owed=owed+? WHERE id=? AND owed+?<=1000000000',(delta,uid,delta)).rowcount:
-                raise ValueError('Counter limit reached')  # rollback receipt as well
+            change = donation_change(amount, currency, config, rules['trigger_mode'] if rules else None)
+            if change is None:
+                return False
+            delta, paid = change
+            event_key = source + ':' + str(event_id)
+            if not self.store.insert_event_receipt(db, uid, event_key, source, delta, time.time()):
+                return False
+            if not paid:
+                return False
+            self.store.apply_owed_delta(db, uid, delta)
+            if delta > 0:
+                self.store.record_support_viewer(db, uid, event_key, viewer)
             return True
 
 
@@ -85,7 +91,7 @@ class TenantSupport(SupportService):
 
     def add(self, source, event_id, amount=1, currency=None, *, viewer=None):
         if source==self.source:
-            self.repository.receive(self.uid,source,self.revision,event_id,amount,currency)
+            self.repository.receive(self.uid,source,self.revision,event_id,amount,currency,viewer=viewer)
 
     def close(self):
         with self._lock:

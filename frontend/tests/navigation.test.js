@@ -5,6 +5,25 @@ import {cloudOverlayData, localOverlayData} from '../src/overlay/data.js';
 import {broadcastData, hasNewRep, newSupport, showSupporters} from '../src/overlay/broadcastData.js';
 import {progressPayload, viewerData} from '../src/viewer/data.js';
 import {sessionSupportData} from '../src/console/data.js';
+import {channelRewardRules, cloudConsoleData} from '../src/console/cloudConsoleData.js';
+
+test('channel setup lists configured reward amounts and respects paid and points modes', () => {
+  const rules = {sub_reps:5, bits_unit:500, bits_reps:10, reward_id:'squats', reward_reps:2,
+    fries_reward_id:'fries', fries_reps:1};
+  assert.deepEqual(channelRewardRules({...rules, trigger_mode:'both'}).map(({kind,reps}) => [kind,reps]),
+    [['sub',5], ['bits',10], ['points',2], ['fries',-1]]);
+  assert.deepEqual(channelRewardRules({...rules, trigger_mode:'paid'}).map(rule => rule.kind), ['sub', 'bits', 'fries']);
+  assert.deepEqual(channelRewardRules({...rules, trigger_mode:'points'}).map(rule => rule.kind), ['points', 'fries']);
+});
+
+test('uses broadcaster sets instead of pending reward entries in cloud live control', () => {
+  const snapshot = {user:{}, challenge:null, queue:[{seq:1, target:1}], stream:{},
+    rules:{trigger_mode:'both'}, can_edit_set_target:true};
+  assert.equal(cloudConsoleData(snapshot).current, null);
+  assert.deepEqual(cloudConsoleData(snapshot).upcoming, []);
+  const existing = {id:'run', seq:1, mode:'queue', done:0, target:1, status:'active'};
+  assert.equal(cloudConsoleData({...snapshot, challenge:existing}).current, existing);
+});
 
 test('preserves broadcast routes and configured aliases', () => {
   assert.deepEqual(resolveRoute('/overlay/'), {view:'overlay', leaderboard:'always'});

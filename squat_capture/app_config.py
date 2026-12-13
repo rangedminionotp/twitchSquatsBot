@@ -17,10 +17,12 @@ DEFAULTS = {
     "broadcaster_avatar": "",
     "twitch_access_token": "",
     "twitch_refresh_token": "",
+    "twitch_disconnected": "0",
     "broadcaster_id": "",
     "broadcaster_login": "",
     "target_reward_id": "",
     "target_reward_title": "",
+    "stream_challenge_limit": "0",
     "riot_api_key": "",
     "riot_accounts": "",
     "riot_platform_region": "na1",
@@ -36,6 +38,7 @@ class AppConfig:
         root = Path(os.environ.get("SQUAT_CAPTURE_DATA_DIR", Path.home() / ".squat-capture"))
         self.path = root / "config.json"
         self._lock = RLock()
+        self._twitch_generation = 0
         self._data = dict(DEFAULTS)
         self.load()
 
@@ -64,6 +67,8 @@ class AppConfig:
             for key, env_name in env_map.items():
                 if env_name in os.environ:
                     self._data[key] = os.environ[env_name]
+            if self._data["twitch_disconnected"] == "1":
+                self._clear_twitch_fields()
             if not self._data["twitch_client_id"]:
                 self._data["twitch_client_id"] = TWITCH_CLIENT_ID
 
@@ -84,26 +89,58 @@ class AppConfig:
     def update(self, values):
         with self._lock:
             values = validate_support_settings(values, self._data)
+            if "stream_challenge_limit" in values:
+                raw = str(values["stream_challenge_limit"]).strip()
+                if not raw.isascii() or not raw.isdecimal() or len(raw) > 6 or int(raw) > 100000:
+                    raise ValueError("Challenge limit must be a whole number from 0 to 100,000")
+                values["stream_challenge_limit"] = str(int(raw))
             for key in DEFAULTS:
-                if key in values and key not in ("twitch_access_token", "twitch_refresh_token"):
+                if key in values and key not in ("twitch_access_token", "twitch_refresh_token", "twitch_disconnected"):
                     if key in ("riot_api_key", "streamlabs_token", "streamelements_token") and values[key] == "configured":
                         continue
                     self._data[key] = str(values[key] or "").strip()
             self._save()
 
-    def update_tokens(self, access_token, refresh_token=""):
+    def twitch_generation(self):
         with self._lock:
+            return self._twitch_generation
+
+    def _clear_twitch_fields(self):
+        for key in ("twitch_access_token", "twitch_refresh_token", "broadcaster_id", "broadcaster_login", "broadcaster_avatar"):
+            self._data[key] = ""
+
+    def disconnect_twitch(self):
+        with self._lock:
+            previous = dict(self._data)
+            self._clear_twitch_fields()
+            self._data["twitch_disconnected"] = "1"
+            try:
+                self._save()
+            except OSError:
+                self._data = previous
+                raise
+            self._twitch_generation += 1
+
+    def update_tokens(self, access_token, refresh_token="", *, generation=None):
+        with self._lock:
+            if generation is not None and generation != self._twitch_generation:
+                return False
             self._data["twitch_access_token"] = access_token
+            self._data["twitch_disconnected"] = "0"
             if refresh_token:
                 self._data["twitch_refresh_token"] = refresh_token
             self._save()
+            return True
 
-    def update_identity(self, user):
+    def update_identity(self, user, *, generation=None):
         with self._lock:
+            if generation is not None and generation != self._twitch_generation:
+                return False
             self._data["broadcaster_id"] = str(user.get("id", ""))
             self._data["broadcaster_login"] = str(user.get("login", ""))
             self._data["broadcaster_avatar"] = str(user.get("profile_image_url", ""))
             self._save()
+            return True
 
     def _save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)

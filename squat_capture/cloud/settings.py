@@ -1,0 +1,56 @@
+"""Cloud configuration from the deployment environment."""
+import os
+from dataclasses import dataclass
+from urllib.parse import urlsplit
+
+
+@dataclass(frozen=True)
+class Settings:
+    origin: str
+    client_id: str
+    client_secret: str
+    encryption_key: str
+    database: str
+    port: int = 8090
+    development: bool = False
+    eventsub_secret: str = ''
+    enable_events: bool = False
+    allowed_users: str = ''
+    community_owner_id: str = ''
+    community_timezone: str = 'America/Los_Angeles'
+    local_eventsub: bool = False
+
+    @property
+    def events_available(self):
+        return self.enable_events or self.local_eventsub
+
+    def __post_init__(self):
+        url = urlsplit(self.origin)
+        if not url.hostname or url.username or url.password or url.path or url.query or url.fragment:
+            raise ValueError('CLOUD_ORIGIN must be an origin without a trailing slash or path')
+        if self.development:
+            if url.scheme != 'http' or url.hostname not in ('127.0.0.1', 'localhost'):
+                raise ValueError('Development mode requires an HTTP loopback origin')
+        elif url.scheme != 'https':
+            raise ValueError('HTTPS is required outside development mode')
+        if not self.client_id or not self.client_secret or not self.encryption_key:
+            raise ValueError('Cloud Twitch client ID, client secret and encryption key are required')
+        if self.eventsub_secret and (not self.eventsub_secret.isascii() or not 32 <= len(self.eventsub_secret) <= 100):
+            raise ValueError('EventSub secret must be 32-100 ASCII characters')
+        if self.community_owner_id and not self.community_owner_id.isdecimal():
+            raise ValueError('CLOUD_COMMUNITY_OWNER_ID must be a numeric Twitch user ID')
+        if self.enable_events and (self.development or url.scheme != 'https' or url.port not in (None, 443) or not self.eventsub_secret):
+            raise ValueError('Live EventSub requires HTTPS on port 443 and CLOUD_EVENTSUB_SECRET')
+        if self.local_eventsub and (not self.development or not self.community_owner_id):
+            raise ValueError('Local EventSub requires loopback development and a configured channel owner')
+
+    @classmethod
+    def from_environment(cls):
+        return cls(os.environ.get('CLOUD_ORIGIN', ''), os.environ.get('CLOUD_TWITCH_CLIENT_ID', ''),
+                   os.environ.get('CLOUD_TWITCH_CLIENT_SECRET', ''), os.environ.get('CLOUD_ENCRYPTION_KEY', ''),
+                   os.environ.get('CLOUD_DATABASE', '.cloud-data/cloud.sqlite3'),
+                   int(os.environ.get('CLOUD_PORT', '8090')), os.environ.get('CLOUD_DEV') == '1',
+                   os.environ.get('CLOUD_EVENTSUB_SECRET', ''), os.environ.get('CLOUD_ENABLE_EVENTS') == '1',
+                   os.environ.get('CLOUD_ALLOWED_USERS',''), os.environ.get('CLOUD_COMMUNITY_OWNER_ID',''),
+                   os.environ.get('CLOUD_COMMUNITY_TIMEZONE','America/Los_Angeles'),
+                   os.environ.get('CLOUD_LOCAL_EVENTSUB') == '1')

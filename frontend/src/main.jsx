@@ -1,3 +1,4 @@
+import {connecting} from './resourceProvider/main.js';
 import {createRoot} from 'react-dom/client';
 import {useState} from 'react';
 import {resolveRoute} from './navigation.js';
@@ -49,7 +50,12 @@ function BroadcastApp({route}) {
 function OverlayApp({route}) {
   const {state, error} = useOverlay(route);
   if (route.view === 'cloud-overlay') {
-    return <CloudOverlayView data={cloudOverlayData(state)} challenge={error ? null : state?.challenge} message={error || (!state ? 'Connecting…' : '')}/>;
+    return <CloudOverlayView data={cloudOverlayData(state)} challenge={error ? null : state?.challenge}
+      supporters={error ? [] : state?.supporters}
+      supporterPeriods={error ? null : state?.supporter_periods}
+      preview={error ? null : state?.preview}
+      support={error ? null : state?.support} animation={state?.animation}
+      fries={error ? null : state?.fries} message={error || (!state ? connecting : '')}/>;
   }
   if (route.view === 'refresh') {
     if (!state) return null;

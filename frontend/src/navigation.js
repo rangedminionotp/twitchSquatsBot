@@ -8,6 +8,17 @@ const localRoutes = new Map([
 export const viewerLinks = {viewer:'/viewer', login:'/viewer/login', privacy:'/privacy', rules:'/rules'};
 export const consoleLinks = {legacy:'/control', camera:'/camera-overlay', overlay:'/overlay', live:'/control/react'};
 export const cloudLinks = {home:'/', console:'/dashboard', camera:'/camera', settings:'/account', login:'/auth/twitch'};
+export const cloudEventLogin = `${cloudLinks.login}?events=1`;
+export const liveSettingsAnchor = '#live-settings';
+export const dailyLimitAnchor = '#daily-reps';
+
+export function revealCloudSettings(anchor) {
+  const target = document.getElementById(anchor.slice(1));
+  if (!target) return;
+  target.scrollIntoView({block:'start'});
+}
+export const cloudSetupLinks = {rules:`${cloudLinks.settings}#reward-rules`, fries:`${cloudLinks.settings}#friesTitle`,
+  overlay:consoleSectionHref('integrations', cloudLinks.console)};
 export const broadcastSources = [
   ['Camera feed', '/camera-feed', '1280 × 720'],
   ['Squat overlay', '/overlay', '420 × 400'],

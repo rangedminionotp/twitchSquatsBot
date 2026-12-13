@@ -21,6 +21,40 @@ class SupportTests(unittest.TestCase):
         self.env.stop()
         self.temp.cleanup()
 
+    def test_broadcast_snapshot_shows_top_three_without_payment_details(self):
+        self.stats.observe_stream('live-1', 'live')
+        self.stats.enqueue('manual:1', 'Streamer', 'Manual set', 10, manual=True)
+        queue = self.stats.set_queue_active(True)
+        self.stats.record_count('camera:1', 6, queue['run'])
+        for index, (viewer, count) in enumerate([('A', 5), ('B', 20), ('A', 25), ('C', 15), ('D', 10)]):
+            self.stats.add_support(f'subs:{index}', count, contribution={
+                'viewer':viewer, 'twitch_user_id':'123', 'quantity':'1', 'kind':'subs',
+            })
+        state = self.stats.broadcast_snapshot()
+        self.assertEqual(state['current_set']['done'], 6)
+        self.assertEqual(state['supporters'], [{'viewer':'A','added':30}, {'viewer':'B','added':20}, {'viewer':'C','added':15}])
+        self.assertEqual(state['latest_support'], {'viewer':'D','added':10})
+        self.assertNotIn('session_support', state)
+        self.stats.set_queue_active(False)
+        paused = self.stats.broadcast_snapshot()
+        self.assertEqual(paused['mode'], 'paused')
+        self.assertEqual(paused['current_set']['done'], 6)
+
+    @patch('squat_capture.app_stats.time.monotonic')
+    def test_broadcast_completion_expires_after_three_seconds(self, clock):
+        clock.return_value = 10
+        self.stats.enqueue('a', 'Viewer', 'First', 1)
+        self.stats.enqueue('b', 'Viewer', 'Next', 10)
+        self.assertEqual(self.stats.broadcast_snapshot()['mode'], 'standby')
+        run = self.stats.set_queue_active(True)['run']
+        self.stats.record_count('camera:test', 1, run)
+        snapshot = self.stats.broadcast_snapshot()
+        self.assertEqual(snapshot['completed_set'], {'id':'a','done':1,'target':1,'remaining_ms':3000})
+        self.assertEqual(snapshot['current_set']['id'], 'b')
+        clock.return_value = 13
+        self.assertIsNone(self.stats.broadcast_snapshot()['completed_set'])
+        self.assertEqual(self.stats.broadcast_snapshot()['mode'], 'counting')
+
     def test_stream_support_defaults_match_requested_schedule(self):
         self.assertEqual(self.config.get('subs_enabled'),'1')
         self.assertEqual(self.config.get('subs_squats'),'5')
@@ -33,6 +67,35 @@ class SupportTests(unittest.TestCase):
         for amount,expected in ((499,0),(500,10),(999,10),(1000,30),(1499,30),(1500,40),(2000,60)):
             with self.subTest(amount=amount):
                 self.assertEqual(self.service.preview('bits',amount)['delta'],expected)
+
+    def test_stream_support_total_and_rows_follow_broadcast(self):
+        self.config.update_identity({'id':'42', 'login':'streamer'})
+        self.config.update({'streamlabs_enabled':'1'})
+        self.stats.observe_stream('42:one', 'live')
+        gift = {'subscription':{'type':'channel.subscription.gift'}, 'message_id':'gift-1',
+                'event':{'broadcaster_user_id':'42', 'user_id':'100', 'user_name':'Viewer', 'total':2}}
+        self.service.twitch(gift)
+        self.service.twitch(gift)
+        self.service.twitch({'subscription':{'type':'channel.cheer'}, 'message_id':'cheer-1',
+                            'event':{'broadcaster_user_id':'42', 'is_anonymous':True, 'user_name':'Hidden', 'bits':500}})
+        self.service.streamlabs({'type':'donation', 'message':[{'id':'tip-1', 'name':'Tipper', 'amount':'5.00', 'currency':'USD'}]})
+        reloaded = PersistentStats()
+        reloaded.observe_stream('42:one', 'live')
+        snapshot = reloaded.control_snapshot()
+        self.assertEqual(snapshot['session_added'], 25)
+        self.assertEqual(snapshot['owed_squats'], 25)
+        self.assertEqual([(row['viewer'], row['kind'], row['quantity'], row['added']) for row in snapshot['session_support']],
+                         [('Tipper','streamlabs','5.00',5), ('Anonymous','bits','500',10), ('Viewer','gift_subs','2',10)])
+        self.assertNotIn('session_support', reloaded.snapshot())
+        self.assertEqual(snapshot['session_support'][2]['twitch_user_id'], '100')
+        self.assertNotIn('twitch_user_id', snapshot['session_support'][1])
+        self.stats.observe_stream(status='offline')
+        self.service.add('subs', 'offline-1', viewer='Offline viewer')
+        self.assertEqual(self.stats.control_snapshot()['session_added'], 25)
+        self.stats.observe_stream('42:two', 'live')
+        self.assertEqual(self.stats.control_snapshot()['session_added'], 0)
+        self.assertEqual(self.stats.control_snapshot()['session_support'], [])
+        self.assertEqual(self.stats.snapshot()['owed_squats'], 30)
 
     def test_opt_in_and_independent_rules(self):
         self.service.add("bits", "disabled", 100)

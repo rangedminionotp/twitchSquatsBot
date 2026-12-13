@@ -1,8 +1,11 @@
 """Real SQLite transactions; fake camera clients and time, no external calls."""
 import tempfile
 import unittest
+from sqlite3 import IntegrityError
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 try:
     from cryptography.fernet import Fernet
@@ -10,7 +13,7 @@ except ImportError:
     Fernet = None
 if Fernet:
     from squat_capture.cloud.store import Store
-    from squat_capture.cloud.challenges import Challenges, ChallengeConflict
+    from squat_capture.cloud.challenges import Challenges, ChallengeConflict, DailyLimitReached
 
 
 @unittest.skipUnless(Fernet,'Install requirements-cloud.txt')
@@ -35,6 +38,57 @@ class ChallengeTests(unittest.TestCase):
 
     def progress(self, count):
         return self.service.progress('11',self.run,self.lease,count)
+
+    def test_resize_free_set_preserves_progress_and_active_camera_lease(self):
+        run = self.service.start('22', 'free-set', 10)
+        lease = self.service.claim('22', run['id'], 'camera')['lease']
+        self.service.progress('22', run['id'], lease, 2)
+
+        updated = self.service.set_target('22', run['id'], 4)
+        self.assertEqual((updated['done'], updated['target'], updated['status']), (2, 4, 'active'))
+        self.assertTrue(updated['camera_connected'])
+        with self.assertRaises(ChallengeConflict):
+            self.service.set_target('22', run['id'], 2)
+        with self.assertRaises(ChallengeConflict):
+            self.service.set_target('22', self.run, 4)
+        self.assertEqual(self.service.set_target('11', self.run, 4)['target'], 4)
+        completed = self.service.progress('22', run['id'], lease, 4)['run']
+        self.assertEqual((completed['done'], completed['status']), (4, 'completed'))
+        self.assertEqual(self.store.profile('22')['lifetime'], 4)
+
+    def test_daily_cap_uses_streamer_midnight_and_leaves_orders_unlimited(self):
+        zone = ZoneInfo('America/Los_Angeles')
+        self.now = datetime(2026,12,10,23,59,54,tzinfo=zone).timestamp()
+        self.lease = self.service.claim('11',self.run,'camera-a')['lease']
+        self.service.daily.save('11',2,'America/Los_Angeles')
+        result = self.progress(3)
+        self.assertEqual(result['accepted'],2)
+        self.assertTrue(result['daily_limit_reached'])
+        self.assertEqual(self.progress(2)['accepted'],2)
+        with self.assertRaises(DailyLimitReached):
+            self.service.claim('11',self.run,'camera-a')
+        self.store.receive_event('11','channel.subscribe','extra',{'broadcaster_user_id':'11','is_gift':False})
+        self.assertEqual(self.store.profile('11')['owed'],9)
+        self.assertEqual(self.service.daily.state('11')['completed'],2)
+        self.assertEqual(self.service.daily.state('22')['completed'],0)
+        self.now += 6
+        self.assertEqual(self.service.daily.state('11')['completed'],0)
+        self.assertEqual(self.store.profile('11')['owed'],9)
+        self.lease = self.service.claim('11',self.run,'camera-a')['lease']
+        self.assertEqual(self.progress(3)['accepted'],3)
+        self.assertEqual(self.service.daily.state('11')['completed'],1)
+        self.assertEqual(self.store.profile('11')['owed'],8)
+
+    def test_limit_changes_keep_existing_reps_and_validate_input(self):
+        self.progress(2)
+        for limit, timezone in [(-1,'UTC'), (True,'UTC'), (50,'Invalid/Zone')]:
+            with self.assertRaises(ValueError):
+                self.service.daily.save('11',limit,timezone)
+        self.assertEqual(self.service.daily.save('11',1,'UTC')['remaining'],0)
+        self.assertEqual(self.progress(3)['accepted'],2)
+        self.assertEqual(self.service.daily.save('11',0,'UTC')['completed'],2)
+        self.lease = self.service.claim('11',self.run,'camera-a')['lease']
+        self.assertEqual(self.progress(3)['accepted'],3)
 
     def test_cumulative_progress_duplicates_and_reordering(self):
         self.assertEqual(self.store.profile('11')['owed'],6)
@@ -105,10 +159,13 @@ class ChallengeTests(unittest.TestCase):
         self.assertEqual(self.store.profile('11')['lifetime'],2)
 
     def test_concurrent_duplicate_commits_once(self):
+        self.store.observe_stream('11',{'id':'stream-a','user_id':'11','started_at':'2026-10-17T10:00:00Z'})
         with ThreadPoolExecutor(max_workers=6) as pool:
             replies = list(pool.map(lambda _:self.progress(2),range(12)))
         self.assertTrue(all(r['accepted']==2 for r in replies))
         self.assertEqual(self.store.profile('11')['lifetime'],2)
+        self.assertEqual(self.service.daily.state('11')['completed'],2)
+        self.assertEqual(self.store.stream_summary('11')['completed'],2)
 
     def test_concurrent_start_does_not_take_two_challenges(self):
         with ThreadPoolExecutor(max_workers=6) as pool:
@@ -130,12 +187,17 @@ class ChallengeTests(unittest.TestCase):
         self.assertEqual(len(self.store.queue('11')),2)
 
     def test_counter_limit_rolls_back_everything(self):
+        self.service.daily.save('11',1,'UTC')
+        self.store.observe_stream('11',{'id':'stream-a','user_id':'11','started_at':'2026-10-17T10:00:00Z'})
         with self.store.connection() as db:
             db.execute('UPDATE users SET lifetime=1000000000 WHERE id=?',('11',))
-        with self.assertRaises(ChallengeConflict): self.progress(1)
+        with self.assertRaises(ChallengeConflict): self.progress(2)
         self.assertEqual(self.service.state('11')['accepted'],0)
+        self.assertTrue(self.service.state('11')['camera_connected'])
         self.assertEqual(self.store.profile('11')['owed'],6)
         self.assertEqual(self.store.queue('11')[0]['done'],0)
+        self.assertEqual(self.service.daily.state('11')['completed'],0)
+        self.assertEqual(self.store.stream_summary('11')['completed'],0)
 
     def test_public_overlay_contains_no_run_or_lease(self):
         link = self.store.rotate_overlay('11')
@@ -143,3 +205,20 @@ class ChallengeTests(unittest.TestCase):
         self.assertEqual(self.store.overlay(link),{'owed':5,'lifetime':1})
         self.assertNotIn('lease',self.service.state('11'))
         self.assertNotIn('page_id',self.service.state('11'))
+
+    def test_daily_log_failure_rolls_back_stream_totals_and_allows_retry(self):
+        self.store.observe_stream('11', {'id':'stream-a','user_id':'11','started_at':'2026-10-17T10:00:00Z'})
+        with self.store.connection() as db:
+            db.execute("""CREATE TRIGGER fail_rep_log BEFORE INSERT ON broadcaster_rep_log
+                          BEGIN SELECT RAISE(ABORT, 'rep log unavailable'); END""")
+        with self.assertRaises(IntegrityError):
+            self.progress(2)
+        self.assertEqual(self.service.state('11')['accepted'], 0)
+        self.assertEqual(self.store.profile('11')['owed'], 6)
+        self.assertEqual(self.store.profile('11')['lifetime'], 0)
+        self.assertEqual(self.store.stream_summary('11')['completed'], 0)
+        with self.store.connection() as db:
+            db.execute('DROP TRIGGER fail_rep_log')
+        self.assertEqual(self.progress(2)['accepted'], 2)
+        self.assertEqual(self.service.daily.state('11')['completed'], 2)
+        self.assertEqual(self.store.stream_summary('11')['completed'], 2)

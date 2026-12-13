@@ -102,8 +102,11 @@ function compose(){
   $('liveQueue').append(queueCard.querySelector('#queueMessage'));
   const queueDetails=document.createElement('details');queueDetails.innerHTML='<summary>View queue <span class="chevron" aria-hidden="true"></span></summary>';
   queueDetails.append(queueCard.querySelector('#queueItems'));$('liveQueue').append(queueDetails);
-  const cameraDetails=document.createElement('details');cameraDetails.innerHTML='<summary>Camera details &amp; help <span class="chevron" aria-hidden="true"></span></summary>';
-  cameraDetails.append($('cameraControlStatus'),camera.querySelector('.hint'));$('liveCamera').append(cameraDetails);
+  const cameraDetails=document.createElement('section');cameraDetails.className='card camera-help-card';cameraDetails.id='cameraSettings';cameraDetails.tabIndex=-1;
+  cameraDetails.innerHTML='<h2>Camera settings</h2>';
+  cameraDetails.append($('cameraControlStatus'),camera.querySelector('.hint'));
+  const cameraSettingsLink=document.createElement('button');cameraSettingsLink.className='btn btn-text';cameraSettingsLink.textContent='Camera settings';
+  cameraSettingsLink.onclick=()=>jumpTo(cameraDetails);$('liveCamera').append(cameraSettingsLink);
   live.append(progress.querySelector('.counter-edit'));progress.remove();camera.remove();
   const guide=$('setupGuide');guide.classList.add('setup-strip');guide.querySelector('h2').id='setupTitle';
   const guideHint=document.createElement('span');guideHint.className='hint';guideHint.id='setupSummary';guide.querySelector('.chevron').before(guideHint);
@@ -111,6 +114,7 @@ function compose(){
   const advanced=document.createElement('section');advanced.className='advanced settings-workspace';advanced.id='advancedSettings';
   advanced.setAttribute('aria-label','Settings');
   advanced.innerHTML='<div class="advanced-body"></div>';
+  advanced.querySelector('.advanced-body').append(cameraDetails);
   layout.after(advanced);advanced.querySelector('.advanced-body').append(account,health,league,test);
   account.querySelector('h2').textContent='Twitch account';$('login').className='btn btn-secondary';health.querySelector('.hint').textContent='Login and event listening are checked separately. Reconnect in Twitch account if permissions are missing.';$('healthRows').className='health-list';
   account.id='twitchAccountCard';
@@ -119,10 +123,6 @@ function compose(){
   const healthHeading=health.querySelector('.card-head');healthHeading.append($('healthRefresh'));
   $('healthRefresh').textContent='Refresh';
   const headerActions=document.createElement('div');headerActions.className='header-actions';document.querySelector('.topbar').append(headerActions);headerActions.append($('connectionPill'));
-  const manage=document.createElement('button');manage.className='btn btn-text settings-icon';
-  manage.setAttribute('aria-label','Settings');manage.title='Settings';
-  manage.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l1-2h4l1 2 2 1 2-.2 2 3.5-1.5 2v3.4l1.5 2-2 3.5-2-.2-2 1-1 2h-4l-1-2-2-1-2 .2-2-3.5 1.5-2v-3.4L3 8.3l2-3.5 2 .2z"/><circle cx="12" cy="12" r="3"/></svg>';
-  manage.onclick=()=>jumpTo($('login'));headerActions.append(manage);
   $('connection').textContent='';$('connection').setAttribute('role','status');$('saveReward').className='btn btn-secondary';
   stream.querySelector('h2').textContent='Camera & OBS';stream.querySelector('a[href="/squat-popup"]').remove();
   stream.querySelector('.quick-links').firstElementChild.querySelector('.link-label').lastChild.textContent=' Open counter overlay';
@@ -159,9 +159,13 @@ function arrangeWorkspace() {
     nav.append(button);
   }
   nav.querySelector('.nav-item').setAttribute('aria-current', 'location');
-  workspace.append(...shell.children); shell.append(nav, workspace);
-  const topbar = workspace.querySelector('.topbar');
-  topbar.querySelector('.brand').innerHTML = '<span class="breadcrumb">Squat Capture <span aria-hidden="true"> / </span><strong>Live control</strong></span>';
+  const topbar = shell.querySelector('.topbar');
+  const brand = nav.querySelector('.sidebar-brand');
+  const actions = topbar.querySelector('.header-actions');
+  topbar.classList.add('console-topbar');
+  topbar.replaceChildren(brand, nav, actions);
+  workspace.append(...shell.children);
+  shell.append(topbar, workspace);
   const heading = document.createElement('div'); heading.className = 'workspace-heading';
   heading.innerHTML = '<div><h1>Live control</h1><span id="streamIndicator" class="hint"></span></div>';
   const focus = document.createElement('button');
@@ -169,7 +173,7 @@ function arrangeWorkspace() {
   focus.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg><span>Focus mode</span>';
   focus.setAttribute('aria-pressed', 'false');
   heading.append(focus);
-  topbar.after(heading);
+  workspace.prepend(heading);
 
   const readiness = document.createElement('section');
   readiness.id = 'setupReadiness'; readiness.className = 'card readiness';
@@ -202,7 +206,7 @@ function arrangeWorkspace() {
   $('cameraSummary').classList.add('camera-placeholder');
   side.replaceChildren(camera, reward, stream, health);
   const queue = $('liveQueue'); queue.className = 'queue-sidebar';
-  queue.querySelector('h3').innerHTML = 'Up next <span id="queueCount" class="badge">—</span>';
+  queue.querySelector('h3').innerHTML = 'Up next <span id="queueCount" class="badge" hidden></span>';
   const addSet = document.createElement('button'); addSet.className = 'btn btn-text';
   addSet.id = 'queueAdd'; addSet.textContent = '+ Add set';
   queue.querySelector('h3').append(addSet);
@@ -210,7 +214,7 @@ function arrangeWorkspace() {
   camera.after(queue);
   const challengeBody = document.createElement('div'); challengeBody.className = 'challenge-body';
   const challengeMain = document.createElement('div'); challengeMain.className = 'challenge-main';
-  challengeMain.innerHTML = '<div class="current-set"><div id="setScore" aria-label="No current set"><strong id="setDone">—</strong><span id="setTarget"></span></div><span class="live-mascot" aria-hidden="true"><img class="cat-original" src="/static/control/squat-cat-original.svg" alt="" hidden><img class="cat-sprite" src="/static/control/squat-cat.png" alt="" hidden></span></div>';
+  challengeMain.innerHTML = '<div class="current-set"><div id="setScore" aria-label="No current set"><strong id="setDone">—</strong><span id="setSeparator" aria-hidden="true" hidden>/</span><span id="setTarget"></span></div><span class="live-mascot" aria-hidden="true"><img class="cat-original" src="/static/control/squat-cat-original.svg" alt="" hidden><img class="cat-sprite" src="/static/control/squat-cat.png" alt="" hidden></span></div>';
   const original = challengeMain.querySelector('.cat-original');
   const sprite = challengeMain.querySelector('.cat-sprite');
   const showOriginal = () => {
@@ -234,14 +238,17 @@ function arrangeWorkspace() {
   queueState.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg><span>Checking queue</span>';
   live.querySelector('.live-heading').append(queueState);
   $('liveActions').insertAdjacentHTML('beforeend', `
-    <span class="rep-control" data-tooltip="Undo one rep"><button class="btn btn-secondary" id="repMinus" aria-label="Undo one rep" disabled>−1</button></span>
-    <span class="rep-control" data-tooltip="Add one rep"><button class="btn btn-secondary" id="repPlus" aria-label="Add one rep" disabled>+1</button></span>`);
+    <span class="rep-control" data-tooltip="Undo one rep if the camera overcounted"><button class="btn btn-secondary" id="repMinus" aria-label="Undo one rep" disabled>−1</button></span>
+    <span class="rep-control" data-tooltip="Add one rep manually"><button class="btn btn-secondary" id="repPlus" aria-label="Add one rep" disabled>+1</button></span>`);
   $('queueStart').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg><span>Start set</span>';
   $('queuePause').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6z M14 4h4v16h-4z"/></svg><span>Pause set</span>';
   $('queueStart').disabled = true;
   $('queuePause').hidden = true;
   const totals = $('liveTotals');
-  totals.querySelector('.stat-grid').insertAdjacentHTML('beforeend', '<div class="stat"><span>Last stream</span><strong id="lastStream">—</strong></div>');
+  totals.querySelector('.stat-grid').insertAdjacentHTML('beforeend', '<div class="stat"><span>Added</span><strong id="sessionAdded">—</strong></div><div class="stat"><span>Last stream</span><strong id="lastStream">—</strong></div>');
+  const support = document.createElement('section');
+  support.id = 'sessionSupport'; support.className = 'stream-support-section';
+  support.innerHTML = '<div class="support-section-header"><h3>Stream supporters</h3><p id="supportSummary" class="hint"></p></div><p id="sessionSupportEmpty" class="hint">Waiting for stream data…</p><ul id="sessionSupportRows" class="stream-support-rows" aria-label="Support by viewer"></ul><button type="button" class="btn btn-text support-view-all" id="supportViewAll" aria-expanded="false" aria-controls="sessionSupportRows" hidden>View all</button>';
   totals.append(live.querySelector('.counter-edit'));
   const editTotals = totals.querySelector('.counter-edit');
   $('owed').insertAdjacentHTML('afterend', '<button class="btn btn-text edit-owed" aria-label="Adjust totals" aria-expanded="false" aria-controls="counterEditor"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg></button>');
@@ -254,23 +261,26 @@ function arrangeWorkspace() {
     event.currentTarget.setAttribute('aria-expanded', String(editTotals.open));
     if (editTotals.open) $('owedInput').focus();
   };
-  live.after(totals);
   const shortcuts = document.createElement('p');
   shortcuts.className = 'live-shortcuts hint';
   shortcuts.innerHTML = '<kbd>Space</kbd> Start / pause <kbd>←</kbd> <kbd>→</kbd> Adjust reps <kbd>F</kbd> Focus';
   const guide = $('setupGuide'); guide.style.marginBottom = ''; guide.open = false;
   const advanced = $('advancedSettings');
   advanced.querySelector('.advanced-body').prepend($('supportCard'));
-  layout.after(shortcuts, guide, advanced);
-  installWorkspaceNavigation({nav, workspace, heading, layout, main, side, guide, advanced, readiness});
+  layout.after(totals, support, shortcuts, guide, advanced);
+  installWorkspaceNavigation({nav, brand, workspace, heading, layout, main, side, guide, advanced, readiness});
 }
 
-function installWorkspaceNavigation({nav, workspace, heading, layout, main, side, guide, advanced, readiness}) {
+function installWorkspaceNavigation({nav, brand, workspace, heading, layout, main, side, guide, advanced, readiness}) {
   const integrations = document.createElement('section');
   integrations.className = 'integration-page stack';
   integrations.append($('supportCard'), $('riotEnabled').closest('details.card'));
   advanced.before(integrations);
   advanced.querySelector('.advanced-body').append($('healthCard'), $('ruleTestCard'));
+  const limits = document.createElement('section');
+  limits.className = 'card camera-help-card';
+  limits.innerHTML = '<h2>Stream challenge limit</h2><form id="streamChallengeLimitForm"><label for="streamChallengeLimit">Channel Points challenge reps per stream</label><input id="streamChallengeLimit" class="control" type="number" min="0" max="100000" step="1" value="0" required><p class="hint">0 means unlimited. Extra redemptions count toward the viewer’s Channel Points history only.</p><button class="btn btn-primary" disabled>Save challenge limit</button><p class="hint" role="status"></p></form>';
+  advanced.querySelector('.advanced-body').append(limits);
   const pages = {
     live: ['Squat challenge', ''],
     setup: ['Setup', 'Check Twitch, triggers, camera framing and your OBS overlay.'],
@@ -280,7 +290,7 @@ function installWorkspaceNavigation({nav, workspace, heading, layout, main, side
     settings: ['Settings', 'Manage your Twitch account, connection health and safe rule tests.'],
   };
   const sections = new Map([
-    [$('liveConsole'), ['live']], [$('liveTotals'), ['live']], [$('cameraCard'), ['live']], [$('liveQueue'), ['live']],
+    [$('liveConsole'), ['live']], [$('liveTotals'), ['live']], [$('cameraCard'), ['live']], [$('liveQueue'), ['live']], [$('sessionSupport'), ['live']],
     [readiness, ['live', 'setup']], [guide, ['setup']], [$('obsCard'), ['setup']],
     [$('rewardCard'), ['rewards']], [integrations, ['integrations']],
     [$('recentActivity'), ['activity']], [advanced, ['settings']],
@@ -298,7 +308,7 @@ function installWorkspaceNavigation({nav, workspace, heading, layout, main, side
   const back=document.createElement('button');back.type='button';back.className='btn btn-secondary';
   back.id='backToSettings';back.textContent='← Back to Settings';returnBar.append(back);heading.before(returnBar);
   let current = 'live';
-  function showPage(key, focus = false) {
+  function showPage(key) {
     if (!pages[key]) return;
     current = key;
     if (key !== 'live') {
@@ -309,7 +319,6 @@ function installWorkspaceNavigation({nav, workspace, heading, layout, main, side
     workspace.dataset.page = key;
     const [label, description] = pages[key];
     title.textContent = label;
-    workspace.querySelector('.breadcrumb strong').textContent = label;
     document.title = label + ' · Squat Capture';
     for (const [element, views] of sections) element.hidden = !views.includes(key);
     main.hidden = ![...main.children].some(element => !element.hidden);
@@ -323,7 +332,6 @@ function installWorkspaceNavigation({nav, workspace, heading, layout, main, side
       else button.removeAttribute('aria-current');
     }
     mobile.value = key;
-    if (focus) { title.scrollIntoView({behavior:'instant',block:'start'}); title.focus({preventScroll:true}); }
   }
   window.history.scrollRestoration='manual';
   const navigation=createWorkspaceHistory(window.history,{
@@ -353,12 +361,14 @@ function installWorkspaceNavigation({nav, workspace, heading, layout, main, side
       jumpTo($('login'));
       return;
     }
-    navigation.go(key);
-    title.scrollIntoView({behavior:'instant',block:'start'});title.focus({preventScroll:true});
+    if (navigation.go(key)) {
+      window.scrollTo({top:0, behavior:'instant'});
+      title.focus({preventScroll:true});
+    }
   }
   for (const button of nav.querySelectorAll('.nav-item')) button.onclick = () => navigate(destinations[button.dataset.destination]);
   mobile.onchange = () => navigate(mobile.value);
-  nav.querySelector('.sidebar-brand').onclick = event => { event.preventDefault(); navigate('live'); };
+  brand.onclick = event => { event.preventDefault(); navigate('live'); };
   revealWorkspace = (element, options) => {
     for (const [section, views] of sections) {
       if (section.contains(element) && !views.includes(current)) { navigation.go(views[0], {...options,focusId:element.id}); break; }

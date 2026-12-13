@@ -63,7 +63,7 @@ class DonationTests(unittest.TestCase):
         self.store.save_rules('11', {**self.store.rules('11'), 'trigger_mode':'paid'})
         self.store.receive_event('11','channel.channel_points_custom_reward_redemption.add','b',{**reward,'id':'b'})
         self.assertEqual(self.store.profile('11')['owed'],62)
-        self.assertEqual([row['target'] for row in self.store.queue('11')],[4])
+        self.assertEqual(self.store.queue('11'), [])
         self.assertEqual(self.store.profile('22')['owed'],0)
 
     def test_overflow_rolls_back_receipt(self):

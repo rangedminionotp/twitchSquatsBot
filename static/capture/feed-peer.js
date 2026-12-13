@@ -8,11 +8,11 @@ export function cameraFeedUrl() {
   return new URL(`/camera-feed#${token}`, location.origin).href;
 }
 
-export async function exchange(token, message) {
+export async function exchange(token, message, id) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 3000);
   try {
-    const response = await fetch('/api/camera-feed', {
+    const response = await fetch(id ? '/api/camera-feed?id=' + encodeURIComponent(id) : '/api/camera-feed', {
       method: message ? 'POST' : 'GET',
       cache: 'no-store',
       headers: {'X-Camera-Feed-Key':token, ...(message && {'Content-Type':'application/json'})},

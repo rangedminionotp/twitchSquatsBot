@@ -1,12 +1,41 @@
 import {renderDonations} from './donations.js';
 let csrf = '';
-let rulesLoaded = false;
+let savedRules = null;
+let rewards = null;
+let loadingRewards = false;
 let listenerEnabled = false;
 let activeChallenge = null;
 let accountId = null;
-const ruleFields = {reward_id:'rewardId', reward_reps:'rewardReps', sub_reps:'subReps', gift_reps:'giftReps', bits_unit:'bitsUnit', bits_reps:'bitsReps', bits_bundle_unit:'bitsBundleUnit', bits_bundle_reps:'bitsBundleReps'};
+const ruleFields = {reward_id:'rewardId', reward_reps:'rewardReps', sub_reps:'subReps', gift_reps:'giftReps', bits_unit:'bitsUnit', bits_reps:'bitsReps', bits_bundle_unit:'bitsBundleUnit', bits_bundle_reps:'bitsBundleReps', fries_reward_id:'friesRewardId', fries_reps:'friesReps', reward_daily_limit:'rewardDailyLimit'};
 const $ = id => document.getElementById(id);
 const overlay = document.body.classList.contains('overlay');
+let hasOverlayLink = false;
+const accountPanels = document.querySelectorAll('[data-account-panel]');
+const accountLinks = document.querySelectorAll('[data-account-nav]');
+
+function showAccountSection() {
+  const anchor = location.hash.slice(1);
+  const section = anchor === 'friesTitle' ? 'reward-rules' : anchor;
+  const activeSection = Array.from(accountPanels).find(panel => panel.dataset.accountPanel === section)?.dataset.accountPanel || 'overview';
+
+  for (const panel of accountPanels) panel.hidden = panel.dataset.accountPanel !== activeSection;
+  for (const link of accountLinks) {
+    if (link.dataset.accountNav === activeSection) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  if (activeSection === 'reward-rules' && savedRules && (savedRules.reward_id || savedRules.fries_reward_id)) void loadRewards();
+  if (anchor === 'friesTitle') $('friesTitle').scrollIntoView();
+}
+
+function showOverlayLink({url, legacy} = {}) {
+  hasOverlayLink = Boolean(url || legacy);
+  const button = $('rotate');
+  button.textContent = hasOverlayLink ? button.dataset.resetLabel : button.dataset.createLabel;
+  $('overlayUrl').value = url || '';
+  $('overlayUrl').hidden = !url;
+  $('legacyOverlayHelp').hidden = !legacy;
+}
+
 async function request(path, body) {
   const response = await fetch(path, body === undefined ? {cache:'no-store'} : {
     method:'POST', headers:{'Content-Type':'application/json','X-CSRF-Token':csrf}, body:JSON.stringify(body)
@@ -58,6 +87,78 @@ async function refreshCommunity() {
     if (error.status!==403 && error.status!==503) throw error;
   }
 }
+const rewardBindings = [
+  ['rewardPicker', 'rewardId', 'pointsRewardName'],
+  ['friesPicker', 'friesRewardId', 'friesRewardName'],
+];
+
+function updateRewardBindings() {
+  for (const [picker, input, name] of rewardBindings) {
+    const id = $(input).value.trim();
+    const reward = rewards?.find(item => item.id === id);
+    $(picker).value = reward ? id : '';
+    $(name).textContent = id ? (reward?.title || $('rules').dataset.boundReward) : '';
+  }
+}
+
+function updateRulesDisplay() {
+  const mode = $('triggerMode').value;
+  const fries = $('friesEnabled').checked;
+  const groups = [
+    ['paidRuleFields', mode !== 'points'],
+    ['pointsRuleFields', mode !== 'paid'],
+    ['friesRuleFields', fries],
+    ['rewardDailyLimitGroup', mode !== 'paid' || fries],
+  ];
+  for (const [id, visible] of groups) {
+    const group = $(id);
+    group.hidden = !visible;
+    for (const input of group.querySelectorAll('input')) input.disabled = !visible;
+  }
+  $('friesSummary').textContent = '−' + ($('friesReps').value || savedRules.fries_reps) + ' ' +
+    $('friesSummary').dataset[Number($('friesReps').value) === 1 ? 'singular' : 'plural'];
+  updateRewardBindings();
+}
+
+async function loadRewards() {
+  if (loadingRewards || rewards || !savedRules) return;
+  loadingRewards = true;
+  $('loadRewards').hidden = true;
+  $('rewardStatus').textContent = $('rules').dataset.loading;
+  try {
+    const data = await request('/api/rewards');
+    rewards = data.rewards;
+    for (const [picker] of rewardBindings) {
+      const select = $(picker);
+      select.replaceChildren(select.options[0], ...rewards.map(reward =>
+        new Option(reward.title, reward.id)));
+      select.disabled = false;
+    }
+    updateRewardBindings();
+    const named = title => rewards.filter(reward => reward.enabled && reward.title.trim().toLowerCase() === title);
+    const squats = named('extra squats');
+    const fries = named('extra fries');
+    if (squats.length === 1 && fries.length === 1) {
+      $('chooseExtraRewards').hidden = false;
+      $('chooseExtraRewards').onclick = () => {
+        $('rewardId').value = squats[0].id;
+        $('friesRewardId').value = fries[0].id;
+        $('rewardReps').value = $('friesReps').value = 1;
+        $('rewardDailyLimit').value = 5;
+        $('triggerMode').value = 'both';
+        $('friesEnabled').checked = true;
+        updateRulesDisplay();
+      };
+    }
+    $('rewardStatus').textContent = '';
+  } catch (error) {
+    $('rewardStatus').textContent = error.message;
+    $('loadRewards').hidden = false;
+  } finally {
+    loadingRewards = false;
+  }
+}
+
 async function refresh() {
   try {
     if (overlay) {
@@ -67,18 +168,25 @@ async function refresh() {
     } else {
       const data = await request('/api/me'); csrf = data.csrf;
       if (accountId && accountId!==data.user.id) { csrf=''; location.reload(); return; }
+      const firstLoad = accountId === null;
       accountId=data.user.id;
+      showOverlayLink(data.overlay_link);
       $('login').hidden = true; $('account').hidden = false;
+      if (firstLoad) showAccountSection();
       $('name').textContent = 'Connected as ' + data.user.login; totals(data.user);
       streamTotals(data.stream);
       await refreshCommunity();
       renderDonations(data.donations,data.donation_status,request);
       if (document.activeElement !== $('newOwed')) $('newOwed').value = data.user.owed;
-      if (!rulesLoaded) {
-        for (const [key,id] of Object.entries(ruleFields)) $(id).value = data.rules[key];
-        $('triggerMode').value = data.rules.trigger_mode === 'legacy' ? 'both' : data.rules.trigger_mode;
-        $('legacyRulesNotice').hidden = data.rules.trigger_mode !== 'legacy';
-        rulesLoaded = true;
+      if (!savedRules) {
+        savedRules = data.rules;
+        for (const [key,id] of Object.entries(ruleFields)) $(id).value = savedRules[key];
+        $('triggerMode').value = savedRules.trigger_mode === 'legacy' ? 'both' : savedRules.trigger_mode;
+        $('friesEnabled').checked = Boolean(savedRules.fries_reward_id);
+        $('legacyRulesNotice').hidden = savedRules.trigger_mode !== 'legacy';
+        $('saveRules').disabled = false;
+        updateRulesDisplay();
+        if (!$('reward-rules').hidden && (savedRules.reward_id || savedRules.fries_reward_id)) void loadRewards();
       }
       $('queue').replaceChildren();
       for (const item of data.queue) {
@@ -97,7 +205,8 @@ async function refresh() {
       $('freeStart').disabled = !!activeChallenge && (activeChallenge.mode!=='free' || activeChallenge.status==='active');
       $('freeEnd').disabled = activeChallenge?.mode!=='free';
       const authLabels = {connected:'Twitch authorization verified',checking:'Checking Twitch authorization',temporarily_unavailable:'Twitch verification unavailable · retrying',reconnect_required:'Reconnect Twitch'};
-      $('message').textContent = authLabels[data.authorization.state] || 'Authorization status unknown';
+      $('authState').textContent = authLabels[data.authorization.state] || 'Authorization status unknown';
+      $('message').textContent = '';
       listenerEnabled = !!data.event_listener.enabled;
       const listenerLabels = {disabled:'Listening off',stopping:'Stopping subscriptions',sync_pending:'Waiting to sync',listening:'Twitch events listening',missing_permission:'Authorize event permissions, then wait for sync',reconnect_required:'Reconnect Twitch',authorization_unavailable:'Checking authorization · retrying',service_unavailable:'Twitch unavailable · retrying',subscription_conflict:'Subscription conflict · needs operator review',rate_limited:'Twitch rate limit · retrying',no_rules:'Select at least one trigger rule',pending_or_attention:'Waiting for Twitch verification · if persistent, stop and re-enable listening',subscription_revoked:'Subscription revoked · review Twitch permissions'};
       $('listenerStatus').textContent = data.events_available ? (listenerLabels[data.event_listener.message] || 'Checking listener') : 'Live events are not enabled on this server.';
@@ -113,6 +222,10 @@ async function refresh() {
   }
 }
 if (!overlay) {
+  window.addEventListener('hashchange', () => {
+    showAccountSection();
+    if (location.hash !== '#friesTitle') window.scrollTo(0, 0);
+  });
   $('deleteAccount').onclick=async()=>{
     if(!confirm('Permanently delete your cloud counters, queue, saved tokens and overlay links? This cannot be undone from this app.'))return;
     try{await request('/api/account/delete',{confirm:'DELETE'});location.replace('/');}
@@ -127,16 +240,33 @@ if (!overlay) {
     try { await request('/api/capture/end',{run_id:activeChallenge.id}); await refresh(); }
     catch(error){ $('freeStatus').textContent=error.message; }
   };
-  $('loadRewards').onclick=async()=>{
-    $('loadRewards').disabled=true;
-    try {
-      const data=await request('/api/rewards');
-      $('rewardPicker').replaceChildren(new Option('Select a reward',''),...data.rewards.map(r=>new Option(`${r.title} (${r.cost} points)${r.enabled?'':' · disabled'}`,r.id)));
-      $('rewardStatus').textContent='Select a reward, then Save rules.';
-    }catch(error){ $('rewardStatus').textContent=error.message; }
-    finally{ $('loadRewards').disabled=false; }
+  $('loadRewards').onclick = loadRewards;
+  for (const binding of ['pointsBinding', 'friesBinding']) {
+    $(binding).addEventListener('toggle', () => {
+      if ($(binding).open) void loadRewards();
+    });
+  }
+  $('triggerMode').onchange = updateRulesDisplay;
+  $('friesEnabled').onchange = () => {
+    updateRulesDisplay();
+    if ($('friesEnabled').checked) {
+      $('friesRuleFields').open = true;
+      if (!$('friesRewardId').value) $('friesBinding').open = true;
+    }
   };
-  $('rewardPicker').onchange=()=>{ $('rewardId').value=$('rewardPicker').value; };
+  for (const [picker, input] of rewardBindings) {
+    $(picker).onchange = () => {
+      $(input).value = $(picker).value;
+      updateRewardBindings();
+    };
+    $(input).oninput = updateRewardBindings;
+  }
+  $('friesReps').oninput = updateRulesDisplay;
+  $('rules').addEventListener('invalid', event => {
+    for (let details = event.target.closest('details'); details; details = details.parentElement.closest('details')) {
+      details.open = true;
+    }
+  }, true);
   $('challengeStart').onclick = async () => {
     $('challengeStart').disabled = true;
     try { await request('/api/challenge/start', {request_id:crypto.randomUUID()}); await refresh(); }
@@ -150,10 +280,26 @@ if (!overlay) {
   };
   $('rules').onsubmit = async event => {
     event.preventDefault();
-    const values = Object.fromEntries(Object.entries(ruleFields).map(([key,id]) => [key,key==='reward_id' ? $(id).value.trim() : Number($(id).value)]));
+    const values = Object.fromEntries(Object.entries(ruleFields).map(([key,id]) => {
+      const input = $(id);
+      return [key, input.disabled ? savedRules[key] : key.endsWith('reward_id') ? input.value.trim() : Number(input.value)];
+    }));
+    const friesEnabled = $('friesEnabled').checked;
+    if (friesEnabled && !values.fries_reward_id) {
+      $('friesBinding').open = true;
+      $('rulesMessage').textContent = $('rules').dataset.missingFries;
+      return;
+    }
+    if (!friesEnabled) values.fries_reward_id = '';
     values.trigger_mode = $('triggerMode').value;
-    try { await request('/api/rules', values); $('legacyRulesNotice').hidden = true; $('rulesMessage').textContent = 'Rules saved. Enabled listeners sync within about a minute.'; }
-    catch (error) { $('rulesMessage').textContent = error.message; }
+    $('saveRules').disabled = true;
+    try {
+      const result = await request('/api/rules', values);
+      savedRules = result.rules;
+      $('legacyRulesNotice').hidden = true;
+      $('rulesMessage').textContent = $('rules').dataset.saved;
+    } catch (error) { $('rulesMessage').textContent = error.message; }
+    finally { $('saveRules').disabled = false; }
   };
   $('listenerToggle').onclick = async () => {
     $('listenerToggle').disabled = true;
@@ -166,8 +312,8 @@ if (!overlay) {
     catch (error) { $('message').textContent = error.message; }
   };
   $('rotate').onclick = async () => {
-    if (!confirm('Create a new overlay link? Any previous link will stop working.')) return;
-    try { const data = await request('/api/overlay/rotate', {}); $('overlayUrl').value = data.url; $('overlayUrl').hidden = false; $('overlayUrl').select(); }
+    if (hasOverlayLink && !confirm($('rotate').dataset.confirm)) return;
+    try { const data = await request('/api/overlay/rotate', {}); showOverlayLink(data); $('overlayUrl').select(); }
     catch (error) { $('message').textContent = error.message; }
   };
   $('logout').onclick = async () => {

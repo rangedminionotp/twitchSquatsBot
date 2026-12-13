@@ -1,15 +1,16 @@
 """Control page and explicitly allowlisted static assets."""
 from pathlib import Path
 import re
+from squat_capture.ui_templates import render_view
 
 STATIC_ROOT = Path(__file__).resolve().parent.parent / "static"
 REACT_ENTRY = STATIC_ROOT.parent / 'frontend/dist/app.js'
 REACT_URL = '/assets/react/app.js'
-CONTROL_HTML = (STATIC_ROOT / "control/index.html").read_text(encoding="utf-8")
-POPUP_HTML = (STATIC_ROOT / "capture/index.html").read_text(encoding="utf-8")
-CAMERA_FEED_HTML = (STATIC_ROOT / "capture/feed.html").read_text(encoding="utf-8")
-OVERLAY_HTML = (STATIC_ROOT / "overlay/index.html").read_text(encoding="utf-8")
-REFRESH_HTML = (STATIC_ROOT / "overlay/refresh.html").read_text(encoding="utf-8")
+CONTROL_HTML = render_view(STATIC_ROOT / "control/index.html")
+POPUP_HTML = render_view(STATIC_ROOT / "capture/index.html")
+CAMERA_FEED_HTML = render_view(STATIC_ROOT / "capture/feed.html")
+OVERLAY_HTML = render_view(STATIC_ROOT / "overlay/index.html")
+REFRESH_HTML = render_view(STATIC_ROOT / "overlay/refresh.html")
 
 
 def react_page(html, *, surface=''):
@@ -38,8 +39,10 @@ ASSETS = {
     "/static/capture/capture.css": ("capture/capture.css", "text/css; charset=utf-8"),
     "/static/capture/capture.js": ("capture/capture.js", "text/javascript; charset=utf-8"),
     "/static/capture/monitor.js": ("capture/monitor.js", "text/javascript; charset=utf-8"),
+    "/static/capture/resourceProvider/monitor.js": ("capture/resourceProvider/monitor.js", "text/javascript; charset=utf-8"),
     "/static/capture/feed.js": ("capture/feed.js", "text/javascript; charset=utf-8"),
     "/static/capture/feed-peer.js": ("capture/feed-peer.js", "text/javascript; charset=utf-8"),
+    "/static/capture/feed-publisher.js": ("capture/feed-publisher.js", "text/javascript; charset=utf-8"),
     "/static/overlay/overlay.css": ("overlay/overlay.css", "text/css; charset=utf-8"),
     "/static/overlay/overlay.js": ("overlay/overlay.js", "text/javascript; charset=utf-8"),
     "/static/overlay/refresh.css": ("overlay/refresh.css", "text/css; charset=utf-8"),

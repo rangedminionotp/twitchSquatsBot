@@ -20,6 +20,24 @@ if Fernet:
     from squat_capture.cloud.community import Community
 
 
+class TestCreditConflict(Exception):
+    pass
+
+
+def register_test_credit(actions, credit_owed_once):
+    def record(uid, event_id):
+        if event_id == 'blocked':
+            raise TestCreditConflict('Credit is unavailable')
+        return {'credited': credit_owed_once(uid, 'test-credit', event_id, 3)}
+
+    def on_error(error):
+        if isinstance(error, TestCreditConflict):
+            return 409, {'error': str(error)}
+        return None
+
+    actions.command('/api/test-credit', record, fields=('event_id',), on_error=on_error)
+
+
 @unittest.skipUnless(Fernet, 'Install requirements-cloud.txt to run cloud tests')
 class CloudTests(unittest.TestCase):
     def setUp(self):
@@ -37,7 +55,8 @@ class CloudTests(unittest.TestCase):
         self.oauth.authorize_url.side_effect = lambda state: 'https://id.twitch.tv/oauth2/authorize?state='+state
         self.oauth.exchange.return_value = ({'user_id':'11','login':'alice'}, {'access_token':'TEST-ACCESS-A'})
         self.server = ThreadingHTTPServer(('127.0.0.1',0), make_handler(self.settings,self.store,self.oauth,
-                                                                         community=self.community))
+                                                                         community=self.community,
+                                                                         features=(register_test_credit,)))
         self.thread = threading.Thread(target=self.server.serve_forever,daemon=True)
         self.thread.start()
         self.addCleanup(self.close_server)
@@ -81,6 +100,43 @@ class CloudTests(unittest.TestCase):
             self.assertEqual(self.call('/api/owed','POST',self.a,{'owed':9},headers)[0],403)
         self.assertEqual(self.store.profile('11')['owed'],0)
 
+    def test_registered_command_uses_http_guards_and_shared_credit_transaction(self):
+        path = '/api/test-credit'
+        payload = {'event_id': 'batch-1'}
+        self.assertEqual(self.call(path, 'POST', body=payload)[0], 401)
+        viewer = self.store.login({'user_id':'33', 'login':'viewer'}, {}, role='viewer')
+        self.assertEqual(self.call(path, 'POST', viewer, payload)[0], 403)
+        self.assertEqual(self.call(path, 'POST', self.a, payload, {'X-CSRF-Token':''})[0], 403)
+        self.assertEqual(self.call(path, 'POST', self.a, {**payload, 'amount':99})[0], 400)
+        status, raw, _ = self.call(path, 'POST', self.a, {'event_id':'blocked'})
+        self.assertEqual((status, json.loads(raw)), (409, {'error':'Credit is unavailable'}))
+        self.store.set_owed('11', 1_000_000_000)
+        self.assertEqual(self.call(path, 'POST', self.a, payload)[0], 400)
+        self.store.set_owed('11', 0)
+        status, raw, _ = self.call(path, 'POST', self.a, payload)
+        self.assertEqual((status, json.loads(raw)), (200, {'credited':True}))
+        status, raw, _ = self.call(path, 'POST', self.a, payload)
+        self.assertEqual((status, json.loads(raw)), (200, {'credited':False}))
+        self.assertEqual(self.store.profile('11')['owed'], 3)
+        self.assertEqual(self.store.profile('22')['owed'], 0)
+
+    def test_onboarding_is_per_account_and_does_not_change_counters(self):
+        self.store.set_owed('11', 42)
+        def pending(token):
+            return json.loads(self.call('/api/me', token=token)[1])['onboarding_pending']
+
+        self.assertTrue(pending(self.a))
+        self.assertEqual(self.call('/api/onboarding/finish', 'POST', self.a, {}, {'X-CSRF-Token':''})[0], 403)
+        self.assertEqual(self.call('/api/onboarding/finish', 'POST', self.a, {'user_id':'22'})[0], 400)
+        self.assertEqual(self.call('/api/onboarding/finish', 'POST', self.a, {})[0], 200)
+        self.assertEqual(self.call('/api/onboarding/finish', 'POST', self.a, {})[0], 200)
+        self.assertFalse(pending(self.a))
+        self.assertTrue(pending(self.b))
+        again = self.store.login({'user_id':'11','login':'alice'}, {'access_token':'test'})
+        self.assertFalse(pending(again))
+        self.assertEqual((self.store.profile('11')['owed'], self.store.profile('11')['lifetime']), (42, 0))
+        self.assertFalse(self.store.queue('11'))
+
     def test_rules_api_uses_session_owner(self):
         values = dict(reward_id='r1',reward_reps=12,sub_reps=5,gift_reps=6,bits_unit=100,bits_reps=1)
         self.assertEqual(self.call('/api/rules','POST',self.a,values)[0],200)
@@ -93,6 +149,28 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(data['queue'],[])
         self.assertFalse(data['event_listener']['enabled'])
         self.assertFalse(data['events_available'])
+
+    def test_quick_reward_edit_preserves_bindings_and_rolls_back_together(self):
+        original = self.store.save_rules('11', {
+            **self.store.rules('11'), 'trigger_mode': 'paid', 'reward_id': 'squats',
+            'fries_reward_id': 'fries', 'reward_daily_limit': 5,
+        })
+        settings = {'enabled': True, 'unit': '5', 'currency': 'USD', 'squats': 7,
+                    'token': 'TEST-DONATION-TOKEN', 'channel': '', 'clear_token': False}
+        self.assertEqual(self.call('/api/donations', 'POST', self.a,
+                                   {'source': 'streamlabs', 'settings': settings})[0], 200)
+        self.store.set_owed('11', 42)
+        response = self.call('/api/reward-rates', 'POST', self.a,
+                             {'amounts': {'sub_reps': 3, 'streamlabs': 9}})
+        self.assertEqual(response[0], 200)
+        self.assertEqual(self.store.rules('11'), {**original, 'sub_reps': 3})
+        self.assertEqual(self.store.profile('11')['owed'], 42)
+        self.assertEqual(self.call('/api/reward-rates', 'POST', self.a,
+                                   {'amounts': {'sub_reps': 4, 'streamlabs': 0}})[0], 400)
+        self.assertEqual(self.store.rules('11')['sub_reps'], 3)
+        _, raw, _ = self.call('/api/me', token=self.a)
+        integration = json.loads(raw)['donations']['streamlabs']
+        self.assertEqual((integration['squats'], integration['unit'], integration['token_configured']), (9, '5', True))
 
     def test_listener_requires_server_opt_in_and_session_owner(self):
         self.assertEqual(self.call('/api/listener','POST',self.a,{'enabled':True})[0],409)
@@ -198,7 +276,10 @@ class CloudTests(unittest.TestCase):
         token = self.store.rotate_overlay('11')
         status, raw, _ = self.call('/api/overlay/'+token)
         self.assertEqual(status,200)
-        self.assertEqual(json.loads(raw),{'owed':37,'lifetime':0,'stream':{'state':'checking','completed':0},'challenge':None})
+        self.assertEqual(json.loads(raw), {'owed':37, 'lifetime':0, 'stream':{'state':'checking','completed':0},
+                                           'challenge':None, 'supporters':[], 'animation':'both',
+                                           'supporter_periods':{'weekly':[], 'monthly':[]},
+                                           'completed_periods':{'today':0, 'weekly':0, 'monthly':0}})
         self.assertEqual(self.call('/api/owed','POST',token,{'owed':12})[0],401)
         self.assertEqual(self.call('/overlay/'+token)[0],200)
         new = self.store.rotate_overlay('11')
@@ -206,6 +287,59 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.call('/api/overlay/'+new)[0],200)
         bob = self.store.rotate_overlay('22')
         self.assertEqual(self.store.overlay(bob)['owed'],0)
+
+    def test_overlay_preview_is_read_only_and_scoped_to_the_existing_source(self):
+        token = self.store.rotate_overlay('11')
+        other = self.store.rotate_overlay('22')
+        self.store.set_owed('11', 631)
+        endpoint = '/api/overlay/' + token
+        baseline = json.loads(self.call(endpoint)[1])
+        route = '/api/overlay/preview'
+        body = {'animation': 'surprise'}
+        self.assertEqual(self.call(route, 'POST', body=body)[0], 401)
+        self.assertEqual(self.call(route, 'POST', self.a, body, {'X-CSRF-Token': ''})[0], 403)
+        self.assertEqual(self.call(route, 'POST', self.a, {'animation': 'custom'})[0], 400)
+        self.assertEqual(self.call(route, 'POST', self.a, body)[0], 200)
+        result = json.loads(self.call(endpoint)[1])
+        first = result.pop('preview')
+        self.assertEqual(first['animation'], 'surprise')
+        self.assertEqual(result, baseline)
+        self.assertNotIn('preview', json.loads(self.call('/api/overlay/' + other)[1]))
+        self.assertEqual(self.call(route, 'POST', self.a, {'animation': 'fries'})[0], 200)
+        result = json.loads(self.call(endpoint)[1])
+        second = result.pop('preview')
+        self.assertEqual(second['animation'], 'fries')
+        self.assertNotEqual(second['id'], first['id'])
+        self.assertEqual(result, baseline)
+        replacement = self.store.rotate_overlay('11')
+        self.assertNotIn('preview', json.loads(self.call('/api/overlay/' + replacement)[1]))
+
+    def test_overlay_animation_preference_and_recent_reward_events(self):
+        token = self.store.rotate_overlay('11')
+        other = self.store.rotate_overlay('22')
+        self.store.save_rules('11', {**self.store.rules('11'), 'trigger_mode':'both',
+                                     'reward_id':'extra-squats', 'fries_reward_id':'extra-fries'})
+        self.store.observe_stream('11', {'user_id':'11', 'id':'reward-stream',
+                                         'started_at':'2026-01-01T00:00:00Z'})
+        self.assertEqual(self.call('/api/overlay/animation', 'POST', self.a, {'animation':'fries'})[0], 200)
+        self.assertEqual(self.call('/api/overlay/animation', 'POST', self.a, {'animation':'custom'})[0], 400)
+        self.store.receive_event('11', 'channel.subscribe', 'test-sub', {
+            'broadcaster_user_id':'11', 'is_gift':False, 'user_name':'Jade',
+        })
+        self.store.receive_event('11', 'channel.channel_points_custom_reward_redemption.add', 'test-fries', {
+            'broadcaster_user_id':'11', 'id':'fries-redemption', 'user_name':'Jade', 'reward':{'id':'extra-fries'},
+        })
+        result = json.loads(self.call('/api/overlay/'+token)[1])
+        self.assertEqual((result['animation'], result['owed']), ('fries', 4))
+        self.assertEqual((result['stream']['added'], result['stream']['removed']), (5, 1))
+        self.assertEqual(result['stream']['completed'], 0)
+        self.assertEqual((result['support']['viewer'], result['support']['added']), ('Jade', 5))
+        self.assertEqual((result['fries']['viewer'], result['fries']['removed']), ('Jade', 1))
+        self.assertNotIn('test-sub', result['support']['id'])
+        result = json.loads(self.call('/api/overlay/'+other)[1])
+        self.assertEqual(result['animation'], 'both')
+        self.assertNotIn('support', result)
+        self.assertNotIn('fries', result)
 
     def test_overlay_shows_only_its_owners_challenge_counts(self):
         alice_overlay = self.store.rotate_overlay('11')
@@ -218,6 +352,58 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(json.loads(self.call('/api/overlay/'+alice_overlay)[1])['challenge'],
                          {'done':2,'target':5,'status':'active'})
         self.assertIsNone(json.loads(self.call('/api/overlay/'+bob_overlay)[1])['challenge'])
+
+    def test_camera_feed_has_stable_private_link_and_separate_signaling_roles(self):
+        root = '/api/camera-feed'
+        self.assertEqual(self.call(root + '/link', 'POST', body={})[0], 401)
+        status, raw, _ = self.call(root + '/link', 'POST', self.a, {})
+        self.assertEqual(status, 200)
+        url = json.loads(raw)['url']
+        key = urlsplit(url).fragment
+        self.assertEqual(json.loads(self.call(root + '/link', 'POST', self.a, {})[1])['url'], url)
+        self.assertEqual(json.loads(self.call('/api/me', token=self.a)[1])['camera_feed_url'], url)
+        self.assertIsNone(json.loads(self.call('/api/me', token=self.b)[1])['camera_feed_url'])
+        from squat_capture.cloud.camera_feed import CloudCameraFeed
+        self.assertEqual(CloudCameraFeed(Store(self.store.path, self.key), self.settings.origin).link('11'), url)
+        self.assertEqual(self.call('/camera-feed')[0], 200)
+        self.assertEqual(self.call('/static/capture/feed.js')[0], 200)
+        self.assertEqual(self.call('/static/capture/feed-publisher.js')[0], 200)
+        self.assertEqual(self.call('/assets/camera-feed.css')[0], 200)
+        self.assertEqual(self.call(root)[0], 404)
+        headers = {'X-Camera-Feed-Key':key}
+        session_id = '128c482a-4c4d-4d63-988b-09ff2019556c'
+        offer = {'id':session_id, 'type':'offer', 'sdp':'sample offer'}
+        answer = {'id':session_id, 'type':'answer', 'sdp':'sample answer'}
+        self.assertEqual(self.call(root, 'POST', body=offer, headers={**headers,'Origin':'https://other.invalid'})[0], 403)
+        self.assertEqual(self.call(root, 'POST', body=answer, headers=headers)[0], 400)
+        self.assertEqual(self.call(root, 'POST', body=offer, headers=headers)[0], 200)
+        self.assertEqual(self.call(root + '/publish', 'POST', self.b, {'key':key})[0], 403)
+        self.assertEqual(self.call(root + '/publish', 'POST', self.a, {'key':key, **offer})[0], 400)
+        self.assertEqual(self.call(root + '/publish', 'POST', self.a, {'key':key, **answer})[0], 200)
+        response = json.loads(self.call(root + '?id=' + session_id, headers=headers)[1])
+        self.assertEqual(response, {'sessions':[{'id':session_id, 'answer':{'type':'answer','sdp':'sample answer'}}]})
+        self.assertEqual(json.loads(self.call(root + '?id=unknown', headers=headers)[1]), {'sessions':[]})
+        self.assertEqual(self.call(root + '/reset', 'POST', self.a, {})[0], 200)
+        self.assertEqual(self.call(root, headers=headers)[0], 404)
+
+    def test_overlay_url_can_be_copied_again_after_restart_without_rotating(self):
+        def saved_link(session):
+            return json.loads(self.call('/api/me', token=session)[1])['overlay_link']
+
+        self.assertEqual(self.call('/api/me')[0], 401)
+        self.assertEqual(saved_link(self.a), {'url':None, 'legacy':False})
+        with self.store.connection() as db:
+            db.execute('INSERT INTO overlays(hash,user_id) VALUES(?,?)', (digest('old-token'), '11'))
+        self.assertEqual(saved_link(self.a), {'url':None, 'legacy':True})
+        self.assertEqual(self.call('/api/overlay/old-token')[0], 200)
+        status, body, _ = self.call('/api/overlay/rotate', 'POST', self.a, {})
+        self.assertEqual(status, 200)
+        link = {'url':json.loads(body)['url'], 'legacy':False}
+        self.assertEqual(saved_link(self.a), link)
+        self.assertEqual(saved_link(self.b), {'url':None, 'legacy':False})
+        restored = Store(self.store.path, self.key)
+        self.assertEqual(restored.overlay_link('11', self.settings.origin), link)
+        self.assertEqual(self.call('/api/overlay/old-token')[0], 404)
 
     def test_tokens_encrypted_sessions_and_overlay_hashed(self):
         token = self.store.rotate_overlay('11')
@@ -418,13 +604,28 @@ class CloudTests(unittest.TestCase):
         self.assertIn(b'/viewer',body)
 
     def test_product_home_demo_and_session_routing(self):
-        status, body, _ = self.call('/')
+        status, body, headers = self.call('/')
         self.assertEqual(status,200)
-        self.assertIn(b'Add 5 squats',body)
+        self.assertIn(b'<h2>How it works</h2>', body)
+        self.assertIn("font-src 'self'", dict(headers)['Content-Security-Policy'])
+        font_status, font, font_headers = self.call('/assets/InterVariable.woff2')
+        self.assertEqual((font_status, dict(font_headers)['Content-Type']), (200, 'font/woff2'))
+        self.assertTrue(font.startswith(b'wOF2'))
+        self.assertIn(b'<title>Exerfries</title>', body)
+        self.assertIn(b'rel="icon" type="image/png" href="/assets/exerfries-logo.png?v=glow"', body)
+        self.assertIn(b'class="brand-logo" src="/assets/exerfries-logo.png?v=glow"', body)
+        self.assertIn(b'Exercise Or Extra Fries?', body)
+        self.assertIn(b' Add Squats</button>', body)
+        self.assertIn(b' Feed Fries</button>', body)
+        self.assertEqual(body.count(b'src="/assets/home-fries.png"'), 2)
+        sprite_status, sprite, sprite_headers = self.call('/assets/home-cat-feeding.png')
+        self.assertEqual((sprite_status, dict(sprite_headers)['Content-Type']), (200, 'image/png'))
+        self.assertTrue(sprite.startswith(b'\x89PNG\r\n\x1a\n'))
         self.assertEqual(body.count(b'href="/auth/twitch"'),2)
         self.assertNotIn(b'Your session expired',body)
         self.assertNotIn(b'<script>',body)
-        for path in ('/assets/home.js','/assets/home.css','/assets/home-cat.png','/assets/home-cat-surprised.png'):
+        for path in ('/assets/home.js','/assets/home.css','/assets/home-cat.png',
+                     '/assets/home-cat-surprised.png','/assets/exerfries-logo.png?v=glow'):
             self.assertEqual(self.call(path)[0],200)
         status, _, headers = self.call('/',token=self.a)
         self.assertEqual((status,dict(headers)['Location']),(303,'/dashboard'))

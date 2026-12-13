@@ -1,12 +1,31 @@
 import {Outbox, SquatDetector, kneeAngle} from './capture-core.mjs';
 import {loadPose} from './pose.mjs';
+import {cameraCapture as copy} from './resourceProvider/cameraCapture.js';
+import {publishCamera} from '/static/capture/feed-publisher.js';
 
 const $ = id => document.getElementById(id);
 const video = $('video'), detector = new SquatDetector();
 const pageId = crypto.randomUUID();
 let uid = '', csrf = '', outbox, stream, model, run, lease = '', until = 0;
 let mode = 'webcam', busy = false, generation = 0, lastFrame = -1, lastInference = 0;
-let storageOk = true;
+let storageOk = true, dailyRemaining = null;
+let feedKey = '', stopFeed;
+
+function syncCameraFeed(url) {
+  const key = url ? new URL(url, location.href).hash.slice(1) : '';
+  if (stopFeed && key === feedKey) return;
+  stopFeed?.();
+  stopFeed = undefined;
+  feedKey = key;
+  if (!stream || !key || typeof RTCPeerConnection !== 'function') return;
+  stopFeed = publishCamera(key, () => stream.getVideoTracks()[0], async (key, description) => {
+    const result = await request('/api/camera-feed/publish', {key, ...description});
+    return result.sessions;
+  }, () => {
+    stopFeed?.();
+    stopFeed = undefined;
+  });
+}
 function message(text) { $('status').textContent = text; }
 function halt(text) {
   generation++; mode='webcam'; lease=''; until=0; detector.reset();
@@ -14,6 +33,8 @@ function halt(text) {
   if (text) message(text);
 }
 function stop() {
+  stopFeed?.();
+  stopFeed = undefined;
   halt('Camera off. Saved progress is retained.');
   stream?.getTracks().forEach(track=>track.stop()); stream=null; video.srcObject=null;
   $('hint').textContent='Camera off'; updateButtons();
@@ -23,7 +44,7 @@ async function request(path, body) {
     ...(body === undefined ? {} : {method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body)})});
   const data = await response.json();
   if (response.status===401) { stop(); uid=''; csrf=''; updateButtons(); }
-  if (!response.ok) throw Object.assign(Error(data.error || 'Request failed'),{status:response.status});
+  if (!response.ok) throw Object.assign(Error(data.error || 'Request failed'),{status:response.status,code:data.code});
   return data;
 }
 async function identity() {
@@ -34,6 +55,8 @@ async function identity() {
   if (!outbox) outbox=new Outbox(localStorage,uid);
   $('account').textContent=`${data.user.login} · Cloud camera preview`;
   run=data.challenge;
+  dailyRemaining=data.daily_reps?.remaining ?? null;
+  syncCameraFeed(data.camera_feed_url);
   $('progress').textContent=run ? `${run.viewer}: ${run.done} / ${run.target} · ${run.status}` : 'No active challenge. Start one from the control panel.';
   return data;
 }
@@ -49,7 +72,7 @@ function updateButtons() {
   $('stop').disabled=!stream;
   $('cameraEmpty').hidden=!!stream;
   video.closest('.stage').classList.toggle('studio-active', !!stream);
-  $('capture').disabled=busy || !uid || !stream || !storageOk || !!items.length || mode==='capture';
+  $('capture').disabled=busy || !uid || !stream || !storageOk || !!items.length || mode==='capture' || dailyRemaining === 0;
   $('webcam').disabled=!stream;
   $('recovery').hidden=!items.length;
   $('pending').textContent=items.length ? `Saved cumulative total: ${items[0].count}. ${items.length} report(s) need reconciliation. Capture is paused until resolved.` : '';
@@ -59,7 +82,10 @@ async function action(task) {
   if (busy) return;
   busy=true; updateButtons();
   try { await task(); }
-  catch (error) { halt(error.message + (error.status===401 ? ' Open the control panel to sign in again.' : '')); }
+  catch (error) {
+    if (error.code==='daily_rep_limit') dailyRemaining=0;
+    halt(error.message + (error.status===401 ? ' Open the control panel to sign in again.' : ''));
+  }
   finally { busy=false; updateButtons(); }
 }
 async function devices() {
@@ -75,12 +101,18 @@ async function devices() {
 }
 async function sendSaved(report) {
   const data=await request('/api/capture/progress',{run_id:report.run_id,lease:report.lease,count:report.count});
-  outbox.acknowledge(report,data.accepted);
+  if (data.daily_limit_reached) {
+    outbox.discard(report);
+    dailyRemaining=0;
+  } else {
+    outbox.acknowledge(report,data.accepted);
+  }
   if (run?.id===report.run_id) {
     run=data.run;
     $('progress').textContent=`${run.viewer}: ${run.done} / ${run.target} · ${run.status}`;
     if (run.status==='completed') halt('Challenge complete. Start the next one manually in the control panel.');
   }
+  if (data.daily_limit_reached) halt(copy.dailyLimitReached);
   return data;
 }
 async function reconcile() {
@@ -109,6 +141,7 @@ $('start').onclick=()=>action(async()=>{
   stream.getVideoTracks()[0].addEventListener('ended',()=>stop());
   try { await video.play(); }
   catch (error) { stop(); throw error; }
+  syncCameraFeed(feedKey ? '#'+feedKey : null);
   await devices().catch(error => message(error.message));
   $('hint').textContent='Webcam · not counting'; message('Camera ready. Webcam mode does not change counters.');
 });
@@ -162,6 +195,7 @@ async function poll() {
   await action(async()=>{
     const previous=run?.id;
     await identity();
+    if (dailyRemaining === 0 && mode === 'capture' && !pending().length) { halt(copy.dailyLimitReached); return; }
     if (pending().length) { halt(); await reconcile(); return; }
     if (mode==='capture') {
       if (!run || run.id!==previous || run.status!=='active') { halt('Challenge changed or paused. Select Capture when ready.'); return; }

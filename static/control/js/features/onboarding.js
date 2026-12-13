@@ -1,5 +1,6 @@
 import {$, jumpTo} from '../render.js';
 import {subscribe, deriveAccount} from '../state.js';
+import {json} from '../api.js';
 
 export function initOnboarding(ctx) {
   const hero = document.createElement('section');
@@ -36,12 +37,41 @@ export function initOnboarding(ctx) {
   avatar.onload = () => { avatar.hidden = false; };
   avatar.onerror = () => { avatar.hidden = true; };
   $('connectionShort').before(avatar);
-  pill.setAttribute('role', 'button'); pill.tabIndex = 0;
-  pill.onclick = () => jumpTo($('login'));
-  pill.onkeydown = event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); pill.click(); } };
+  const menu = document.createElement('details');
+  menu.className = 'account-dropdown';
+  const toggle = document.createElement('summary');
+  toggle.setAttribute('aria-label', 'Twitch account menu');
+  pill.before(menu);
+  toggle.append(pill);
+  menu.append(toggle);
+  const panel = document.createElement('div');
+  panel.className = 'account-dropdown-panel';
+  panel.innerHTML = `<div class="account-dropdown-profile"><span class="account-dropdown-initial" aria-hidden="true">T</span><img alt="" referrerpolicy="no-referrer" hidden><div><strong>Twitch account</strong><small>Checking connection…</small></div></div>
+    <div class="account-dropdown-actions"><button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l1-2h4l1 2 2 1 2-.2 2 3.5-1.5 2v3.4l1.5 2-2 3.5-2-.2-2 1-1 2h-4l-1-2-2-1-2 .2-2-3.5 1.5-2v-3.4L3 8.3l2-3.5 2 .2z"/><circle cx="12" cy="12" r="3"/></svg>Account settings</button>
+    <button type="button" class="disconnect-action" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H5v14h5m3-12 5 5-5 5m-4-5h9"/></svg>Disconnect Twitch</button></div><p class="hint" role="status"></p>`;
+  const profile = panel.querySelector('.account-dropdown-profile');
+  const profileAvatar = profile.querySelector('img');
+  profileAvatar.onload = () => { profileAvatar.hidden = false; };
+  profileAvatar.onerror = () => { profileAvatar.hidden = true; };
+  menu.append(panel);
+  const [settingsButton, disconnect] = panel.querySelectorAll('button');
+  settingsButton.onclick = () => { menu.open = false; jumpTo($('login')); };
+  disconnect.onclick = async () => {
+    if (!window.confirm('Disconnect Twitch from Squat Capture? Your counters and queue will be kept.')) return;
+    disconnect.disabled = true;
+    try {
+      await json('/api/twitch/disconnect', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+      await json('/api/settings');
+      menu.open = false;
+      toggle.focus();
+    } catch (error) { panel.querySelector('[role="status"]').textContent = error.message; }
+    finally { disconnect.disabled = false; }
+  };
+  menu.onkeydown = event => { if (event.key === 'Escape' && menu.open) { event.preventDefault(); menu.open = false; toggle.focus(); } };
+  document.addEventListener('click', event => { if (!menu.contains(event.target)) menu.open = false; });
   const action = document.createElement('button');
   action.className = 'btn btn-ghost'; action.id = 'headerTwitchAction';
-  pill.after(action);
+  menu.after(action);
   let latest = {}, account = {}, hadAccount = false;
   function currentAccount() {
     const diagnostics = latest['/api/diagnostics'];
@@ -91,8 +121,17 @@ export function initOnboarding(ctx) {
       else avatar.removeAttribute('src');
     }
     const warning = ['interrupted', 'review'].includes(account.kind);
+    const username = account.known ? settings?.broadcaster_login : '';
+    profile.querySelector('strong').textContent = username || 'Twitch account';
+    profile.querySelector('small').textContent = account.listening ? 'Twitch connected' : account.label;
+    profile.querySelector('.account-dropdown-initial').textContent = (username?.[0] || 'T').toUpperCase();
+    if (profileAvatar.getAttribute('src') !== avatarUrl) {
+      profileAvatar.hidden = true;
+      if (avatarUrl) profileAvatar.src = avatarUrl;
+      else profileAvatar.removeAttribute('src');
+    }
     pill.className = 'connection-pill' + (account.listening ? ' online' : warning ? ' warning' : '');
-    pill.title = 'Open Twitch account and connection settings';
+    disconnect.hidden = !(account.known || account.connected);
     action.textContent = account.kind === 'new' ? 'Connect Twitch' : account.kind === 'review' ? 'Fix connection' : account.action;
     action.className = 'btn ' + (account.kind === 'new' ? 'btn-twitch' : warning ? 'btn-warning' : 'btn-ghost');
     action.hidden = account.kind === 'connected';

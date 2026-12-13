@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Twitch Squat Overlay Refresh</title>
+  <title>{{pageTitle}}</title>
   <link rel="stylesheet" href="/static/overlay/refresh.css">
 </head>
 <body>
   <main id="overlay" class="overlay %visible_class%">
     <div class="top">
       <div>
-        <div class="eyebrow">Live Redeem Challenge</div>
-        <h1>Squat Lock</h1>
+        <div class="eyebrow">{{eyebrow}}</div>
+        <h1>{{title}}</h1>
       </div>
       <div id="pill" class="%pill_class%">%html_escape(pill)%</div>
     </div>
@@ -19,7 +19,7 @@
     <div class="count-row">
       <div>
         <div id="count" class="count">%squat_count%</div>
-        <div id="target" class="target">of %squat_target% squats</div>
+        <div id="target" class="target">{{targetLabel}}</div>
       </div>
       <div id="percent" class="target">%percent%%</div>
     </div>

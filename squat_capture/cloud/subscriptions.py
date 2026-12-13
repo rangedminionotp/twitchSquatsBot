@@ -7,17 +7,20 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from squat_capture.cloud.oauth import json_request
+from squat_capture.cloud.subscription_rules import RESUBSCRIPTION, SUBSCRIPTION
 
 REDEMPTION = 'channel.channel_points_custom_reward_redemption.add'
-SCOPES = {REDEMPTION:'channel:read:redemptions','channel.subscribe':'channel:read:subscriptions',
+SCOPES = {REDEMPTION:'channel:read:redemptions',SUBSCRIPTION:'channel:read:subscriptions',
+          RESUBSCRIPTION:'channel:read:subscriptions',
           'channel.subscription.gift':'channel:read:subscriptions','channel.cheer':'bits:read'}
 
 
 def desired(rules):
     mode = rules.get('trigger_mode')
-    kinds = {REDEMPTION} if mode != 'paid' and rules['reward_id'] else set()
+    wants_redemptions = rules.get('fries_reward_id') or (mode != 'paid' and rules['reward_id'])
+    kinds = {REDEMPTION} if wants_redemptions else set()
     if mode != 'points':
-        kinds.update(kind for kind,on in [('channel.subscribe',rules['sub_reps']),
+        kinds.update(kind for kind,on in [(SUBSCRIPTION,rules['sub_reps']), (RESUBSCRIPTION,rules['sub_reps']),
                      ('channel.subscription.gift',rules['gift_reps']),
                      ('channel.cheer',rules['bits_reps'] or rules.get('bits_bundle_reps'))] if on)
     return kinds

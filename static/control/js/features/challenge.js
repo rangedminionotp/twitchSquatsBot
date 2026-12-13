@@ -12,7 +12,7 @@ export function initChallenge(ctx) {
     let label = 'Checking queue';
     if (queue) {
       if (!queue.items.length) label = 'No set queued';
-      else if (!queue.active) label = 'Paused';
+      else if (!queue.active) label = queue.items[0].started || queue.items[0].done ? 'Paused' : 'Ready';
       else if (!camera) label = 'Waiting for camera';
       else if (!camera.telemetry?.camera_live) label = 'Manual counting';
       else label = camera.ready ? 'Tracking' : 'Waiting for camera';
@@ -26,6 +26,7 @@ export function initChallenge(ctx) {
   // Animation is optional, so a missing module must not block the console.
   void import('../squat-cat.js').then(({createSquatCat}) => {
     cat = createSquatCat(document.querySelector('.cat-sprite'), document.querySelector('.cat-original'));
+    cat.rest(queue?.items[0] && !queue.active ? !!(queue.items[0].started || queue.items[0].done) : false);
     if (typeof BroadcastChannel !== 'function') return;
     const motion = new BroadcastChannel('squat-capture:pose-depth');
     motion.onmessage = ({data}) => cat.follow(data);
@@ -36,19 +37,22 @@ export function initChallenge(ctx) {
     const previous = queue?.items[0];
     queue = next;
     const [current, ...upcoming] = next.items;
+    cat?.rest(!!(current && !next.active && (current.started || current.done)));
     const complete = !!previous && !next.items.some(item => item.id === previous.id);
     if (complete || (previous && current?.id === previous.id && current.done > previous.done)) {
       cat?.rep({complete, manual});
       if (!busy) void ctx.refreshStats?.();
     }
     $('setDone').textContent = current?.done ?? '—';
-    $('setTarget').textContent = current ? `/ ${current.target}` : '';
+    $('setTarget').textContent = current?.target ?? '';
+    $('setSeparator').hidden = !current;
     $('setScore').setAttribute('aria-label', current ? `${current.done} of ${current.target} reps` : 'No current set');
     renderCountingMode();
     $('queueCount').textContent = upcoming.length;
+    $('queueCount').hidden = upcoming.length === 0;
     $('queueStart').hidden = next.active;
     $('queuePause').hidden = !next.active;
-    $('queueStart').querySelector('span').textContent = current?.done ? 'Resume set' : 'Start set';
+    $('queueStart').querySelector('span').textContent = current?.started || current?.done ? 'Resume set' : 'Start set';
     $('queueStart').disabled = busy || !current || !ctx.canUseTwitch();
     $('queueStart').title = !ctx.canUseTwitch() ? 'Twitch event listener is not ready' : '';
     $('queuePause').disabled = busy;
@@ -91,6 +95,7 @@ export function initChallenge(ctx) {
     } catch (error) {
       if (requestRevision === revision) {
         loadError = true;
+        $('queueCount').hidden = true;
         message.textContent = error.message;
         for (const id of ['queueStart', 'queuePause', 'repPlus', 'repMinus']) $(id).disabled = true;
       }

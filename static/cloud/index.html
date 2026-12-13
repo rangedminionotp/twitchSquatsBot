@@ -1,20 +1,110 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Squat Capture · Cloud preview</title><link rel="stylesheet" href="/assets/cloud.css"><script type="module" src="/assets/cloud.js"></script></head>
-<body><main><p class="eyebrow">SQUAT CAPTURE / CLOUD PREVIEW</p><h1>Your stream. Your reps.</h1>
-<p class="notice">Cloud beta: configure your triggers, prepare a challenge or free set, then open Camera. Real-provider and device validation are required before public launch.</p>
-<section id="login" hidden><h2>Connect your account</h2><p>Sign in on Twitch. No password is entered here. This preview only requests your identity.</p><a class="button" href="/auth/twitch">Connect with Twitch</a></section>
-<section id="account" hidden><h2 id="name"></h2><p><a href="/dashboard">Open Live control ↗</a></p><p>Your cloud counter is separate from your local app. No local data is imported.</p><div class="totals"><div>Total owed<strong id="owed">—</strong></div><div>Lifetime completed<strong id="lifetime">—</strong></div></div>
-<div id="communityAdmin" hidden><h2>Viewer community</h2><p>Community total: <strong id="communityAdminTotal">—</strong> · <a href="/viewer" target="_blank" rel="noopener">Open Viewer page</a></p><p>Recent accepted increments are shown below. Revoke only obvious abuse; revocation returns that amount to the Viewer’s daily allowance and ends the affected run.</p><ul id="communityContributions"></ul><h3>Automatic review flags</h3><p>Flags record rejected impossible-speed attempts only. No video, landmarks or pose samples are stored.</p><ul id="communityFlags"></ul><p id="communityAdminStatus" role="status"></p></div>
-<form id="counter"><label for="newOwed">Correct total owed</label><input id="newOwed" type="number" min="0" max="1000000000" step="1" required><button>Save total</button></form>
-<p>Completed this Twitch stream: <strong id="streamCompleted">—</strong> · <span id="streamState">Checking…</span></p>
-<h2>Live events</h2><p id="listenerStatus" role="status">Checking listener…</p><p>Optional permissions: read Channel Points redemptions, subscriptions and Bits. Authorizing does not enable listening automatically.</p><a id="eventAuthorize" class="button" href="/auth/twitch?events=1" hidden>Authorize event permissions</a><button id="listenerToggle" type="button" disabled>Enable listening</button><p>Changes sync within about a minute. Stopping blocks incoming events immediately. Sign out alone does not stop listening.</p>
-<h2>Choose what adds squats</h2><p>Set how many squats each event adds to Total owed. Saved rules apply to new events. Channel Points redemptions also queue a challenge.</p><p id="legacyRulesNotice" hidden>Your existing Channel Points rules still queue challenges only. Save a mode below to start adding future redemptions to Total owed.</p>
-<button id="loadRewards" type="button">Load my Twitch rewards</button><select id="rewardPicker" aria-label="Select Twitch reward"><option value="">Choose a reward after loading</option></select><p id="rewardStatus" role="status"></p>
-<form id="rules"><label for="triggerMode">Mode</label><select id="triggerMode"><option value="paid">Paid support only</option><option value="points">Channel Points only</option><option value="both">Both</option></select><label for="rewardId">Channel Points reward ID (manual for this preview)</label><input id="rewardId" maxlength="100"><label for="rewardReps">Squats per redemption</label><input id="rewardReps" type="number" min="1" max="100000" value="10" required><label for="subReps">Squats per new non-gift sub</label><input id="subReps" type="number" min="0" max="100000" value="5" required><label for="giftReps">Squats per gifted sub</label><input id="giftReps" type="number" min="0" max="100000" value="5" required><label for="bitsUnit">Bits per unit</label><input id="bitsUnit" type="number" min="1" max="100000" value="500" required><label for="bitsReps">Squats per whole Bits unit (0 disables Bits)</label><input id="bitsReps" type="number" min="0" max="100000" value="10" required><details><summary>Large Cheer bundle</summary><label for="bitsBundleUnit">Bits per bundle</label><input id="bitsBundleUnit" type="number" min="1" max="100000" value="1000" required><label for="bitsBundleReps">Squats per bundle (0 disables the bundle)</label><input id="bitsBundleReps" type="number" min="0" max="100000" value="30" required><p>Per Cheer: full 1000-Bit bundles add 30, then a remaining 500-Bit unit adds 10. Smaller remainders do not carry over.</p></details><button>Save rules</button><p id="rulesMessage" role="status"></p></form>
-<h2>Challenge queue</h2><p>Start prepares the oldest challenge. Open Camera, start your webcam, then select Capture challenge. Completion waits for you to start the next challenge.</p><a class="button" href="/camera" target="_blank" rel="noopener">Open camera window</a><p id="challengeStatus" role="status">Checking challenge…</p><button id="challengeStart" type="button" disabled>Start challenge</button><button id="challengePause" type="button" disabled>Pause challenge</button><ul id="queue"></ul>
-<details><summary>Free capture · repay total owed without a redemption</summary><p>Choose a set size. Reps reduce overall owed and add to completed; this does not create additional debt or consume queued redeems. End a free set before switching to the queue.</p><label for="freeTarget">Set size</label><input id="freeTarget" type="number" min="1" max="500" value="10"><button id="freeStart" type="button">Start / resume free set</button><button id="freeEnd" type="button" disabled>End free set</button><p id="freeStatus" role="status"></p></details>
-<h2>OBS overlay</h2><p>This is a read-only bearer link: anyone with it can view the counters, but cannot change them. Resetting invalidates the previous link.</p>
-<button id="rotate" type="button">Create / reset overlay link</button><input id="overlayUrl" readonly aria-label="Personal OBS overlay URL" hidden><p>Copy the generated URL into an OBS Browser Source. Save it there; for privacy, it is not shown again after reload.</p>
-<details><summary>Optional donation integrations</summary><p>Bits are configured above. Streamlabs and StreamElements tips can each be enabled independently. Tokens are stored encrypted, never returned to this page. Do not enable both for the same donation feed: providers use different event IDs, so cross-provider duplicates cannot be detected.</p><div id="donations"></div></details>
-<details><summary>Privacy and account data</summary><p>Stored: Twitch identity, encrypted integration tokens, counter totals, queue and deduplication records. Camera video is not stored. Stop Twitch listening and wait for cleanup before deletion. Deletion invalidates overlays and all sessions but does not revoke grants on Twitch; remove those in Twitch Connections. Operator backups expire separately.</p><button id="deleteAccount" type="button">Delete my cloud data</button></details>
-<button id="logout" type="button">Sign out</button></section><p id="message" role="status">Checking session…</p></main></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{pageTitle}}</title><link rel="stylesheet" href="/assets/cloud.css"><script type="module" src="/assets/cloud.js"></script></head>
+<body class="account-page"><main><header class="account-header"><h1>{{accountTitle}}</h1><a href="/dashboard">{{dashboardLink}}</a></header>
+<section id="login" hidden><h2>{{loginTitle}}</h2><p>{{loginDescription}}</p><a class="button" href="/auth/twitch">{{loginButton}}</a></section>
+<div id="account" class="account-layout" hidden>
+  <nav class="account-sidebar" aria-label="{{sidebarLabel}}">
+    <a href="#overview" data-account-nav="overview">{{overviewNav}}</a>
+    <a href="#live-events" data-account-nav="live-events">{{eventsTitle}}</a>
+    <a href="#reward-rules" data-account-nav="reward-rules">{{rulesNav}}</a>
+    <a href="#capture" data-account-nav="capture">{{captureNav}}</a>
+    <a href="#overlay" data-account-nav="overlay">{{overlayTitle}}</a>
+    <a href="#donations" data-account-nav="donations">{{donationsNav}}</a>
+    <a href="#privacy" data-account-nav="privacy">{{privacyTitle}}</a>
+  </nav>
+  <div class="account-content">
+  <section class="account-panel" id="overview" data-account-panel="overview" aria-label="{{overviewNav}}" hidden>
+<h2>{{overviewNav}}</h2>
+<p id="name"></p><p id="authState" role="status"></p>
+<p>{{accountDescription}}</p><div class="totals"><div>{{owedLabel}}<strong id="owed">{{emptyValue}}</strong></div><div>{{lifetimeLabel}}<strong id="lifetime">{{emptyValue}}</strong></div></div>
+<div id="communityAdmin" hidden><h2>{{communityTitle}}</h2><p>{{communityMetricLabel}} <strong id="communityAdminTotal">{{emptyValue}}</strong> · <a href="/viewer" target="_blank" rel="noopener">{{viewerLink}}</a></p><p>{{communityDescription}}</p><ul id="communityContributions"></ul><h3>{{flagsTitle}}</h3><p>{{flagsDescription}}</p><ul id="communityFlags"></ul><p id="communityAdminStatus" role="status"></p></div>
+<form id="counter"><label for="newOwed">{{owedFieldLabel}}</label><input id="newOwed" type="number" min="0" max="1000000000" step="1" required><button>{{saveOwedButton}}</button></form>
+<p>{{streamMetricLabel}} <strong id="streamCompleted">{{emptyValue}}</strong> · <span id="streamState">{{streamPlaceholder}}</span></p>
+  </section>
+  <section class="account-panel" id="live-events" data-account-panel="live-events" aria-label="{{eventsTitle}}" hidden>
+<h2>{{eventsTitle}}</h2><p id="listenerStatus" role="status">{{listenerPlaceholder}}</p><p>{{permissionsDescription}}</p><a id="eventAuthorize" class="button" href="/auth/twitch?events=1" hidden>{{authorizeButton}}</a><button id="listenerToggle" type="button" disabled>{{enableListenerButton}}</button><p>{{listenerDescription}}</p>
+  </section>
+  <section class="account-panel" id="reward-rules" data-account-panel="reward-rules" aria-label="{{rulesNav}}" hidden>
+<h2>{{rulesNav}}</h2>
+<p id="legacyRulesNotice" hidden>{{legacyRulesNotice}}</p>
+<form id="rules" data-bound-reward="{{boundRewardLabel}}" data-loading="{{loadingRewardsLabel}}" data-missing-fries="{{missingFriesLabel}}" data-saved="{{rulesSavedLabel}}">
+  <h3>{{addTitle}}</h3>
+  <label for="triggerMode">{{modeLabel}}</label>
+  <select id="triggerMode">
+    <option value="paid">{{paidModeLabel}}</option>
+    <option value="points">{{pointsModeLabel}}</option>
+    <option value="both">{{bothModeLabel}}</option>
+  </select>
+  <div id="paidRuleFields" class="account-rule-fields">
+    <label for="subReps">{{subscriptionRepsLabel}}</label><input id="subReps" type="number" min="0" max="100000" required>
+    <label for="giftReps">{{giftRepsLabel}}</label><input id="giftReps" type="number" min="0" max="100000" required>
+    <label for="bitsReps">{{bitsRepsLabel}}</label><input id="bitsReps" type="number" min="0" max="100000" required>
+    <details>
+      <summary>{{bundleTitle}}</summary>
+      <div class="account-rule-fields">
+        <label for="bitsUnit">{{bitsUnitLabel}}</label><input id="bitsUnit" type="number" min="1" max="100000" required>
+        <label for="bitsBundleUnit">{{bundleUnitLabel}}</label><input id="bitsBundleUnit" type="number" min="1" max="100000" required>
+        <label for="bitsBundleReps">{{bundleRepsLabel}}</label><input id="bitsBundleReps" type="number" min="0" max="100000" required>
+      </div>
+    </details>
+  </div>
+  <div id="pointsRuleFields" class="account-rule-group">
+    <h4>{{pointsModeLabel}}</h4>
+    <div class="account-rule-fields">
+      <label for="rewardReps">{{rewardRepsLabel}}</label><input id="rewardReps" type="number" min="1" max="100000" required>
+    </div>
+    <details id="pointsBinding">
+      <summary>{{chooseRewardLabel}} <span id="pointsRewardName" class="account-binding-name"></span></summary>
+      <label for="rewardPicker">{{rewardPickerLabel}}</label><select id="rewardPicker" disabled><option value="">{{rewardPlaceholder}}</option></select>
+      <details><summary>{{manualRewardLabel}}</summary><label for="rewardId">{{rewardIdLabel}}</label><input id="rewardId" maxlength="100"></details>
+    </details>
+  </div>
+  <div class="account-fries">
+    <label class="account-fries-toggle" for="friesEnabled">
+      <span id="friesTitle">{{friesTitle}}</span><output id="friesSummary" data-singular="{{squatLabel}}" data-plural="{{squatsLabel}}"></output>
+      <input id="friesEnabled" type="checkbox" role="switch" aria-controls="friesRuleFields">
+    </label>
+    <details id="friesRuleFields" hidden>
+      <summary>{{friesSettingsLabel}}</summary>
+      <div class="account-rule-fields">
+        <label for="friesReps">{{friesRepsLabel}}</label><input id="friesReps" type="number" min="1" max="100000" required>
+      </div>
+      <details id="friesBinding">
+        <summary>{{chooseRewardLabel}} <span id="friesRewardName" class="account-binding-name"></span></summary>
+        <label for="friesPicker">{{friesPickerLabel}}</label><select id="friesPicker" disabled><option value="">{{rewardPlaceholder}}</option></select>
+        <details><summary>{{manualRewardLabel}}</summary><label for="friesRewardId">{{friesRewardIdLabel}}</label><input id="friesRewardId" maxlength="100"></details>
+      </details>
+    </details>
+  </div>
+  <div id="rewardDailyLimitGroup" class="account-rule-group">
+    <div class="account-rule-fields">
+      <label for="rewardDailyLimit">{{rewardDailyLimitLabel}}</label><input id="rewardDailyLimit" type="number" min="0" max="100000" aria-describedby="rewardDailyLimitHelp" required>
+    </div>
+    <p id="rewardDailyLimitHelp">{{rewardDailyLimitHelp}}</p>
+  </div>
+  <p id="rewardStatus" role="status"></p>
+  <button id="loadRewards" type="button" hidden>{{retryRewardsButton}}</button>
+  <button id="chooseExtraRewards" type="button" hidden>{{chooseExtraRewardsButton}}</button>
+  <button id="saveRules" type="submit" disabled>{{saveChangesButton}}</button>
+  <p id="rulesMessage" role="status"></p>
+</form>
+  </section>
+  <section class="account-panel" id="capture" data-account-panel="capture" aria-label="{{captureNav}}" hidden>
+<h2>{{queueTitle}}</h2><p>{{queueDescription}}</p><a class="button" href="/camera" target="_blank" rel="noopener">{{cameraLink}}</a><p id="challengeStatus" role="status">{{queuePlaceholder}}</p><button id="challengeStart" type="button" disabled>{{startChallengeButton}}</button><button id="challengePause" type="button" disabled>{{pauseChallengeButton}}</button><ul id="queue"></ul>
+<details><summary>{{freeSetTitle}}</summary><p>{{freeSetDescription}}</p><label for="freeTarget">{{setSizeLabel}}</label><input id="freeTarget" type="number" min="1" max="500" value="10"><button id="freeStart" type="button">{{startFreeSetButton}}</button><button id="freeEnd" type="button" disabled>{{endFreeSetButton}}</button><p id="freeStatus" role="status"></p></details>
+  </section>
+  <section class="account-panel" id="overlay" data-account-panel="overlay" aria-label="{{overlayTitle}}" hidden>
+<h2>{{overlayTitle}}</h2><p>{{overlayDescription}}</p>
+<button id="rotate" type="button" data-create-label="{{createOverlayButton}}" data-reset-label="{{resetOverlayButton}}" data-confirm="{{resetOverlayConfirmation}}">{{createOverlayButton}}</button><input id="overlayUrl" readonly aria-label="{{overlayUrlLabel}}" hidden><p id="legacyOverlayHelp" hidden>{{legacyOverlayHelp}}</p><p>{{overlayHelp}}</p>
+  </section>
+  <section class="account-panel" id="donation-integrations" data-account-panel="donations" aria-label="{{donationsNav}}" hidden>
+<h2>{{donationTitle}}</h2>
+<p>{{donationDescription}}</p><div id="donations"></div>
+  </section>
+  <section class="account-panel" id="privacy" data-account-panel="privacy" aria-label="{{privacyTitle}}" hidden>
+<h2>{{privacyTitle}}</h2>
+<p>{{privacyDescription}}</p><button id="deleteAccount" type="button">{{deleteAccountButton}}</button>
+<button id="logout" type="button">{{signOutButton}}</button>
+  </section>
+  </div>
+</div><p id="message" role="status">{{sessionPlaceholder}}</p></main></body></html>

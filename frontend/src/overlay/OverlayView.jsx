@@ -1,5 +1,10 @@
+import copy from '../resourceProvider/OverlayView.js';
+import {RotatingSupporters} from './RotatingSupporters.jsx';
+import {CloudRewardMascot} from './CloudRewardMascot.jsx';
+import periodCopy from '../resourceProvider/SupporterLeaderboard.js';
+import {useOverlayRotation} from './useOverlayRotation.js';
 function Brand() {
-  return <div className="brand-mark"><span className="mark"><svg className="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span><div><h1>Squat Capture</h1><div className="eyebrow">EVERY REP COUNTS</div></div></div>;
+  return <div className="brand-mark"><span className="mark"><svg className="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span><div><h1>{copy.squatCapture}</h1><div className="eyebrow">{copy.everyRepCounts}</div></div></div>;
 }
 
 function Progress({percent}) {
@@ -7,34 +12,59 @@ function Progress({percent}) {
 }
 
 export function OverlayView({data}) {
-  return <main className="overlay visible" data-state={data.status} aria-label="Squat Capture live stats">
+  return <main className="overlay visible" data-state={data.status} aria-label={copy.squatCaptureLiveStats}>
     <div className="top-row"><Brand/><div className={`lock-pill${data.status === 'complete' ? ' complete' : ''}`}>{data.pill}</div></div>
     <div className="totals">
-      <div className="total"><div className="total-label"><svg className="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Owed</div><strong>{data.owed}</strong><small>overall remaining</small></div>
-      <div className="total done"><div className="total-label"><svg className="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>Completed</div><strong>{data.completed}</strong><small>{data.session}</small></div>
+      <div className="total"><div className="total-label"><svg className="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>{copy.owed}</div><strong>{data.owed}</strong><small>{copy.overallRemaining}</small></div>
+      <div className="total done"><div className="total-label"><svg className="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>{copy.completed}</div><strong>{data.completed}</strong><small>{data.session}</small></div>
     </div>
-    <div className="challenge"><div className="count-row"><div className="count-group"><div className="count">{data.count}</div><div className="target">/ {data.target} reps</div></div><div className="target">{data.percent}%</div></div><Progress percent={data.percent}/><p className="message">{data.message}</p></div>
+    <div className="challenge"><div className="count-row"><div className="count-group"><div className="count">{data.count}</div><div className="target">{copy.symbol}{data.target}{copy.reps}</div></div><div className="target">{data.percent}{copy.symbol2}</div></div><Progress percent={data.percent}/><p className="message">{data.message}</p></div>
     <div className="footer"><span>{data.viewer}</span><span>{data.footer}</span></div>
   </main>;
 }
 
 export function RefreshOverlayView({data}) {
   return <main className="overlay visible">
-    <div className="top"><div><div className="eyebrow">Live Redeem Challenge</div><h1>Squat Lock</h1></div><div className={`pill${data.status === 'complete' ? ' complete' : ''}`}>{data.pill}</div></div>
+    <div className="top"><div><div className="eyebrow">{copy.liveRedeemChallenge}</div><h1>{copy.squatLock}</h1></div><div className={`pill${data.status === 'complete' ? ' complete' : ''}`}>{data.pill}</div></div>
     <p className="message">{data.message}</p>
-    <div className="count-row"><div><div className="count">{data.count}</div><div className="target">of {data.target} squats</div></div><div className="target">{data.percent}%</div></div>
+    <div className="count-row"><div><div className="count">{data.count}</div><div className="target">{copy.of}{data.target}{copy.squats}</div></div><div className="target">{data.percent}{copy.symbol2}</div></div>
     <Progress percent={data.percent}/><div className="footer"><span>{data.viewer}</span><span>{data.footer}</span></div>
   </main>;
 }
 
-export function CloudOverlayView({data, challenge, message}) {
-  return <main className="cloud-counter">
-    <img src="/static/control/squat-cat-original.svg" alt=""/>
-    <div><h1>Squats owed</h1><strong className="cloud-debt">{data.owed}</strong>
-      {data.completed !== '—' && <p>{data.stream} · {data.completed} completed</p>}
-      {challenge && <div className="cloud-set"><p>{challenge.status === 'paused' ? 'Paused' : 'This set'} · {challenge.done} / {challenge.target}</p>
-        <progress value={challenge.done} max={challenge.target} aria-label="Current set progress"/></div>}
+export function CloudOverlayView({data, challenge, fries, support, animation = 'both', preview, message, supporters = [], supporterPeriods, embedded = false}) {
+  const completedPeriods = [
+    [copy.todayLabel, data.completedPeriods?.today],
+    [periodCopy.weeklyPeriodLabel, data.completedPeriods?.weekly],
+    [periodCopy.monthlyPeriodLabel, data.completedPeriods?.monthly],
+  ].filter(([, count]) => count != null);
+  const completedPeriod = completedPeriods[useOverlayRotation(completedPeriods.length)];
+  const latestIsFries = fries && (!support || fries.created >= support.created);
+  const latestKind = latestIsFries ? 'fries' : 'surprise';
+  const event = latestIsFries ? fries : support;
+  const Container = embedded ? 'div' : 'main';
+  return <Container className="cloud-counter">
+    <CloudRewardMascot animation={preview?.animation ?? (animation === 'both' || animation === latestKind ? latestKind : null)}
+      eventId={preview ? `preview-${preview.id}` : event?.id} standby={!challenge}/>
+    <div><h1>{copy.squatsOwed}</h1><strong className="cloud-debt">{data.owed}</strong>
+      {challenge && <div className="cloud-set"><p>{challenge.status === 'paused' ? copy.paused : copy.thisSet}{copy.symbol3}{challenge.done}{copy.symbol4}{challenge.target}</p>
+        <progress value={challenge.done} max={challenge.target} aria-label={copy.currentSetProgress}/></div>}
       {message && <p role="status">{message}</p>}
+      {event && <p className={latestIsFries ? 'cloud-fries-alert' : 'cloud-support-alert'} role="status">
+        {latestIsFries ? copy.friesAlert(fries.viewer, fries.removed) : copy.supportAlert(support.viewer, support.added)}
+      </p>}
     </div>
-  </main>;
+    {data.completed !== '—' && <div className="cloud-session-stats">
+      <h2>{data.live ? periodCopy.livePeriodLabel : periodCopy.previousPeriodLabel}</h2>
+      <p className="cloud-session-debt">
+        <span>{data.completed}{copy.completed2}</span>
+        {data.added != null && <span className="cloud-session-added">{copy.sessionAdded(data.added)}</span>}
+        {data.removed != null && <span className="cloud-session-forgiven">{copy.sessionRemoved(data.removed)}</span>}
+      </p>
+    </div>}
+    {completedPeriod && <p className="cloud-completed-period">
+      <strong>{completedPeriod[0]}</strong><span>{completedPeriod[1]}{copy.completed2}</span>
+    </p>}
+    <RotatingSupporters supporters={supporters} periods={supporterPeriods} live={data.live}/>
+  </Container>;
 }

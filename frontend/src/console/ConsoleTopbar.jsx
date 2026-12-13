@@ -1,5 +1,6 @@
+import copy from '../resourceProvider/ConsoleTopbar.js';
 import {useEffect, useRef, useState} from 'react';
-import {consoleLinks, consoleSectionHref, consoleSections} from '../navigation.js';
+import {cloudEventLogin, cloudLinks, consoleLinks, consoleSectionHref, consoleSections} from '../navigation.js';
 
 function CatLogo() {
   const rows = ['..##............##..','..#B#..........#B#..','..#BP#........#PB#..','..#BPP########PPB#..','..#BBBBBBBBBBBBBB#..','.#BBBBBBBBBBBBBBBB#.','.#BBBBBBBBBBBBBBBB#.','#BBBBYYBBBBBBYYBBBB#','#BBBBYYBBBBBBYYBBBB#','#BppBBBBBBBBBBBBppB#','#BBBBBBB#BB#BBBBBBB#','.#BBBBBBBwwBBBBBBB#.','..#BBBBBBBBBBBBBB#..','...##############...'];
@@ -10,18 +11,31 @@ function CatLogo() {
   </svg>;
 }
 
-export function ConsoleTopbar({page, account, onNavigate, onDisconnect, busy, base, sections = consoleSections, signOut = false}) {
+export function ConsoleTopbar({page, account, onNavigate, onDisconnect, busy, base, sections = consoleSections, signOut = false, authorization, eventsAvailable, onRetry}) {
+  const primarySections = Object.entries(sections).filter(([id]) => id !== 'settings');
+  const primaryPage = signOut && page === 'settings' ? 'live' : page;
   const {connected, username, avatar} = account;
+  const verified = signOut ? authorization === 'connected' : connected;
+  const reconnect = authorization === 'reconnect_required';
+  const connectionStatus = verified ? copy.connectedStatus : signOut
+    ? (reconnect ? copy.reconnectStatus : copy.unknownStatus) : copy.disconnectedStatus;
+  const accountName = signOut && username ? copy.twitchHandle(username) : username;
   const menu = useRef(null);
   const toggle = useRef(null);
   const [error, setError] = useState('');
+  const [retrying, setRetrying] = useState(false);
+  async function retry() {
+    setRetrying(true);
+    try { await onRetry(); }
+    finally { setRetrying(false); }
+  }
   useEffect(() => {
     function outside(event) { if (menu.current && !menu.current.contains(event.target)) menu.current.open = false; }
     document.addEventListener('click', outside);
     return () => document.removeEventListener('click', outside);
   }, []);
   async function disconnect() {
-    if (!signOut && !window.confirm('Disconnect Twitch from Squat Capture? Your counters and queue will be kept.')) return;
+    if (!signOut && !window.confirm(copy.disconnectConfirmation)) return;
     setError('');
     try {
       if (await onDisconnect()) { menu.current.open = false; toggle.current.focus(); }
@@ -34,33 +48,38 @@ export function ConsoleTopbar({page, account, onNavigate, onDisconnect, busy, ba
   }
   return <>
     <header className="topbar console-topbar react-console-topbar">
-      <a className="sidebar-brand" href={consoleSectionHref('live', base)} onClick={event => follow(event, 'live')} aria-label="Squat Capture home"><CatLogo/><span>Squat Capture</span></a>
-      <nav className="sidebar" aria-label="Console sections">
-        {Object.entries(sections).filter(([id]) => id !== 'settings').map(([id, title]) => <a key={id} className="nav-item" aria-current={id === page ? 'page' : undefined} href={consoleSectionHref(id, base)} onClick={event => follow(event, id)}><span>{title}</span></a>)}
+      <a className="sidebar-brand" href={consoleSectionHref('live', base)} onClick={event => follow(event, 'live')} aria-label={copy.brandLinkLabel}><CatLogo/><span>{copy.header}</span></a>
+      <nav className="sidebar" aria-label={copy.navigationLabel}>
+        {primarySections.map(([id, title]) => <a key={id} className="nav-item" aria-current={id === primaryPage ? 'page' : undefined} href={consoleSectionHref(id, base)} onClick={event => follow(event, id)}><span>{title}</span></a>)}
       </nav>
       <div className="header-actions">
         <details className="account-dropdown" ref={menu} onKeyDown={event => { if (event.key === 'Escape' && menu.current.open) { event.preventDefault(); menu.current.open = false; toggle.current.focus(); } }}>
-          <summary ref={toggle} aria-label="Twitch account menu"><span className={`connection-pill${connected ? ' online' : ''}`}>
-            {connected && avatar?.startsWith('https://') && <img className="header-twitch-avatar" src={avatar} alt="" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }}/>}<span>{username || (connected ? 'Twitch connected' : 'Twitch account')}</span><span className="dot" aria-hidden="true"/>
+          <summary ref={toggle} aria-label={copy.accountMenuLabel}><span className={`connection-pill${verified ? ' online' : ''}`}>
+            {connected && avatar?.startsWith('https://') && <img className="header-twitch-avatar" src={avatar} alt="" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }}/>}<span>{accountName || (connected ? copy.connectedStatus : copy.accountFallback)}</span><span className="dot" aria-hidden="true"/>
           </span></summary>
           <div className="account-dropdown-panel">
             <div className="account-dropdown-profile"><span className="account-dropdown-initial" aria-hidden="true">{(username?.[0] || 'T').toUpperCase()}</span>
               {avatar?.startsWith('https://') && <img src={avatar} alt="" referrerPolicy="no-referrer" hidden onLoad={event => { event.currentTarget.hidden = false; }} onError={event => { event.currentTarget.hidden = true; }}/>}
-              <div><strong>{username || 'Twitch account'}</strong><small>{connected ? 'Twitch connected' : 'Twitch disconnected'}</small></div>
+              <div><strong>{accountName || copy.accountFallback}</strong><small>{connectionStatus}</small></div>
             </div>
-            <div className="account-dropdown-actions"><button type="button" aria-current={page === 'settings' ? 'page' : undefined} onClick={() => { menu.current.open = false; onNavigate('settings'); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l1-2h4l1 2 2 1 2-.2 2 3.5-1.5 2v3.4l1.5 2-2 3.5-2-.2-2 1-1 2h-4l-1-2-2-1-2 .2-2-3.5 1.5-2v-3.4L3 8.3l2-3.5 2 .2z"/><circle cx="12" cy="12" r="3"/></svg>Account settings</button>
-              {account.canDisconnect && <button type="button" className="disconnect-action" disabled={busy} onClick={disconnect}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H5v14h5m3-12 5 5-5 5m-4-5h9"/></svg>{signOut ? 'Sign out' : 'Disconnect Twitch'}</button>}
+            <div className="account-dropdown-actions"><button type="button" aria-current={!signOut && page === 'settings' ? 'page' : undefined} onClick={() => { menu.current.open = false; if (signOut) location.assign(cloudLinks.settings); else onNavigate('settings'); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l1-2h4l1 2 2 1 2-.2 2 3.5-1.5 2v3.4l1.5 2-2 3.5-2-.2-2 1-1 2h-4l-1-2-2-1-2 .2-2-3.5 1.5-2v-3.4L3 8.3l2-3.5 2 .2z"/><circle cx="12" cy="12" r="3"/></svg>{copy.settingsButton}</button>
+              {account.canDisconnect && <button type="button" className="disconnect-action" disabled={busy} onClick={disconnect}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H5v14h5m3-12 5 5-5 5m-4-5h9"/></svg>{signOut ? copy.signOutButton : copy.disconnectButton}</button>}
             </div><p className="hint" role="status">{error}</p>
           </div>
         </details>
+        {signOut && <div className="header-twitch-state">
+          <span role="status">{connectionStatus}</span>
+          {reconnect ? <a className="btn btn-text" href={eventsAvailable ? cloudEventLogin : cloudLinks.login}>{copy.reconnectButton}</a>
+            : !verified && <button type="button" className="btn btn-text" disabled={busy || retrying} onClick={retry}>{copy.retryButton}</button>}
+        </div>}
       </div>
     </header>
-    <div className="react-console-mobile-nav"><select className="control" aria-label="Console section" value={page} onChange={event => onNavigate(event.target.value)}>
-      {Object.entries(sections).map(([id,title]) => <option key={id} value={id}>{title}</option>)}
+    <div className="react-console-mobile-nav"><select className="control" aria-label={copy.navigationSelectorLabel} value={primaryPage} onChange={event => onNavigate(event.target.value)}>
+      {(signOut ? primarySections : Object.entries(sections)).map(([id,title]) => <option key={id} value={id}>{title}</option>)}
     </select></div>
   </>;
 }
 
 export function LegacyConsoleLink() {
-  return <a className="btn btn-text react-legacy-link" href={consoleLinks.legacy}>Open legacy control panel</a>;
+  return <a className="btn btn-text react-legacy-link" href={consoleLinks.legacy}>{copy.legacyLink}</a>;
 }
