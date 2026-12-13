@@ -12,6 +12,7 @@ const overlay = document.body.classList.contains('overlay');
 let hasOverlayLink = false;
 const accountPanels = document.querySelectorAll('[data-account-panel]');
 const accountLinks = document.querySelectorAll('[data-account-nav]');
+const modeButtons = document.querySelectorAll('[data-rule-mode]');
 
 function showAccountSection() {
   const anchor = location.hash.slice(1);
@@ -52,41 +53,6 @@ function streamTotals(stream) {
   $('streamCompleted').textContent = stream.state==='checking' || stream.state==='unavailable' ? '—' : stream.completed;
   $('streamState').textContent = {live:'Live',offline:'Offline · last stream retained',checking:'Checking Twitch stream',unavailable:'Twitch unavailable · lifetime still counts'}[stream.state] || 'Checking';
 }
-async function refreshCommunity() {
-  try {
-    const data=await request('/api/community/admin');
-    $('communityAdmin').hidden=false; $('communityAdminTotal').textContent=data.community_total;
-    $('communityContributions').replaceChildren();
-    for (const item of data.contributions) {
-      const row=document.createElement('li');
-      const when=new Date(item.created*1000).toLocaleString();
-      row.append(document.createTextNode(`${item.viewer} · +${item.amount} · ${when}${item.revoked?' · revoked':''} `));
-      if (!item.revoked) {
-        const button=document.createElement('button'); button.type='button'; button.textContent='Revoke';
-        button.onclick=async()=>{
-          if(!confirm(`Revoke ${item.amount} contribution(s) from ${item.viewer}? This ends that Viewer run.`))return;
-          button.disabled=true;
-          try{await request('/api/community/revoke',{contribution_id:item.id});await refreshCommunity();}
-          catch(error){$('communityAdminStatus').textContent=error.message;button.disabled=false;}
-        };
-        row.append(button);
-      }
-      $('communityContributions').append(row);
-    }
-    if(!data.contributions.length)$('communityContributions').textContent='No Viewer contributions yet.';
-    $('communityFlags').replaceChildren();
-    for(const flag of data.flags){
-      const row=document.createElement('li');
-      row.textContent=`${flag.viewer} · impossible speed · ${flag.hits} rejected attempt(s) · ${new Date(flag.last_seen*1000).toLocaleString()}`;
-      $('communityFlags').append(row);
-    }
-    if(!data.flags.length)$('communityFlags').textContent='No automatic review flags.';
-    $('communityAdminStatus').textContent='';
-  } catch (error) {
-    $('communityAdmin').hidden=true;
-    if (error.status!==403 && error.status!==503) throw error;
-  }
-}
 const rewardBindings = [
   ['rewardPicker', 'rewardId', 'pointsRewardName'],
   ['friesPicker', 'friesRewardId', 'friesRewardName'],
@@ -103,6 +69,7 @@ function updateRewardBindings() {
 
 function updateRulesDisplay() {
   const mode = $('triggerMode').value;
+  for (const button of modeButtons) button.setAttribute('aria-pressed', String(button.dataset.ruleMode === mode));
   const fries = $('friesEnabled').checked;
   const groups = [
     ['paidRuleFields', mode !== 'points'],
@@ -117,6 +84,11 @@ function updateRulesDisplay() {
   }
   $('friesSummary').textContent = '−' + ($('friesReps').value || savedRules.fries_reps) + ' ' +
     $('friesSummary').dataset[Number($('friesReps').value) === 1 ? 'singular' : 'plural'];
+  const summary = $('rewardLimitSummary');
+  const limit = $('rewardDailyLimit').value;
+  summary.textContent = limit && Number(limit) > 0 ? `· ${limit} ${summary.dataset.perViewer}` : `· ${summary.dataset.unlimited}`;
+  $('bitsUnitSummary').textContent = `${Number($('bitsUnit').value).toLocaleString('en-US')} Bits`;
+  $('bitsBundleSummary').textContent = `${Number($('bitsBundleUnit').value).toLocaleString('en-US')} Bits`;
   updateRewardBindings();
 }
 
@@ -173,11 +145,9 @@ async function refresh() {
       showOverlayLink(data.overlay_link);
       $('login').hidden = true; $('account').hidden = false;
       if (firstLoad) showAccountSection();
-      $('name').textContent = 'Connected as ' + data.user.login; totals(data.user);
+      totals(data.user);
       streamTotals(data.stream);
-      await refreshCommunity();
       renderDonations(data.donations,data.donation_status,request);
-      if (document.activeElement !== $('newOwed')) $('newOwed').value = data.user.owed;
       if (!savedRules) {
         savedRules = data.rules;
         for (const [key,id] of Object.entries(ruleFields)) $(id).value = savedRules[key];
@@ -206,6 +176,21 @@ async function refresh() {
       $('freeEnd').disabled = activeChallenge?.mode!=='free';
       const authLabels = {connected:'Twitch authorization verified',checking:'Checking Twitch authorization',temporarily_unavailable:'Twitch verification unavailable · retrying',reconnect_required:'Reconnect Twitch'};
       $('authState').textContent = authLabels[data.authorization.state] || 'Authorization status unknown';
+      $('overviewAuthState').textContent = $('authState').textContent;
+      $('settingsHandle').textContent = '@' + data.user.login;
+      const avatar = $('settingsAvatar');
+      if (data.user.avatar_url?.startsWith('https://') && avatar.getAttribute('src') !== data.user.avatar_url) {
+        avatar.src = data.user.avatar_url;
+      } else if (!data.user.avatar_url) {
+        avatar.hidden = true;
+        avatar.removeAttribute('src');
+      }
+      const labels = $('eventPermissions').dataset;
+      for (const [id, scope] of [['permissionSubscriptions','channel:read:subscriptions'],
+        ['permissionBits','bits:read'], ['permissionPoints','channel:read:redemptions']]) {
+        $(id).textContent = !data.event_permissions || data.authorization.state === 'reconnect_required'
+          ? labels.unknown : data.event_permissions.includes(scope) ? labels.granted : labels.missing;
+      }
       $('message').textContent = '';
       listenerEnabled = !!data.event_listener.enabled;
       const listenerLabels = {disabled:'Listening off',stopping:'Stopping subscriptions',sync_pending:'Waiting to sync',listening:'Twitch events listening',missing_permission:'Authorize event permissions, then wait for sync',reconnect_required:'Reconnect Twitch',authorization_unavailable:'Checking authorization · retrying',service_unavailable:'Twitch unavailable · retrying',subscription_conflict:'Subscription conflict · needs operator review',rate_limited:'Twitch rate limit · retrying',no_rules:'Select at least one trigger rule',pending_or_attention:'Waiting for Twitch verification · if persistent, stop and re-enable listening',subscription_revoked:'Subscription revoked · review Twitch permissions'};
@@ -222,6 +207,18 @@ async function refresh() {
   }
 }
 if (!overlay) {
+  $('settingsAvatar').onload = () => { $('settingsAvatar').hidden = false; };
+  $('settingsAvatar').onerror = () => { $('settingsAvatar').hidden = true; };
+  for (const button of modeButtons) {
+    button.onclick = () => {
+      if (!savedRules) return;
+      $('triggerMode').value = button.dataset.ruleMode;
+      updateRulesDisplay();
+    };
+  }
+  if (new URLSearchParams(location.search).get('from') === 'viewer-rewards') {
+    $('backToLive').href = '/dashboard#live-settings';
+  }
   window.addEventListener('hashchange', () => {
     showAccountSection();
     if (location.hash !== '#friesTitle') window.scrollTo(0, 0);
@@ -262,6 +259,7 @@ if (!overlay) {
     $(input).oninput = updateRewardBindings;
   }
   $('friesReps').oninput = updateRulesDisplay;
+  for (const id of ['bitsUnit', 'bitsBundleUnit', 'rewardDailyLimit']) $(id).oninput = updateRulesDisplay;
   $('rules').addEventListener('invalid', event => {
     for (let details = event.target.closest('details'); details; details = details.parentElement.closest('details')) {
       details.open = true;
@@ -306,10 +304,24 @@ if (!overlay) {
     try { await request('/api/listener', {enabled:!listenerEnabled}); await refresh(); }
     catch (error) { $('listenerStatus').textContent = error.message; $('listenerToggle').disabled = false; }
   };
+  function showAdjustment(editing) {
+    $('counter').hidden = !editing;
+    $('adjustOwed').setAttribute('aria-expanded', String(editing));
+    if (editing) {
+      $('newOwed').value = $('owed').textContent;
+      $('owedStatus').textContent = '';
+      $('newOwed').focus();
+    } else $('adjustOwed').focus();
+  }
+  $('adjustOwed').onclick = () => showAdjustment($('counter').hidden);
+  $('cancelOwed').onclick = () => showAdjustment(false);
   $('counter').onsubmit = async event => {
     event.preventDefault();
-    try { totals((await request('/api/owed', {owed:Number($('newOwed').value)})).user); $('message').textContent = 'Saved.'; }
-    catch (error) { $('message').textContent = error.message; }
+    try {
+      totals((await request('/api/owed', {owed:Number($('newOwed').value)})).user);
+      $('owedStatus').textContent = $('owedStatus').dataset.saved;
+      showAdjustment(false);
+    } catch (error) { $('owedStatus').textContent = error.message; }
   };
   $('rotate').onclick = async () => {
     if (hasOverlayLink && !confirm($('rotate').dataset.confirm)) return;

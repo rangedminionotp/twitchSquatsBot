@@ -3,7 +3,9 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from squat_capture.cloud.community import CommunityConflict
+from squat_capture.cloud.challenge_types import CHALLENGE_TEMPLATES
 from squat_capture.cloud.store import SESSION_SECONDS
+from squat_capture.cloud.subscriptions import SCOPES
 from squat_capture.control_panel import REACT_URL, react_page
 from squat_capture.ui_templates import render_view
 
@@ -74,7 +76,13 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             if session['role'] != 'admin':
                 self.reply(403, {'error': 'Broadcaster access required'})
                 return
+            try:
+                _, credentials = store.credential_snapshot(session['user_id'])
+                scopes = credentials.get('scopes')
+            except ValueError:
+                scopes = None
             self.reply(200, {'user': store.profile(session['user_id']), 'csrf': session['csrf'],
+                             'event_permissions': None if scopes is None else sorted(set(scopes) & set(SCOPES.values())),
                              'authorization': store.auth_health(session['user_id']),
                              'onboarding_pending': store.onboarding_pending(session['user_id']),
                              'overlay_link': store.overlay_link(session['user_id'], settings.origin),
@@ -84,6 +92,8 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                              'stage': 'event-subscription-lifecycle', 'event_listener': store.listener(session['user_id']),
                              'events_available': settings.enable_events or (settings.local_eventsub and session['user_id'] == settings.community_owner_id),
                              'challenge': challenges.state(session['user_id']),
+                             'interactions': store.interactions.snapshot(session['user_id']),
+                             'challenge_templates': {key: template.public() for key, template in CHALLENGE_TEMPLATES.items()},
                              'can_edit_set_target': True,
                              'daily_reps': challenges.daily.state(session['user_id']),
                              'stream': store.stream_summary(session['user_id']),

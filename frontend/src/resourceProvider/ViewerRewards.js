@@ -4,7 +4,7 @@ export default {
   saveButton: 'Save changes',
   cancelButton: 'Cancel',
   savedStatus: 'Reward amounts saved.',
-  settingsLink: 'Reward settings',
+  settingsLink: 'Manage Twitch rewards',
   amountLabel: action => `Squats for ${action}`,
   viewerAction: 'Viewer action',
   squats: 'Squats',

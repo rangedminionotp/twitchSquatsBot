@@ -12,7 +12,8 @@ export function OverlayPreview({url, preview}) {
   return <div className="inline-overlay-preview" aria-label={copy.label}>
     {state
       ? <CloudOverlayView embedded data={cloudOverlayData(state)} challenge={state.challenge}
-          supporters={state.supporters} supporterPeriods={state.supporter_periods} preview={preview} message={error}/>
+          supporters={state.supporters} supporterPeriods={state.supporter_periods} interaction={state.interaction}
+          preview={preview} message={error}/>
       : <p role="status">{error || copy.loading}</p>}
   </div>;
 }

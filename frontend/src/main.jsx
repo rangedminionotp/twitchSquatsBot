@@ -20,6 +20,7 @@ import {BroadcastView} from './overlay/BroadcastView.jsx';
 import {broadcastData, showSupporters} from './overlay/broadcastData.js';
 import {useBroadcast} from './overlay/useBroadcast.js';
 import {CloudConsole} from './console/CloudConsole.jsx';
+import {CloudAccountTopbar} from './console/CloudAccountTopbar.jsx';
 
 function RewardsApp() { return <RewardsView {...useRewards()}/>; }
 function ActivityApp() { return <ActivityView {...useActivity()}/>; }
@@ -52,6 +53,7 @@ function OverlayApp({route}) {
   if (route.view === 'cloud-overlay') {
     return <CloudOverlayView data={cloudOverlayData(state)} challenge={error ? null : state?.challenge}
       supporters={error ? [] : state?.supporters}
+      interaction={error ? null : state?.interaction}
       supporterPeriods={error ? null : state?.supporter_periods}
       preview={error ? null : state?.preview}
       support={error ? null : state?.support} animation={state?.animation}
@@ -63,6 +65,9 @@ function OverlayApp({route}) {
   }
   return <OverlayView data={localOverlayData(state || {})}/>;
 }
+
+const accountTopbar = document.getElementById('account-topbar-root');
+if (accountTopbar) createRoot(accountTopbar).render(<CloudAccountTopbar/>);
 
 const mount = document.getElementById('react-root');
 const route = resolveRoute(location.pathname, mount?.dataset.surface, location.search);

@@ -314,6 +314,101 @@ class CloudTests(unittest.TestCase):
         replacement = self.store.rotate_overlay('11')
         self.assertNotIn('preview', json.loads(self.call('/api/overlay/' + replacement)[1]))
 
+    def test_hydrate_redemption_queues_once_without_changing_squat_debt(self):
+        self.store.set_owed('11', 631)
+        rules = {**self.store.rules('11'), 'trigger_mode':'both', 'reward_id':'extra-squats',
+                 'reward_reps':1, 'fries_reward_id':'extra-fries'}
+        self.store.save_rules('11', rules)
+        bind = '/api/interactions/bind'
+        self.assertEqual(self.call(bind, 'POST', self.a, {'kind':'hydrate', 'reward_id':'extra-squats'})[0], 409)
+        self.assertEqual(self.call(bind, 'POST', self.a, {'kind':'hydrate', 'reward_id':'water'})[0], 200)
+        self.assertEqual(self.call('/api/rules', 'POST', self.a, {**rules, 'reward_id':'water'})[0], 400)
+        kind = 'channel.channel_points_custom_reward_redemption.add'
+        payload = {'broadcaster_user_id':'11', 'id':'hydrate-1', 'user_name':'Jade', 'reward':{'id':'water'}}
+        self.assertTrue(self.store.receive_event('11', kind, 'message-1', payload))
+        self.assertFalse(self.store.receive_event('11', kind, 'duplicate', payload))
+        account = json.loads(self.call('/api/me', token=self.a)[1])
+        [item] = account['interactions']['queue']
+        self.assertEqual((item['title'], item['viewer']), ('Hydrate', 'Jade'))
+        self.assertEqual({key: value['goal']['unit'] for key, value in account['challenge_templates'].items()},
+                         {'squats':'reps', 'hydrate':'confirmation', 'plank':'seconds'})
+        self.assertEqual(item['goal'], {'unit':'confirmation', 'default':1, 'min':1, 'max':1})
+        self.assertNotIn('squats', {entry['id'] for entry in account['interactions']['types']})
+        self.assertEqual(account['user']['owed'], 631)
+        self.assertEqual(account['queue'], [])
+        overlay = '/api/overlay/' + self.store.rotate_overlay('11')
+        self.assertFalse(json.loads(self.call(overlay)[1])['interaction']['completed'])
+        complete = '/api/interactions/complete'
+        self.assertEqual(self.call(complete, 'POST', self.b, {'item_id':item['id']})[0], 409)
+        self.assertEqual(self.call(complete, 'POST', self.a, {'item_id':item['id']})[0], 200)
+        self.assertEqual(self.call(complete, 'POST', self.a, {'item_id':item['id']})[0], 200)
+        self.assertTrue(json.loads(self.call(overlay)[1])['interaction']['completed'])
+        self.assertEqual(self.store.interactions.snapshot('11')['queue'], [])
+        self.assertEqual(self.store.profile('11')['lifetime'], 0)
+        self.store.receive_event('11', kind, 'squat', {**payload, 'id':'squat-1', 'reward':{'id':'extra-squats'}})
+        self.assertEqual(self.store.profile('11')['owed'], 632)
+        self.assertEqual(self.store.interactions.snapshot('11')['queue'], [])
+
+    def test_custom_challenge_can_bind_and_complete_without_changing_squat_debt(self):
+        self.store.set_owed('11', 631)
+        create = '/api/interactions/create'
+        fields = {'request_id':'2da792bf-46d8-4508-bf57-120b85123651', 'title':'Push-ups',
+                  'completion':'counted', 'target':2}
+        status, body, _ = self.call(create, 'POST', self.a, fields)
+        self.assertEqual(status, 200)
+        kind = json.loads(body)['id']
+        self.assertEqual(json.loads(self.call(create, 'POST', self.a, fields)[1])['id'], kind)
+        self.assertEqual(self.call(create, 'POST', self.a, {**fields, 'target':3})[0], 409)
+        bind = '/api/interactions/bind'
+        self.assertEqual(self.call(bind, 'POST', self.b, {'kind':kind, 'reward_id':'pushups'})[0], 400)
+        self.assertEqual(self.call(bind, 'POST', self.a, {'kind':kind, 'reward_id':'pushups'})[0], 200)
+        self.store.receive_event('11', 'channel.channel_points_custom_reward_redemption.add', 'pushups', {
+            'broadcaster_user_id':'11', 'id':'pushups-event', 'user_name':'Jade', 'reward':{'id':'pushups'},
+        })
+        [item] = self.store.interactions.snapshot('11')['queue']
+        self.assertEqual((item['title'], item['goal']['default'], item['progress']), ('Push-ups', 2, 0))
+        progress = '/api/interactions/progress'
+        for count in (1, 1, 2):
+            self.assertEqual(self.call(progress, 'POST', self.a, {'item_id':item['id'], 'count':count})[0], 200)
+        self.assertEqual(self.store.interactions.snapshot('11')['queue'], [])
+        overlay = '/api/overlay/' + self.store.rotate_overlay('11')
+        data = json.loads(self.call(overlay)[1])
+        self.assertEqual((data['owed'], data['lifetime'], data['interaction']['completed']), (631, 0, True))
+
+    def test_plank_timer_survives_refresh_and_finishes_without_touching_hydrate_or_debt(self):
+        clock = [1000]
+        self.store.interactions.clock = lambda: clock[0]
+        self.store.set_owed('11', 631)
+        for kind, reward in [('hydrate', 'water'), ('plank', 'plank-reward')]:
+            self.assertEqual(self.call('/api/interactions/bind', 'POST', self.a,
+                                       {'kind':kind, 'reward_id':reward})[0], 200)
+        for index, reward in enumerate(['water', 'plank-reward', 'plank-reward']):
+            self.store.receive_event('11', 'channel.channel_points_custom_reward_redemption.add', str(index), {
+                'broadcaster_user_id':'11', 'id':f'reward-{index}', 'user_name':'Jade', 'reward':{'id':reward},
+            })
+        hydrate, plank, next_plank = self.store.interactions.snapshot('11')['queue']
+        route = '/api/interactions/start'
+        fields = {'item_id':plank['id'], 'seconds':23}
+        self.assertEqual(self.call(route, 'POST', self.b, fields)[0], 409)
+        self.assertEqual(self.call(route, 'POST', self.a, {**fields, 'seconds':0})[0], 400)
+        self.assertEqual(self.call(route, 'POST', self.a, {**fields, 'item_id':hydrate['id']})[0], 400)
+        self.assertEqual(json.loads(self.call(route, 'POST', self.a, fields)[1])['ends_at'], 1023)
+        clock[0] += 2
+        self.assertEqual(json.loads(self.call(route, 'POST', self.a, fields)[1])['ends_at'], 1023)
+        self.assertEqual(self.call(route, 'POST', self.a, {**fields, 'item_id':next_plank['id']})[0], 409)
+        reopened = Store(self.store.path, self.key)
+        reopened.interactions.clock = lambda: clock[0]
+        self.assertEqual(reopened.interactions.snapshot('11')['queue'][0]['ends_at'], 1023)
+        overlay = '/api/overlay/' + self.store.rotate_overlay('11')
+        active = json.loads(self.call(overlay)[1])['interaction']
+        self.assertEqual((active['kind'], active['ends_at'], active['completed']), ('plank', 1023, False))
+        clock[0] = 1023
+        self.assertTrue(json.loads(self.call(overlay)[1])['interaction']['completed'])
+        self.assertEqual([item['id'] for item in self.store.interactions.snapshot('11')['queue']],
+                         [hydrate['id'], next_plank['id']])
+        self.assertEqual(self.store.profile('11')['owed'], 631)
+        self.assertEqual(self.store.profile('11')['lifetime'], 0)
+
     def test_overlay_animation_preference_and_recent_reward_events(self):
         token = self.store.rotate_overlay('11')
         other = self.store.rotate_overlay('22')
@@ -597,11 +692,24 @@ class CloudTests(unittest.TestCase):
             self.assertTrue(dict(headers)['Content-Type'].startswith(mime))
         self.assertEqual(self.call('/assets/server.py')[0],404)
 
-    def test_broadcaster_page_includes_community_moderation(self):
+    def test_broadcaster_account_omits_viewer_community_ui(self):
         status,body,_ = self.call('/account',token=self.a)
         self.assertEqual(status,200)
-        self.assertIn(b'id="communityAdmin"',body)
-        self.assertIn(b'/viewer',body)
+        self.assertNotIn(b'Viewer community', body)
+        self.assertNotIn(b'Automatic review flags', body)
+        self.assertNotIn(b'href="/viewer"', body)
+        self.assertIn(b'id="backToLive" href="/dashboard"', body)
+        self.assertIn(b'<form id="counter" hidden>', body)
+
+    def test_account_exposes_only_known_event_permissions(self):
+        token = self.store.login({'user_id':'11', 'login':'alice'}, {
+            'access_token':'TEST-ACCESS-FILTERED',
+            'scopes':['bits:read', 'channel:read:redemptions', 'unrelated:scope'],
+        })
+        status, body, _ = self.call('/api/me', token=token)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)['event_permissions'], ['bits:read', 'channel:read:redemptions'])
+        self.assertNotIn(b'TEST-ACCESS-FILTERED', body)
 
     def test_product_home_demo_and_session_routing(self):
         status, body, headers = self.call('/')

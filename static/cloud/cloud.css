@@ -1,4 +1,37 @@
-:root{color-scheme:dark;font:15px/1.6 system-ui,sans-serif;color:#edf4f7;background:#080d13;--accent:#59dec7;--line:#263847}*{box-sizing:border-box}body{margin:0}main{max-width:820px;margin:48px auto;padding:24px}h1{font-size:36px;letter-spacing:-.04em}h2{font-size:19px;margin-top:28px}p{color:#9bb0c1;overflow-wrap:anywhere}.eyebrow{color:var(--accent);font-size:12px;letter-spacing:.1em}.notice{border-left:3px solid #f2b55f;padding:12px 18px;background:#151d29}section{border:1px solid var(--line);border-radius:16px;padding:24px;margin-top:24px}button,.button{display:inline-block;cursor:pointer;background:var(--accent);color:#08201b;border:1px solid transparent;border-radius:9px;padding:10px 14px;font:inherit;text-decoration:none;margin:4px 4px 4px 0}button:disabled{opacity:.4;cursor:not-allowed}input,select{font:inherit;max-width:100%;padding:10px;background:#0f1922;color:#edf4f7;border:1px solid var(--line);border-radius:9px}select,summary{cursor:pointer}label{display:block;margin:16px 0 8px}label input{display:block;margin-top:6px}label input[type=checkbox]{display:inline;margin-left:12px}details{border-top:1px solid var(--line);padding:18px 0;margin-top:18px}summary{font-weight:600}.totals{display:flex;flex-wrap:wrap;gap:40px;color:#9bb0c1}.totals strong{display:block;color:#edf4f7;font-size:48px;font-variant-numeric:tabular-nums}#overlayUrl{width:100%;margin-top:16px}#logout,#loadRewards,#rotate,#challengePause,#freeEnd{background:#172532;color:#edf4f7;border-color:var(--line)}#deleteAccount{background:transparent;color:#ef8b8b;border-color:#60363e}#donations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}#donations form{min-width:0}#rewardPicker{width:100%;margin-top:12px}[hidden]{display:none!important}:focus-visible{outline:2px solid var(--accent);outline-offset:4px}html:has(.overlay){background:transparent}.overlay main{background:#0f1922;border:1px solid var(--line);border-radius:16px;margin:0;max-width:480px}.overlay strong{color:var(--accent)}.overlay #message{font-size:12px}@media(max-width:560px){main{margin:16px auto;padding:16px}section{padding:16px}h1{font-size:28px}form button{margin-top:12px}#donations{grid-template-columns:1fr}}
+html.overlay-page {color-scheme:dark;font:15px/1.6 system-ui,sans-serif;color:#edf4f7;background:#080d13;--accent:#59dec7;--line:#263847}
+html.overlay-page * {box-sizing:border-box}
+body.overlay {margin:0}
+[hidden]{display:none!important}
+html:has(.overlay){background:transparent}
+.overlay main{background:#0f1922;border:1px solid var(--line);border-radius:16px;margin:0;max-width:480px}
+.overlay strong{color:var(--accent)}
+.overlay #message{font-size:12px}
+:where(.account-page,.overlay) main{max-width:820px;margin:48px auto;padding:24px}
+:where(.account-page,.overlay) h1{font-size:36px;letter-spacing:-.04em}
+:where(.account-page,.overlay) h2{font-size:19px;margin-top:28px}
+:where(.account-page,.overlay) p{color:#9bb0c1;overflow-wrap:anywhere}
+:where(.account-page,.overlay) .eyebrow{color:var(--accent);font-size:12px;letter-spacing:.1em}
+:where(.account-page,.overlay) .notice{border-left:3px solid #f2b55f;padding:12px 18px;background:#151d29}
+:where(.account-page,.overlay) section{border:1px solid var(--line);border-radius:16px;padding:24px;margin-top:24px}
+:where(.account-page,.overlay) button,:where(.account-page,.overlay) .button{display:inline-block;cursor:pointer;background:var(--accent);color:#08201b;border:1px solid transparent;border-radius:9px;padding:10px 14px;font:inherit;text-decoration:none;margin:4px 4px 4px 0}
+:where(.account-page,.overlay) button:disabled{opacity:.4;cursor:not-allowed}
+:where(.account-page,.overlay) input,:where(.account-page,.overlay) select{font:inherit;max-width:100%;padding:10px;background:#0f1922;color:#edf4f7;border:1px solid var(--line);border-radius:9px}
+:where(.account-page,.overlay) select,:where(.account-page,.overlay) summary{cursor:pointer}
+:where(.account-page,.overlay) label{display:block;margin:16px 0 8px}
+:where(.account-page,.overlay) label input{display:block;margin-top:6px}
+:where(.account-page,.overlay) label input[type=checkbox]{display:inline;margin-left:12px}
+:where(.account-page,.overlay) details{border-top:1px solid var(--line);padding:18px 0;margin-top:18px}
+:where(.account-page,.overlay) summary{font-weight:600}
+:where(.account-page,.overlay) .totals{display:flex;flex-wrap:wrap;gap:40px;color:#9bb0c1}
+:where(.account-page,.overlay) .totals strong{display:block;color:#edf4f7;font-size:48px;font-variant-numeric:tabular-nums}
+:where(.account-page,.overlay) #overlayUrl{width:100%;margin-top:16px}
+:where(.account-page,.overlay) #logout,:where(.account-page,.overlay) #loadRewards,:where(.account-page,.overlay) #rotate,:where(.account-page,.overlay) #challengePause,:where(.account-page,.overlay) #freeEnd{background:#172532;color:#edf4f7;border-color:var(--line)}
+:where(.account-page,.overlay) #deleteAccount{background:transparent;color:#ef8b8b;border-color:#60363e}
+:where(.account-page,.overlay) #donations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+:where(.account-page,.overlay) #donations form{min-width:0}
+:where(.account-page,.overlay) #rewardPicker{width:100%;margin-top:12px}
+:where(.account-page,.overlay) :focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+@media(max-width:560px){:where(.account-page,.overlay) main{margin:16px auto;padding:16px} :where(.account-page,.overlay) section{padding:16px} :where(.account-page,.overlay) h1{font-size:28px} :where(.account-page,.overlay) form button{margin-top:12px} :where(.account-page,.overlay) #donations{grid-template-columns:1fr}}
 html.overlay-page { background:transparent; }
 .account-page main {
   max-width: 1040px;
@@ -15,13 +48,12 @@ html.overlay-page { background:transparent; }
 }
 
 .account-header h1 { margin: 0; }
-.account-header a { color: var(--accent); }
 
 .account-layout {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-columns: 190px minmax(0, 1fr);
   align-items: start;
-  gap: 24px;
+  gap: 36px;
 }
 
 .account-sidebar {
@@ -62,7 +94,7 @@ html.overlay-page { background:transparent; }
 .account-fries h3 { margin: 0; }
 .account-page [role="status"]:empty { display: none; }
 
-@media (max-width: 700px) {
+@media (max-width: 760px) {
   .account-page main { margin: 16px auto; padding: 16px; }
   .account-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .account-sidebar { position: static; display: flex; flex-wrap: wrap; }
@@ -94,3 +126,79 @@ html.overlay-page { background:transparent; }
 .account-panel .account-fries-toggle input { margin: 0; }
 .account-binding-name { color: #9bb0c1; font-weight: 400; }
 .account-panel details > select { width: 100%; }
+
+.account-page {
+  --accent:#d1b6ff;
+  --line:#39353f;
+  --account-muted:#b7b1bf;
+  background:#151419;
+  color:#faf7fd;
+}
+.account-page p, .account-sidebar a, .account-permissions span { color:var(--account-muted); }
+.account-page a { color:var(--accent); }
+body.account-settings-shell { background:#151419; }
+#account-topbar-root {
+  min-height:0;
+  position:sticky;
+  top:0;
+  z-index:10;
+  background:#131315;
+}
+.account-header { display:flex; align-items:center; justify-content:flex-start; gap:8px; }
+.account-page a.account-back {
+  display:grid;
+  place-items:center;
+  flex:0 0 44px;
+  height:44px;
+  margin-inline-start:-10px;
+  border-radius:9px;
+  color:var(--accent);
+}
+.account-back:hover, .account-back:focus-visible { background:#2d2538; }
+.account-sidebar { top:112px; }
+#friesTitle { scroll-margin-top:110px; }
+.account-sidebar a[aria-current="page"], .account-sidebar a:hover { background:#2d2538; color:#dec6ff; }
+.account-panel { padding:0; border:0; }
+.account-panel > h2:first-child { font-size:24px; margin-bottom:14px; }
+.account-block { background:#201e25; border:1px solid var(--line); border-radius:14px; padding:16px 18px; margin:0 0 12px; min-width:0; }
+.account-block h3 { margin:0; font-size:16px; }
+.account-block p { margin:8px 0; }
+.account-row, .account-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.account-row { justify-content:space-between; }
+.account-identity { display:flex; align-items:center; gap:12px; }
+.account-identity img { width:42px; height:42px; object-fit:cover; border-radius:50%; }
+.account-muted, .account-rule-header, #overviewAuthState { font-size:13px; }
+.account-muted, .account-rule-header { color:var(--account-muted); }
+.account-rule-header { margin-top:16px; }
+.account-mode-switch { display:flex; flex-wrap:wrap; gap:2px; padding:3px; border:1px solid var(--line); border-radius:8px; background:#18161b; }
+.account-mode-switch > button {
+  margin:0;
+  padding:6px 10px;
+  border:0;
+  border-radius:5px;
+  background:transparent;
+  color:var(--account-muted);
+  font-size:13px;
+}
+.account-mode-switch > button[aria-pressed="true"] { background:var(--accent); color:#231a31; font-weight:650; }
+.account-rules-actions { margin-top:12px; }
+.account-rules-actions p { margin:0; font-size:13px; }
+.account-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; color:var(--account-muted); }
+.account-metrics .account-block > strong { font-size:clamp(30px,6vw,44px); line-height:1.2; overflow-wrap:anywhere; margin-top:8px; }
+.account-metrics #owed { color:var(--accent); }
+.account-page .account-text-button { background:transparent; color:var(--accent); padding:4px 0; margin:0; }
+.account-controls input { width:9rem; }
+.account-permissions { list-style:none; margin:8px 0; padding:0; }
+.account-permissions li { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; padding:5px 0; }
+.account-page input, .account-page select { background:#17151c; border-color:#49434e; }
+.account-page input[type="checkbox"] { accent-color:var(--accent); }
+.account-page a.button { color:#21182d; }
+.account-page .button { color:#21182d; }
+.account-page #listenerToggle, .account-page #loadRewards { background:#302d35; color:#eee9f3; border-color:var(--line); }
+.account-rule-fields > input { width:100%; font-variant-numeric:tabular-nums; }
+.account-fries.account-block { border-inline-start:3px solid #b98a45; }
+
+@media (max-width:480px) {
+  .account-metrics { grid-template-columns:1fr; }
+  .account-rule-fields { grid-template-columns:minmax(0,1fr) 5.5rem; }
+}

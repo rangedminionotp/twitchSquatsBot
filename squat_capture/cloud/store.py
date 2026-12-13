@@ -11,6 +11,7 @@ from pathlib import Path
 from cryptography.fernet import Fernet
 from squat_capture.cloud.debt_rules import DebtChange, event_change, validated_rules
 from squat_capture.cloud.events import debt_notification
+from squat_capture.cloud.interaction_challenges import InteractionChallenges
 from squat_capture.cloud.calendar_periods import calendar_starts
 from squat_capture.cloud.rep_rules import local_day_bounds
 from squat_capture.cloud.subscription_rules import SUBSCRIPTION_PAIR_WINDOW_SECONDS, counterpart_kind
@@ -144,6 +145,8 @@ class Store:
                 # Accounts created before this migration were operator accounts
                 # and already have a stored Twitch credential bundle.
                 db.execute('ALTER TABLE users ADD COLUMN has_credentials INTEGER NOT NULL DEFAULT 1')
+
+        self.interactions = InteractionChallenges(self.connection)
 
     @contextmanager
     def connection(self):
@@ -499,6 +502,9 @@ class Store:
                     (row['id'],),
                 ).fetchone()
                 result['challenge'] = dict(challenge) if challenge else None
+                interaction = self.interactions.overlay(db, row['id'])
+                if interaction:
+                    result['interaction'] = interaction
                 cutoff = time.time() - 6
                 result['animation'] = self.read_overlay_animation(db, row['id'])
                 fries = db.execute(
@@ -573,6 +579,9 @@ class Store:
     def write_rules(db, uid, values):
         saved = db.execute('SELECT * FROM rules WHERE user_id=?', (uid,)).fetchone()
         values = validated_rules(values, saved)
+        if db.execute('SELECT 1 FROM interaction_bindings WHERE user_id=? AND reward_id IN (?,?)',
+                      (uid, values['reward_id'], values['fries_reward_id'])).fetchone():
+            raise ValueError('This Twitch reward is already linked to another challenge.')
         db.execute('UPDATE rules SET reward_id=:reward_id,reward_reps=:reward_reps,sub_reps=:sub_reps,'
                        'gift_reps=:gift_reps,bits_unit=:bits_unit,bits_reps=:bits_reps,bits_bundle_unit=:bits_bundle_unit,'
                        'bits_bundle_reps=:bits_bundle_reps,trigger_mode=:trigger_mode,fries_reward_id=:fries_reward_id,'
@@ -626,6 +635,13 @@ class Store:
             auth = db.execute('SELECT state FROM auth_health WHERE user_id=?',(uid,)).fetchone()
             if auth and auth['state'] == 'reconnect_required':
                 raise ValueError('Broadcaster authorization revoked')
+            if notification.event.kind == 'reward':
+                kind = self.interactions.bound_kind(db, uid, notification.event.reward_id)
+                if kind:
+                    added = self.insert_event_receipt(db, uid, notification.key, notification.receipt_kind, 0, time.time())
+                    if added:
+                        self.interactions.enqueue(db, uid, kind, notification.queue_viewer)
+                    return added
             db.execute('INSERT OR IGNORE INTO rules(user_id) VALUES(?)', (uid,))
             rules = db.execute('SELECT * FROM rules WHERE user_id=?', (uid,)).fetchone()
             change = event_change(notification.event, rules, user['owed'])

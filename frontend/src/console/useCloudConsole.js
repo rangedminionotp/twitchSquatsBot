@@ -64,5 +64,5 @@ export function useCloudConsole() {
       setBusy(false);
     }
   }
-  return {snapshot, error, busy, mutate, refresh};
+  return {snapshot, error, busy, mutate, refresh, loadRewards: () => request('/api/rewards')};
 }

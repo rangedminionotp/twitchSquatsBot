@@ -15,10 +15,10 @@ SCOPES = {REDEMPTION:'channel:read:redemptions',SUBSCRIPTION:'channel:read:subsc
           'channel.subscription.gift':'channel:read:subscriptions','channel.cheer':'bits:read'}
 
 
-def desired(rules):
+def desired(rules, interaction_rewards=False):
     mode = rules.get('trigger_mode')
     wants_redemptions = rules.get('fries_reward_id') or (mode != 'paid' and rules['reward_id'])
-    kinds = {REDEMPTION} if wants_redemptions else set()
+    kinds = {REDEMPTION} if wants_redemptions or interaction_rewards else set()
     if mode != 'points':
         kinds.update(kind for kind,on in [(SUBSCRIPTION,rules['sub_reps']), (RESUBSCRIPTION,rules['sub_reps']),
                      ('channel.subscription.gift',rules['gift_reps']),
@@ -110,7 +110,7 @@ class SubscriptionService:
 
     def reconcile(self, uid, inventory):
         enabled = bool(self.store.listener(uid)['enabled'])
-        wanted = desired(self.store.rules(uid)) if enabled else set()
+        wanted = desired(self.store.rules(uid), self.store.interactions.has_bindings(uid)) if enabled else set()
         auth = self.tokens.check(uid) if enabled else 'disabled'
         if auth == 'reconnect_required':
             wanted = set()

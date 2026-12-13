@@ -10,8 +10,10 @@ import {DailyRepLimit} from './DailyRepLimit.jsx';
 import {ViewerRewards} from './ViewerRewards.jsx';
 import {FirstSquatDemo} from './FirstSquatDemo.jsx';
 import {OverlayPreview} from './OverlayPreview.jsx';
+import {InteractionChallenges} from './InteractionChallenges.jsx';
 
 const {sections} = copy;
+const showInteractiveChallenges = false;
 
 function OverlaySetup({busy, mutate, error, link, animation}) {
   const {url, legacy} = link || {};
@@ -87,7 +89,7 @@ function CameraFeedSetup({url, busy, mutate}) {
 }
 
 export function CloudConsole() {
-  const {snapshot, error, busy, mutate, refresh} = useCloudConsole();
+  const {snapshot, error, busy, mutate, refresh, loadRewards} = useCloudConsole();
   const {page, navigate} = useConsoleNavigation(cloudLinks.console, sections);
   const [focus, setFocus] = useState(false);
   const [completedDemo, setCompletedDemo] = useState(null);
@@ -143,6 +145,8 @@ export function CloudConsole() {
       onCopyOverlay={snapshot.overlay_link?.url ? copyOverlay : undefined} overlayCopyStatus={overlayCopyStatus}
       viewerRewards={<ViewerRewards key={accountId} rewards={channelRewardRules(snapshot.rules, snapshot.donations)}
         busy={busy} error={error} onSave={amounts => mutate('/api/reward-rates', {amounts})}/>}
+      interactions={showInteractiveChallenges && snapshot.interactions && <InteractionChallenges key={accountId} data={snapshot.interactions}
+        listening={snapshot.event_listener?.enabled} busy={busy} error={error} mutate={mutate} loadRewards={loadRewards}/>}
       dailyLimit={snapshot.daily_reps && <DailyRepLimit key={accountId} daily={snapshot.daily_reps} busy={busy} error={error}
         onSave={settings => mutate('/api/daily-reps', settings)}/>}
       demo={showDemo && <FirstSquatDemo key={snapshot.user.id} busy={busy} error={error}

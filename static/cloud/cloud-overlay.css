@@ -57,3 +57,6 @@
 }
 .cloud-counter .broadcast-support-prompt li { display:flex; align-items:center; gap:3px; }
 .cloud-counter .broadcast-support-prompt svg { width:11px; height:11px; fill:#c5abff; }
+
+.cloud-counter .cloud-interaction { grid-column:1/-1; color:#c5abff; overflow-wrap:anywhere; }
+.cloud-interaction [role="timer"] { font-variant-numeric:tabular-nums; font-weight:700; }

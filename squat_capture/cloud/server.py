@@ -37,6 +37,11 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     overlay_previews = OverlayPreviews(store.overlay_hash)
     camera_feed.register(actions)
     actions.command('/api/overlay/preview', overlay_previews.publish, fields=('animation',))
+    actions.command('/api/interactions/bind', store.interactions.bind, fields=('kind', 'reward_id'))
+    actions.command('/api/interactions/complete', store.interactions.complete, fields=('item_id',))
+    actions.command('/api/interactions/start', store.interactions.start, fields=('item_id', 'seconds'))
+    actions.command('/api/interactions/create', store.interactions.create, fields=('request_id', 'title', 'completion', 'target'))
+    actions.command('/api/interactions/progress', store.interactions.progress, fields=('item_id', 'count'))
     register_core_actions(actions, settings, store, challenges, donations, community)
     for register in features:
         register(actions, store.credit_owed_once)

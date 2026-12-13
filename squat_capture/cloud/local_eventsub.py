@@ -42,7 +42,7 @@ class LocalEventSub:
         if self.tokens.check(self.owner) != 'connected':
             self.store.listener_message(self.owner, 'reconnect_required')
             return
-        kinds = desired(self.store.rules(self.owner))
+        kinds = self.desired_kinds()
         if not kinds:
             self.store.listener_message(self.owner, 'no_rules')
             return
@@ -52,6 +52,9 @@ class LocalEventSub:
             return
         self.listen(kinds, credentials['access_token'])
 
+    def desired_kinds(self):
+        return desired(self.store.rules(self.owner), self.store.interactions.has_bindings(self.owner))
+
     def listen(self, kinds, token):
         connection = websocket.create_connection(EVENTSUB_URL, timeout=8)
         try:
@@ -60,7 +63,7 @@ class LocalEventSub:
             self.store.listener_message(self.owner, 'listening')
             connection.settimeout(session['keepalive_timeout_seconds'] + 2)
             while not self.stopping.is_set() and self.store.listener(self.owner)['enabled']:
-                if desired(self.store.rules(self.owner)) != kinds:
+                if self.desired_kinds() != kinds:
                     return
                 message = json.loads(connection.recv())
                 metadata, payload = message['metadata'], message['payload']

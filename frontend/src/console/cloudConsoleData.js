@@ -8,17 +8,17 @@ export function cloudConsoleData(snapshot) {
   return {
     current, upcoming, active, connected:true, username:user.login, avatar:user.avatar_url, canDisconnect:true,
     canEditSetTarget:snapshot.can_edit_set_target,
+    setGoal:snapshot.challenge_templates?.squats?.goal,
     streamerSets,
     mode:active ? (challenge.camera_connected ? 'Tracking' : 'Waiting for camera') : challenge ? 'Paused' : 'Ready',
-    cameraStatus:{label:challenge?.camera_connected ? 'Camera connected' : 'Camera Studio',
-      detail:'Start the camera, then select Capture challenge to count.'},
+    cameraFeedUrl:snapshot.camera_feed_url,
     stats:{owed_squats:user.owed, stream_status:stream.state, completed_squats:stream.completed,
       daily_reps:snapshot.daily_reps,
       last_stream_completed:stream.state === 'offline' && stream.started ? stream.completed : null},
   };
 }
 
-export function cloudQueueAction(challenge, {action, target}, requestId) {
+export function cloudQueueAction(challenge, {action, target, autoContinue}, requestId) {
   switch (action) {
     case 'start': return challenge?.mode === 'free'
       ? ['/api/capture/free', {request_id:requestId, target:challenge.target}]
@@ -26,7 +26,7 @@ export function cloudQueueAction(challenge, {action, target}, requestId) {
     case 'pause': return ['/api/challenge/pause', {run_id:challenge.id}];
     case 'end': return ['/api/capture/end', {run_id:challenge.id}];
     case 'target': return ['/api/capture/target', {run_id:challenge.id, target}];
-    case 'add': return ['/api/capture/free', {request_id:requestId, target}];
+    case 'add': return ['/api/capture/free', {request_id:requestId, target, ...(autoContinue && {auto_continue:true})}];
     default: throw new Error('Unsupported cloud command');
   }
 }

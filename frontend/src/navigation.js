@@ -17,7 +17,7 @@ export function revealCloudSettings(anchor) {
   if (!target) return;
   target.scrollIntoView({block:'start'});
 }
-export const cloudSetupLinks = {rules:`${cloudLinks.settings}#reward-rules`, fries:`${cloudLinks.settings}#friesTitle`,
+export const cloudSetupLinks = {rules:`${cloudLinks.settings}?from=viewer-rewards#reward-rules`, fries:`${cloudLinks.settings}#friesTitle`,
   overlay:consoleSectionHref('integrations', cloudLinks.console)};
 export const broadcastSources = [
   ['Camera feed', '/camera-feed', '1280 × 720'],

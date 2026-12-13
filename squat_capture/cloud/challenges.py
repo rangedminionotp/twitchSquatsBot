@@ -6,7 +6,7 @@ import secrets
 import time
 from squat_capture.cloud.daily_reps import DailyReps
 from squat_capture.cloud.rep_rules import (
-    ChallengeConflict, DailyLimitReached, completion_totals, pending_reps,
+    ChallengeConflict, DailyLimitReached, completion_totals, daily_set_target, pending_reps,
     plan_progress, validate_free_target, validate_reported_count, validate_set_capacity,
 )
 
@@ -30,6 +30,11 @@ class Challenges:
                     run_id TEXT NOT NULL REFERENCES capture_runs(id),
                     PRIMARY KEY(user_id,request_id));
             ''')
+            columns = {row['name'] for row in db.execute('PRAGMA table_info(capture_runs)')}
+            if 'auto_target' not in columns:
+                db.execute('ALTER TABLE capture_runs ADD COLUMN auto_target INTEGER')
+            if 'next_run' not in columns:
+                db.execute('ALTER TABLE capture_runs ADD COLUMN next_run TEXT')
 
     @staticmethod
     def identifier(value):
@@ -38,13 +43,15 @@ class Challenges:
         return value
 
     def snapshot(self, db, uid, run_id=None):
-        query = ("SELECT r.id,r.status,r.accepted,r.lease_until,c.seq,c.viewer,c.target,c.done,CASE WHEN c.event_key LIKE 'free:%' THEN 'free' ELSE 'queue' END AS mode "
+        query = ("SELECT r.id,r.status,r.accepted,r.lease_until,r.auto_target,c.seq,c.viewer,c.target,c.done,CASE WHEN c.event_key LIKE 'free:%' THEN 'free' ELSE 'queue' END AS mode "
                  'FROM capture_runs r JOIN challenges c ON c.seq=r.challenge_seq WHERE r.user_id=? ')
         row = db.execute(query + ('AND r.id=?' if run_id else "AND r.status IN ('active','paused')"),
                          (uid,run_id) if run_id else (uid,)).fetchone()
         if not row:
             return None
         result = dict(row)
+        if result['auto_target'] is None:
+            result.pop('auto_target')
         result['camera_connected'] = result.pop('lease_until') > self.clock()
         return result
 
@@ -52,8 +59,15 @@ class Challenges:
         with self.store.connection() as db:
             return self.snapshot(db,uid,run_id)
 
-    def start(self, uid, request_id, free_target=None):
+    @staticmethod
+    def insert_free(db, uid, target):
+        return db.execute('INSERT INTO challenges(user_id,event_key,viewer,target) VALUES(?,?,?,?)',
+                          (uid,'free:'+secrets.token_urlsafe(32),'Free capture',target)).lastrowid
+
+    def start(self, uid, request_id, free_target=None, auto_continue=False):
         self.identifier(request_id)
+        if type(auto_continue) is not bool or (auto_continue and free_target is None):
+            raise ValueError('Invalid automatic set mode.')
         if free_target is not None:
             validate_free_target(free_target)
         with self.store.connection() as db:
@@ -64,6 +78,8 @@ class Challenges:
                 return self.snapshot(db,uid,prior['run_id'])
             run = self.snapshot(db,uid)
             if run:
+                if auto_continue:
+                    raise ChallengeConflict('Finish or end the current set before starting automatic sets.')
                 if (free_target is not None) != (run['mode']=='free'):
                     raise ChallengeConflict('Finish the current challenge or end the free set before switching modes.')
                 run_id = run['id']
@@ -72,14 +88,13 @@ class Challenges:
                 challenge = db.execute("SELECT seq FROM challenges WHERE user_id=? AND done<target AND event_key NOT LIKE 'free:%' ORDER BY seq LIMIT 1",
                                        (uid,)).fetchone()
                 if free_target is not None:
-                    row = db.execute('INSERT INTO challenges(user_id,event_key,viewer,target) VALUES(?,?,?,?)',
-                                     (uid,'free:'+secrets.token_urlsafe(32),'Free capture',free_target))
-                    challenge = {'seq':row.lastrowid}
+                    target = daily_set_target(free_target, self.daily.snapshot(db, uid, self.clock())['remaining']) if auto_continue else free_target
+                    challenge = {'seq':self.insert_free(db, uid, target)}
                 if not challenge:
                     raise ChallengeConflict('No queued challenge. Wait for a matching redemption.')
                 run_id = secrets.token_urlsafe(32)
-                db.execute("INSERT INTO capture_runs(id,user_id,challenge_seq,status) VALUES(?,?,?,'active')",
-                           (run_id,uid,challenge['seq']))
+                db.execute("INSERT INTO capture_runs(id,user_id,challenge_seq,status,auto_target) VALUES(?,?,?,'active',?)",
+                           (run_id,uid,challenge['seq'],free_target if auto_continue else None))
             db.execute('INSERT INTO capture_commands VALUES(?,?,?)',(uid,request_id,run_id))
             return self.snapshot(db,uid,run_id)
 
@@ -91,6 +106,11 @@ class Challenges:
             if not run or run['status'] not in ('active', 'paused'):
                 raise ChallengeConflict('Start a set to change its upper limit.')
             validate_free_target(target, run['done'])
+            if 'auto_target' in run:
+                budget = self.daily.snapshot(db, uid, self.clock())['remaining']
+                maximum = daily_set_target(target, budget)
+                target, auto_target = min(target, run['done'] + maximum), target
+                db.execute('UPDATE capture_runs SET auto_target=? WHERE id=?', (auto_target, run_id))
             db.execute('UPDATE challenges SET target=? WHERE seq=?', (target, run['seq']))
             return self.snapshot(db, uid, run_id)
 
@@ -146,7 +166,7 @@ class Challenges:
                 current_lease=run['lease'], lease=lease, now=now,
             )
             if not requested:
-                return {'accepted':run['accepted'],'run':self.snapshot(db,uid,run_id)}
+                return self.progress_reply(db, uid, run, lease, now)
             challenge = db.execute('SELECT target,done FROM challenges WHERE seq=?',(run['challenge_seq'],)).fetchone()
             validate_set_capacity(requested, challenge['done'], challenge['target'])
             remaining = self.daily.snapshot(db, uid, now)['remaining']
@@ -156,10 +176,33 @@ class Challenges:
                 db.execute("UPDATE capture_runs SET lease='',lease_until=0 WHERE id=?", (run_id,))
             if plan.delta:
                 self.record_progress(db, uid, run, plan, now)
-            result = {'accepted':plan.accepted,'run':self.snapshot(db,uid,run_id)}
+            if plan.status == 'completed' and run['auto_target'] and remaining is not None and remaining > plan.delta:
+                self.advance_free(db, uid, run, remaining - plan.delta)
+            if run['auto_target'] and plan.daily_limit_reached and plan.status != 'completed':
+                db.execute("UPDATE capture_runs SET status='stopped',lease='',lease_until=0 WHERE id=?", (run_id,))
+            run = db.execute('SELECT * FROM capture_runs WHERE id=?', (run_id,)).fetchone()
+            result = self.progress_reply(db, uid, run, lease, now)
             if plan.daily_limit_reached:
                 result['daily_limit_reached'] = True
             return result
+
+    def advance_free(self, db, uid, run, remaining):
+        target = daily_set_target(run['auto_target'], remaining)
+        next_run = secrets.token_urlsafe(32)
+        seq = self.insert_free(db, uid, target)
+        db.execute("""INSERT INTO capture_runs(id,user_id,challenge_seq,status,page_id,lease,lease_until,auto_target)
+                      VALUES(?,?,?,'active',?,?,?,?)""",
+                   (next_run, uid, seq, run['page_id'], run['lease'], run['lease_until'], run['auto_target']))
+        db.execute('UPDATE capture_runs SET next_run=? WHERE id=?', (next_run, run['id']))
+
+    def progress_reply(self, db, uid, run, lease, now):
+        result = {'accepted':run['accepted'], 'run':self.snapshot(db, uid, run['id'])}
+        if run['next_run'] and lease == run['lease']:
+            next_run = db.execute("""SELECT id FROM capture_runs WHERE id=? AND status='active'
+                                     AND lease=? AND lease_until>?""", (run['next_run'], lease, now)).fetchone()
+            if next_run:
+                result['next_run'] = self.snapshot(db, uid, next_run['id'])
+        return result
 
     @staticmethod
     def record_progress(db, uid, run, plan, now):

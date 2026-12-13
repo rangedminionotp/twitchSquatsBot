@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from secrets import compare_digest
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from squat_capture.cloud.challenge_types import SQUATS
 
 
 MAX_LIFETIME_REPS = 1_000_000_000
@@ -36,10 +37,18 @@ def validate_set_capacity(requested, done, target):
 
 
 def validate_free_target(target, done=0):
-    if type(target) is not int or not 1 <= target <= 500:
-        raise ValueError('Set target must be a whole number from 1 to 500.')
+    if not SQUATS.goal.accepts(target):
+        raise ValueError(f'Set target must be a whole number from {SQUATS.goal.minimum} to {SQUATS.goal.maximum}.')
     if target <= done:
         raise ChallengeConflict('Set target must be greater than the reps already completed.')
+
+
+def daily_set_target(max_reps, remaining):
+    if remaining is None:
+        raise ChallengeConflict('Set a daily rep limit to start automatic sets.')
+    if remaining == 0:
+        raise DailyLimitReached('Daily rep limit reached. Try again after local midnight.')
+    return min(max_reps, remaining)
 
 
 @dataclass(frozen=True)

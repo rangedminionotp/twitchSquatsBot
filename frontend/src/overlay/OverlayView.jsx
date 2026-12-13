@@ -3,6 +3,8 @@ import {RotatingSupporters} from './RotatingSupporters.jsx';
 import {CloudRewardMascot} from './CloudRewardMascot.jsx';
 import periodCopy from '../resourceProvider/SupporterLeaderboard.js';
 import {useOverlayRotation} from './useOverlayRotation.js';
+import interactionCopy from '../resourceProvider/InteractionChallenges.js';
+import {ChallengeCountdown} from './ChallengeCountdown.jsx';
 function Brand() {
   return <div className="brand-mark"><span className="mark"><svg className="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span><div><h1>{copy.squatCapture}</h1><div className="eyebrow">{copy.everyRepCounts}</div></div></div>;
 }
@@ -32,7 +34,7 @@ export function RefreshOverlayView({data}) {
   </main>;
 }
 
-export function CloudOverlayView({data, challenge, fries, support, animation = 'both', preview, message, supporters = [], supporterPeriods, embedded = false}) {
+export function CloudOverlayView({data, challenge, fries, support, animation = 'both', preview, message, supporters = [], supporterPeriods, interaction, embedded = false}) {
   const completedPeriods = [
     [copy.todayLabel, data.completedPeriods?.today],
     [periodCopy.weeklyPeriodLabel, data.completedPeriods?.weekly],
@@ -64,6 +66,14 @@ export function CloudOverlayView({data, challenge, fries, support, animation = '
     </div>}
     {completedPeriod && <p className="cloud-completed-period">
       <strong>{completedPeriod[0]}</strong><span>{completedPeriod[1]}{copy.completed2}</span>
+    </p>}
+    {interaction && <p className="cloud-interaction" role="status">
+      {interaction.completed ? interactionCopy.overlayCompleted(interaction.title)
+        : <>{interactionCopy.overlayPending(interaction.title, interaction.viewer)}
+          {interaction.ends_at != null && <><span>{copy.symbol3}</span>
+            <ChallengeCountdown endsAt={interaction.ends_at} title={interaction.title}/></>}
+          {(interaction.completion === 'counted' || interaction.completion === 'manual' && interaction.goal?.default > 1) &&
+            <span>{copy.symbol3}{interactionCopy.progress(interaction.progress, interaction.goal.default)}</span>}</>}
     </p>}
     <RotatingSupporters supporters={supporters} periods={supporterPeriods} live={data.live}/>
   </Container>;

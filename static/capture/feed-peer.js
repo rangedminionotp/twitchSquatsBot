@@ -44,3 +44,37 @@ export async function localDescription(peer, description) {
   }
   return peer.localDescription.toJSON();
 }
+
+export async function receiveCameraFeed(token, onTrack, signal) {
+  const peer = new RTCPeerConnection({iceServers:[]});
+  const close = () => peer.close();
+  signal?.addEventListener('abort', close, {once:true});
+  const wait = () => new Promise(resolve => setTimeout(resolve, 500));
+  const terminal = () => signal?.aborted || ['failed', 'closed', 'disconnected'].includes(peer.iceConnectionState);
+  try {
+    if (terminal()) return;
+    peer.addTransceiver('video', {direction:'recvonly'});
+    peer.ontrack = ({track}) => onTrack(track);
+    const id = crypto.randomUUID();
+    const deadline = Date.now() + 10000;
+    const offer = await localDescription(peer, await peer.createOffer());
+    if (terminal()) return;
+    let sessions = await exchange(token, {id, ...offer});
+    while (Date.now() < deadline && !terminal()) {
+      const answer = sessions.find(row => row.id === id)?.answer;
+      if (answer) {
+        await peer.setRemoteDescription(answer);
+        break;
+      }
+      await wait();
+      if (!terminal()) sessions = await exchange(token, null, id);
+    }
+    while (!terminal() && (Date.now() < deadline || ['connected', 'completed'].includes(peer.iceConnectionState))) {
+      await wait();
+    }
+  } finally {
+    signal?.removeEventListener('abort', close);
+    close();
+    onTrack(null);
+  }
+}

@@ -108,8 +108,13 @@ async function sendSaved(report) {
     outbox.acknowledge(report,data.accepted);
   }
   if (run?.id===report.run_id) {
-    run=data.run;
+    const next = mode === 'capture' && lease === report.lease ? data.next_run : null;
+    run=next || data.run;
     $('progress').textContent=`${run.viewer}: ${run.done} / ${run.target} · ${run.status}`;
+    if (next) {
+      detector.reset();
+      message(copy.nextSetStarted);
+    }
     if (run.status==='completed') halt('Challenge complete. Start the next one manually in the control panel.');
   }
   if (data.daily_limit_reached) halt(copy.dailyLimitReached);

@@ -112,6 +112,26 @@ class ChallengeTests(unittest.TestCase):
         self.assertEqual(self.store.profile('11')['lifetime'],3)
         self.assertEqual(self.store.profile('11')['owed'],3)
 
+    def test_auto_sets_transfer_camera_and_stop_at_daily_limit(self):
+        self.service.daily.save('22', 23, 'UTC')
+        run = self.service.start('22', 'auto-sets', 10, auto_continue=True)
+        self.assertEqual(run['target'], 10)
+        lease = self.service.claim('22', run['id'], 'camera')['lease']
+        first = self.service.progress('22', run['id'], lease, 10)
+        self.assertEqual(first['run']['status'], 'completed')
+        next_run = first['next_run']
+        self.assertEqual((next_run['done'], next_run['target']), (0, 10))
+        self.assertEqual(self.service.progress('22', run['id'], lease, 10), first)
+        with self.assertRaises(ChallengeConflict):
+            self.service.claim('22', next_run['id'], 'another-camera')
+        last = self.service.progress('22', next_run['id'], lease, 10)['next_run']
+        self.assertEqual(last['target'], 3)
+        final = self.service.progress('22', last['id'], lease, 3)
+        self.assertTrue(final['daily_limit_reached'])
+        self.assertNotIn('next_run', final)
+        self.assertIsNone(self.service.state('22'))
+        self.assertEqual(self.service.daily.state('22')['completed'], 23)
+
     def test_challenge_continues_after_debt_is_paid(self):
         self.store.set_owed('11',1)
         self.store.observe_stream('11',{'id':'stream-a','user_id':'11','started_at':'2026-10-17T10:00:00Z'})

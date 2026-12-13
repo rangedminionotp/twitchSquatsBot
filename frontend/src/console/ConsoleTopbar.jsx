@@ -2,7 +2,8 @@ import copy from '../resourceProvider/ConsoleTopbar.js';
 import {useEffect, useRef, useState} from 'react';
 import {cloudEventLogin, cloudLinks, consoleLinks, consoleSectionHref, consoleSections} from '../navigation.js';
 
-function CatLogo() {
+function CatLogo({cloud}) {
+  if (cloud) return <img className="brand-mascot exerfries-brand-mascot" src="/assets/exerfries-logo.png?v=glow" alt=""/>;
   const rows = ['..##............##..','..#B#..........#B#..','..#BP#........#PB#..','..#BPP########PPB#..','..#BBBBBBBBBBBBBB#..','.#BBBBBBBBBBBBBBBB#.','.#BBBBBBBBBBBBBBBB#.','#BBBBYYBBBBBBYYBBBB#','#BBBBYYBBBBBBYYBBBB#','#BppBBBBBBBBBBBBppB#','#BBBBBBB#BB#BBBBBBB#','.#BBBBBBBwwBBBBBBB#.','..#BBBBBBBBBBBBBB#..','...##############...'];
   const colors = {'#':'#111016', B:'#25242e', P:'#b6a0ff', Y:'#ffca73', p:'#ff9daf', w:'#fff3cc'};
   return <svg className="brand-mascot" viewBox="0 0 24 24" shapeRendering="crispEdges" aria-hidden="true">
@@ -48,7 +49,7 @@ export function ConsoleTopbar({page, account, onNavigate, onDisconnect, busy, ba
   }
   return <>
     <header className="topbar console-topbar react-console-topbar">
-      <a className="sidebar-brand" href={consoleSectionHref('live', base)} onClick={event => follow(event, 'live')} aria-label={copy.brandLinkLabel}><CatLogo/><span>{copy.header}</span></a>
+      <a className="sidebar-brand" href={consoleSectionHref('live', base)} onClick={event => follow(event, 'live')} aria-label={copy.brandLinkLabel}><CatLogo cloud={signOut}/><span>{copy.header}</span></a>
       <nav className="sidebar" aria-label={copy.navigationLabel}>
         {primarySections.map(([id, title]) => <a key={id} className="nav-item" aria-current={id === primaryPage ? 'page' : undefined} href={consoleSectionHref(id, base)} onClick={event => follow(event, id)}><span>{title}</span></a>)}
       </nav>
@@ -75,6 +76,7 @@ export function ConsoleTopbar({page, account, onNavigate, onDisconnect, busy, ba
       </div>
     </header>
     <div className="react-console-mobile-nav"><select className="control" aria-label={copy.navigationSelectorLabel} value={primaryPage} onChange={event => onNavigate(event.target.value)}>
+      {primaryPage === '' && <option value="" hidden>{copy.settingsButton}</option>}
       {(signOut ? primarySections : Object.entries(sections)).map(([id,title]) => <option key={id} value={id}>{title}</option>)}
     </select></div>
   </>;

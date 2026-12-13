@@ -49,9 +49,9 @@ def build_handler(settings, session_lookup, get_routes, actions, eventsub, actio
             model_host = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/'
             policy = (f"script-src 'self' 'wasm-unsafe-eval' {model_host}; connect-src 'self' {model_host} https://storage.googleapis.com/mediapipe-models/; media-src 'self' blob:; worker-src 'self' blob:; "
                       if camera_page else "script-src 'self'; connect-src 'self'; ")
-            if path == '/camera-feed':
+            if path in ('/camera-feed', '/dashboard'):
                 policy += "media-src 'self' blob:; "
-            images = "'self' https://static-cdn.jtvnw.net" if urlsplit(self.path).path == '/dashboard' else "'self'"
+            images = "'self' https://static-cdn.jtvnw.net" if path in ('/dashboard', '/account') else "'self'"
             fonts = "font-src 'self'; " if urlsplit(self.path).path == '/' else ''
             self.send_header('Content-Security-Policy', "default-src 'none'; " + policy + fonts + f"style-src 'self'; img-src {images}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
             self.send_header('Permissions-Policy', 'camera=(self), microphone=()' if camera_page else 'camera=(), microphone=()')
