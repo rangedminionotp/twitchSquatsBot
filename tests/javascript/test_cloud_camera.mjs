@@ -6,12 +6,14 @@ import {Outbox} from '../../static/cloud/capture-core.mjs';
 const source=await readFile(new URL('../../static/cloud/camera.js',import.meta.url),'utf8');
 const core=await readFile(new URL('../../static/cloud/capture-core.mjs',import.meta.url),'utf8');
 const captions=await readFile(new URL('../../static/cloud/resourceProvider/cameraCapture.js',import.meta.url),'utf8');
-const elements=new Map(), intervals=[];
+const elements=new Map(), intervals=[], listeners=new Map();
 const classes=new Set();
 const classList={toggle(name,on){if(on)classes.add(name);else classes.delete(name);}};
 function element(id){
   if(!elements.has(id)) elements.set(id,{id,textContent:'',value:'',disabled:false,hidden:false,tagName:'BUTTON',readyState:2,currentTime:0,
-    closest(selector){assert.equal(selector,'.stage');return {classList};},close(){},
+    closest(selector){assert.equal(selector,'.stage');return {classList};},
+    classList:{names:new Set(),add(name){this.names.add(name);},remove(name){this.names.delete(name);},contains(name){return this.names.has(name);}},
+    showModal(){this.open=true;},close(){this.open=false;},focus(){},
     dataset:{},setAttribute(name,value){this[name]=value;},
     replaceChildren(){},async play(){},addEventListener(){}});
   return elements.get(id);
@@ -26,7 +28,7 @@ const requests=[];
 const context=vm.createContext({console,localStorage:storage,isSecureContext:true,crypto:{randomUUID:()=> 'page'},performance:{now:()=>1000},
   AbortSignal,setTimeout,clearTimeout,Option:function(label,value){this.value=value;},confirm:()=>true,
   URLSearchParams,location:{search:'?from=capture'},
-  document:{getElementById:element,body:{classList},addEventListener(){},hidden:false},
+  document:{getElementById:element,body:{classList},addEventListener(name,fn){listeners.set(name,fn);},hidden:false},
   window:{addEventListener(){}},setInterval:fn=>intervals.push(fn),requestAnimationFrame(){},
   navigator:{mediaDevices:{enumerateDevices:async()=>[],getUserMedia:async()=>{if(!permission)throw {name:'NotAllowedError'};return stream;}}},
   fetch:async(path,options)=>{
@@ -57,14 +59,50 @@ element('backToLive').href='/dashboard';
 await main.evaluate();
 assert.equal(element('backToLive').href,'/dashboard');
 assert.equal(element('start').disabled,false);
+const key=(key,options={})=>listeners.get('keydown')({key,target:element('streamlabs'),...options});
+element('streamlabs').onclick();
+key('h');
+assert.equal(element('studioOutput').open,false);
+assert.equal(element('show').hidden,false);
+key('h',{repeat:true});
+assert.ok(classes.has('clean'));
+key('Escape');
+assert.ok(!classes.has('clean') && element('show').hidden && !element('controls').hidden);
+key('h',{ctrlKey:true});
+assert.ok(!classes.has('clean'));
+element('settings').onclick();
+key('h');
+assert.ok(!classes.has('clean'));
+element('cameraSettings').close();
 await element('start').onclick(); assert.match(element('status').textContent,/permission denied/);
 permission=true; await element('start').onclick(); assert.equal(element('stop').disabled,false);
+const realTimeout=context.setTimeout;
+let idle;
+context.setTimeout=(fn,ms)=>{assert.equal(ms,3000);idle=fn;};
+element('streamlabs').onclick();
 element('hide').onclick();
 assert.ok(classes.has('clean') && classes.has('studio-active'));
+assert.equal(element('studioOutput').open,false);
+for (const name of ['pointermove','pointerdown']) {
+  idle();
+  assert.ok(element('show').classList.contains('idle'));
+  listeners.get(name)();
+  assert.ok(!element('show').classList.contains('idle'));
+}
 element('show').onclick();
 assert.ok(!classes.has('clean') && classes.has('studio-active'));
+assert.ok(element('show').hidden && !element('controls').hidden);
+context.setTimeout=realTimeout;
 await element('capture').onclick(); assert.match(element('status').textContent,/model failed/);
 modelFails=false; await element('capture').onclick(); assert.equal(element('capture').disabled,true);
+const beforeToggle=requests.length;
+key('H'); key('Escape');
+key('h'); key('h');
+assert.ok(!classes.has('clean') && classes.has('studio-active'));
+assert.equal(element('video').srcObject,stream);
+assert.equal(requests.length,beforeToggle);
+await intervals[0]();
+assert.equal(requests.at(-1),'/api/capture/claim','Capture continues after showing the controls');
 element('webcam').onclick(); assert.match(element('hint').textContent,/not counting/);
 claimConflict=true; await element('capture').onclick(); assert.match(element('status').textContent,/Another camera/); claimConflict=false;
 const outbox=new Outbox(storage,'11'); outbox.save({run_id:'run',lease:'lease',count:1});

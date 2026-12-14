@@ -348,6 +348,21 @@ class CloudTests(unittest.TestCase):
     def test_eventsub_disabled_without_server_secret(self):
         self.assertEqual(self.call('/eventsub','POST',body={})[0],503)
 
+    def test_default_usd_tips_count_twice_per_whole_dollar(self):
+        from squat_capture.cloud.donations import Donations
+        repo = Donations(self.store)
+        self.store.set_owed('11', 20)
+        for source in ('streamlabs', 'streamelements'):
+            _, config = repo.read('11', source)
+            self.assertEqual((config['unit'], config['currency'], config['squats']), ('1', 'USD', 2))
+            repo.save('11', source, dict(config, enabled=True, token='test', clear_token=False,
+                                         channel='room' if source == 'streamelements' else ''))
+            revision, _ = repo.read('11', source)
+            for key, amount in [('a','1.99'), ('b','0.50'), ('c','5')]:
+                for _ in range(2):
+                    repo.receive('11', source, revision, key, amount, 'USD')
+        self.assertEqual(self.store.profile('11')['owed'], 20 + 2 * (2 + 0 + 10))
+
     def test_free_capture_donation_and_delete_http(self):
         status,raw,_=self.call('/api/capture/free','POST',self.a,{'request_id':'free','target':2})
         self.assertEqual(status,200);run=json.loads(raw)['challenge']['id']

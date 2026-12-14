@@ -18,5 +18,14 @@
 .cloud-studio:not(.clean) .camera-tracking-status { min-height:46px; }
 .cloud-studio #recovery { border:1px solid #f2b55f; padding:16px; border-radius:8px; }
 .cloud-studio #pending { overflow-wrap:anywhere; }
-.cloud-studio #show { position:fixed; top:12px; right:12px; opacity:0; }
-.cloud-studio #show:hover, .cloud-studio #show:focus-visible { opacity:1; }
+.cloud-studio #show {
+  position:fixed; z-index:1;
+  top:max(12px,env(safe-area-inset-top)); right:max(12px,env(safe-area-inset-right));
+  background:#211e27f5; border-color:#cdb6f5; box-shadow:0 2px 8px #0004;
+}
+.cloud-studio .stage.studio-active ~ #show.idle:not(:focus-visible) {
+  opacity:0; pointer-events:none;
+}
+@media (hover:hover) {
+  .cloud-studio .stage.studio-active ~ #show.idle:hover { opacity:1; pointer-events:auto; }
+}

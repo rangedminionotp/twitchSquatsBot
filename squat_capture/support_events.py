@@ -5,12 +5,12 @@ import time
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
 
-from squat_capture.squat_rates import bits_squats, number
+from squat_capture.squat_rates import DEFAULT_SQUATS_PER_USD, bits_squats, number
 
 SOURCES = ("subs", "bits", "streamlabs", "streamelements")
-SUPPORT_DEFAULTS = {}
-for source in SOURCES:
-    SUPPORT_DEFAULTS.update({source + "_enabled": "0", source + "_squats": "1"})
+SUPPORT_DEFAULTS = {source + "_enabled": "0" for source in SOURCES}
+for source in ("streamlabs", "streamelements"):
+    SUPPORT_DEFAULTS[source + "_squats"] = str(DEFAULT_SQUATS_PER_USD)
 SUPPORT_DEFAULTS.update({"subs_enabled": "1", "subs_squats": "5",
     "bits_enabled": "1", "bits_unit": "500", "bits_squats": "10", "streamlabs_unit": "1",
     "bits_bundle_enabled": "1", "bits_bundle_unit": "1000", "bits_bundle_squats": "30",

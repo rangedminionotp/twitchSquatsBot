@@ -5,7 +5,7 @@ import time
 from decimal import Decimal, InvalidOperation
 
 from squat_capture.cloud.debt_rules import donation_change
-from squat_capture.squat_rates import number
+from squat_capture.squat_rates import DEFAULT_SQUATS_PER_USD, number
 from squat_capture.support_events import SupportService, SUPPORT_DEFAULTS
 
 PROVIDERS=('streamlabs','streamelements')
@@ -21,7 +21,9 @@ class Donations:
         if source not in PROVIDERS:raise ValueError('Unknown donation provider')
         with self.store.connection() as db:
             row=db.execute('SELECT config FROM donation_settings WHERE user_id=? AND source=?',(uid,source)).fetchone()
-        if not row:return None,{'enabled':False,'unit':'1','squats':1,'currency':'USD','token':'','channel':''}
+        if not row:
+            return None, {'enabled': False, 'unit': '1', 'squats': DEFAULT_SQUATS_PER_USD,
+                          'currency': 'USD', 'token': '', 'channel': ''}
         return row['config'],json.loads(self.store.cipher.decrypt(row['config']))
 
     def public(self, uid):

@@ -185,13 +185,43 @@ $('discard').onclick=()=>action(async()=>{
   if (!confirm(`Discard saved total ${item.count}? Any reps not already accepted by the server will be lost. This does not undo accepted reps.`)) return;
   outbox.discard(item); message('Unconfirmed report discarded. Server totals are unchanged.');
 });
-function clean() { const hidden=!$('controls').hidden; $('controls').hidden=hidden; $('show').hidden=!hidden; document.body.classList.toggle('clean',hidden); }
+const restoreButton = $('show');
+let restoreTimer;
+function revealControlsButton() {
+  if (!$('controls').hidden) return;
+  clearTimeout(restoreTimer);
+  restoreButton.classList.remove('idle');
+  restoreTimer = setTimeout(() => restoreButton.classList.add('idle'), 3000);
+}
+function setVideoOnly(enabled) {
+  if ($('studioOutput').open) $('studioOutput').close();
+  $('controls').hidden = enabled;
+  restoreButton.hidden = !enabled;
+  document.body.classList.toggle('clean', enabled);
+  if (enabled) {
+    revealControlsButton();
+  } else {
+    clearTimeout(restoreTimer);
+    $('streamlabs').focus({preventScroll:true});
+  }
+}
 $('settings').onclick=()=>$('cameraSettings').showModal();
 $('streamlabs').onclick=()=>$('studioOutput').showModal();
 $('mirror').onchange=event=>{document.body.dataset.mirrorPreview=String(event.target.checked);};
 $('guide').onchange=event=>{document.querySelector('.studio-guide').hidden=!event.target.checked;};
-$('hide').onclick=()=>{$('studioOutput').close();clean();}; $('show').onclick=clean;
-document.addEventListener('keydown',event=>{ if (event.key.toLowerCase()==='h' && !['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName)) clean(); });
+$('hide').onclick = () => setVideoOnly(true);
+restoreButton.onclick = () => setVideoOnly(false);
+document.addEventListener('pointermove', revealControlsButton);
+document.addEventListener('pointerdown', revealControlsButton);
+document.addEventListener('keydown', event => {
+  if (event.repeat || event.defaultPrevented || event.isComposing || $('cameraSettings').open) return;
+  if (event.key === 'Escape' && $('controls').hidden) {
+    setVideoOnly(false);
+  } else if (event.key.toLowerCase() === 'h' && !event.altKey && !event.ctrlKey && !event.metaKey &&
+             !event.target.isContentEditable && !['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName)) {
+    setVideoOnly(!$('controls').hidden);
+  }
+});
 document.addEventListener('visibilitychange',()=>{ if (document.hidden) { halt('Capture paused because the camera window became hidden. Keep it visible and select Capture to resume.'); updateButtons(); } });
 window.addEventListener('pagehide',stop);
 

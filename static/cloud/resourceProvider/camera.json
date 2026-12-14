@@ -18,7 +18,7 @@
   "outputTitle": "Stream output",
   "outputDescription": "Camera video stays on this device.",
   "outputButton": "Streamlabs setup ↗",
-  "showControlsButton": "Show controls (H)",
+  "showControlsButton": "Show controls (Esc)",
   "settingsTitle": "Camera settings",
   "closeSettingsLabel": "Close settings",
   "closeGlyph": "×",

@@ -3,6 +3,7 @@ from decimal import Decimal
 
 
 MAX_OWED = 1_000_000_000
+DEFAULT_SQUATS_PER_USD = 2
 
 
 def number(value):

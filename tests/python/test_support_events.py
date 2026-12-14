@@ -82,20 +82,20 @@ class SupportTests(unittest.TestCase):
         reloaded = PersistentStats()
         reloaded.observe_stream('42:one', 'live')
         snapshot = reloaded.control_snapshot()
-        self.assertEqual(snapshot['session_added'], 25)
-        self.assertEqual(snapshot['owed_squats'], 25)
+        self.assertEqual(snapshot['session_added'], 30)
+        self.assertEqual(snapshot['owed_squats'], 30)
         self.assertEqual([(row['viewer'], row['kind'], row['quantity'], row['added']) for row in snapshot['session_support']],
-                         [('Tipper','streamlabs','5.00',5), ('Anonymous','bits','500',10), ('Viewer','gift_subs','2',10)])
+                         [('Tipper','streamlabs','5.00',10), ('Anonymous','bits','500',10), ('Viewer','gift_subs','2',10)])
         self.assertNotIn('session_support', reloaded.snapshot())
         self.assertEqual(snapshot['session_support'][2]['twitch_user_id'], '100')
         self.assertNotIn('twitch_user_id', snapshot['session_support'][1])
         self.stats.observe_stream(status='offline')
         self.service.add('subs', 'offline-1', viewer='Offline viewer')
-        self.assertEqual(self.stats.control_snapshot()['session_added'], 25)
+        self.assertEqual(self.stats.control_snapshot()['session_added'], 30)
         self.stats.observe_stream('42:two', 'live')
         self.assertEqual(self.stats.control_snapshot()['session_added'], 0)
         self.assertEqual(self.stats.control_snapshot()['session_support'], [])
-        self.assertEqual(self.stats.snapshot()['owed_squats'], 30)
+        self.assertEqual(self.stats.snapshot()['owed_squats'], 35)
 
     def test_opt_in_and_independent_rules(self):
         self.service.add("bits", "disabled", 100)
@@ -195,7 +195,7 @@ class SupportTests(unittest.TestCase):
             self.service.streamelements(se)
         self.service.streamlabs({**sl, "for": "twitch_account"})
         self.service.streamelements({**se, "data": {**se["data"], "_id": "pending", "status": "pending"}})
-        self.assertEqual(self.stats.snapshot()["owed_squats"], 7)
+        self.assertEqual(self.stats.snapshot()["owed_squats"], 14)
 
     def test_invalid_settings_are_atomic_and_tokens_masked(self):
         self.config.update({"subs_enabled":"0"})
