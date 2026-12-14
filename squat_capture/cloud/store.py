@@ -164,7 +164,7 @@ class Store:
             db.close()
 
     def start_oauth(self, purpose='admin'):
-        if purpose not in ('admin', 'viewer'):
+        if purpose not in ('admin', 'viewer', 'events', 'rewards'):
             raise ValueError('Invalid OAuth purpose')
         state, binding = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         with self.connection() as db:
@@ -193,7 +193,7 @@ class Store:
         with self.connection() as db:
             db.execute('UPDATE site_registration SET accepting=? WHERE singleton=1', (enabled,))
 
-    def login(self, identity, tokens, role='admin', *, check_admission=None):
+    def login(self, identity, tokens, role='admin', *, check_admission=None, preserve_scopes=()):
         uid, name = identity['user_id'], identity['login']
         if not isinstance(uid, str) or not uid.isdecimal() or not isinstance(name, str) or not name:
             raise ValueError('Invalid Twitch identity')
@@ -208,10 +208,20 @@ class Store:
             if role == 'admin':
                 # Serialize admission with pauses and account deletion. A viewer-only
                 # identity has never registered as a broadcaster.
-                if check_admission:
+                if check_admission or preserve_scopes:
                     db.execute('BEGIN IMMEDIATE')
+                if check_admission:
                     row = db.execute('SELECT has_credentials FROM users WHERE id=?', (uid,)).fetchone()
                     check_admission(uid, registered=bool(row and row[0]), accepting=self._registration_open(db))
+                # A routine identity login must not replace the same channel's
+                # existing event grant with a token that can only identify it.
+                if preserve_scopes and not tokens.get('scopes'):
+                    row = db.execute('SELECT credentials FROM users JOIN auth_health ON user_id=id '
+                                     "WHERE id=? AND has_credentials=1 AND state='connected'", (uid,)).fetchone()
+                    if row:
+                        previous = json.loads(self.cipher.decrypt(row[0]))
+                        if previous.get('access_token') and set(preserve_scopes).intersection(previous.get('scopes') or []):
+                            encrypted = row[0]
                 db.execute('INSERT INTO users(id,login,credentials,has_credentials,onboarding_done) VALUES(?,?,?,1,0) '
                            'ON CONFLICT(id) DO UPDATE SET login=excluded.login,'
                            'credentials=excluded.credentials,'

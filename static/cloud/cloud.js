@@ -3,6 +3,7 @@ let csrf = '';
 let savedRules = null;
 let rewards = null;
 let loadingRewards = false;
+let rewardAccess = null;
 let listenerEnabled = false;
 let activeChallenge = null;
 let accountId = null;
@@ -25,7 +26,7 @@ function showAccountSection() {
     if (link.dataset.accountNav === activeSection) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  if (activeSection === 'reward-rules' && savedRules && (savedRules.reward_id || savedRules.fries_reward_id)) void loadRewards();
+  if (activeSection === 'reward-rules' && savedRules) void loadRewards();
   if (anchor === 'friesTitle') $('friesTitle').scrollIntoView();
 }
 
@@ -43,7 +44,7 @@ async function request(path, body) {
     method:'POST', headers:{'Content-Type':'application/json','X-CSRF-Token':csrf}, body:JSON.stringify(body)
   });
   const data = await response.json();
-  if (!response.ok) throw Object.assign(new Error(data.error || 'Request failed'), {status:response.status});
+  if (!response.ok) throw Object.assign(new Error(data.error || 'Request failed'), {status:response.status, code:data.code});
   return data;
 }
 function totals(user) {
@@ -93,14 +94,44 @@ function updateRulesDisplay() {
   updateRewardBindings();
 }
 
+function showRewardStatus(code) {
+  const status = $('rewardStatus');
+  $('rewardAccess').hidden = !code;
+  status.textContent = code ? (status.dataset[code] || status.dataset.unavailable) : '';
+  $('rewardAuthorize').hidden = !['authorize', 'reconnect'].includes(code);
+  $('loadRewards').hidden = !['empty', 'limited', 'unavailable', 'ineligible'].includes(code);
+}
+
+function updateRewardAccess(data) {
+  const access = !data.events_available ? 'disabled'
+    : data.authorization.state === 'reconnect_required' ? 'reconnect'
+    : data.event_permissions?.includes('channel:read:redemptions') ? 'granted' : 'authorize';
+  if (rewardAccess === access) return;
+  rewardAccess = access;
+  rewards = null;
+  $('chooseExtraRewards').hidden = true;
+  for (const [picker] of rewardBindings) {
+    const select = $(picker);
+    select.replaceChildren(select.options[0]);
+    select.disabled = true;
+  }
+  updateRewardBindings();
+  showRewardStatus(access === 'granted' ? '' : access);
+  if (!$('reward-rules').hidden) void loadRewards();
+}
+
 async function loadRewards() {
-  if (loadingRewards || rewards || !savedRules) return;
+  if (rewardAccess !== 'granted' || loadingRewards || rewards?.length || !savedRules) return;
   loadingRewards = true;
-  $('loadRewards').hidden = true;
-  $('rewardStatus').textContent = $('rules').dataset.loading;
+  showRewardStatus('loading');
   try {
     const data = await request('/api/rewards');
+    if (rewardAccess !== 'granted') return;
     rewards = data.rewards;
+    if (!rewards.length) {
+      showRewardStatus('empty');
+      return;
+    }
     for (const [picker] of rewardBindings) {
       const select = $(picker);
       select.replaceChildren(select.options[0], ...rewards.map(reward =>
@@ -123,10 +154,11 @@ async function loadRewards() {
         updateRulesDisplay();
       };
     }
-    $('rewardStatus').textContent = '';
+    showRewardStatus('');
   } catch (error) {
-    $('rewardStatus').textContent = error.message;
-    $('loadRewards').hidden = false;
+    if (rewardAccess === 'granted') {
+      showRewardStatus(error.status === 401 ? 'reconnect' : error.code || 'unavailable');
+    }
   } finally {
     loadingRewards = false;
   }
@@ -169,8 +201,8 @@ async function refresh() {
         $('legacyRulesNotice').hidden = savedRules.trigger_mode !== 'legacy';
         $('saveRules').disabled = false;
         updateRulesDisplay();
-        if (!$('reward-rules').hidden && (savedRules.reward_id || savedRules.fries_reward_id)) void loadRewards();
       }
+      updateRewardAccess(data);
       $('queue').replaceChildren();
       for (const item of data.queue) {
         const row = document.createElement('li');
@@ -209,7 +241,9 @@ async function refresh() {
       const listenerLabels = {disabled:'Listening off',stopping:'Stopping subscriptions',sync_pending:'Waiting to sync',listening:'Twitch events listening',missing_permission:'Authorize event permissions, then wait for sync',reconnect_required:'Reconnect Twitch',authorization_unavailable:'Checking authorization · retrying',service_unavailable:'Twitch unavailable · retrying',subscription_conflict:'Subscription conflict · needs operator review',rate_limited:'Twitch rate limit · retrying',no_rules:'Select at least one trigger rule',pending_or_attention:'Waiting for Twitch verification · if persistent, stop and re-enable listening',subscription_revoked:'Subscription revoked · review Twitch permissions'};
       $('listenerStatus').textContent = data.events_available ? (listenerLabels[data.event_listener.message] || 'Checking listener') : 'Live events are not enabled on this server.';
       $('eventAuthorize').hidden = !data.events_available;
-      $('listenerToggle').disabled = !data.events_available && !listenerEnabled;
+      $('listenerToggle').disabled = !listenerEnabled && (!data.events_available ||
+        !data.event_permissions?.length || data.authorization.state === 'reconnect_required');
+      $('listenerSetup').hidden = !data.events_available || listenerEnabled;
       $('listenerToggle').textContent = listenerEnabled ? 'Stop listening' : 'Enable listening';
     }
   } catch (error) {
@@ -220,6 +254,7 @@ async function refresh() {
   }
 }
 if (!overlay) {
+  $('authorizationCancelled').hidden = new URLSearchParams(location.search).get('authorization') !== 'cancelled';
   $('publicRegistration').onchange = async event => {
     const toggle = event.currentTarget;
     const status = $('registrationStatus');

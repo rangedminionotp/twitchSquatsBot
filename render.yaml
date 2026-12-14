@@ -20,5 +20,7 @@ services:
         generateValue: true
       - key: CLOUD_COMMUNITY_OWNER_ID
         sync: false
+      - key: CLOUD_EVENTSUB_SECRET
+        generateValue: true
       - key: CLOUD_ENABLE_EVENTS
-        value: '0'
+        value: '1'

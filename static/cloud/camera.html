@@ -3,16 +3,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{pageTitle}}</title>
+<link rel="icon" type="image/png" href="/assets/exerfries-logo.png?v=glow">
 <link rel="stylesheet" href="/static/capture/camera.css">
+<link rel="stylesheet" href="/static/control/css/tokens.css">
+<link rel="stylesheet" href="/static/control/css/components.css">
+<link rel="stylesheet" href="/static/control/css/layout.css">
+<link rel="stylesheet" href="/assets/cloud.css">
 <link rel="stylesheet" href="/assets/camera.css">
+<script type="module" src="/assets/react/app.js"></script>
 <body class="cloud-studio" data-mirror-preview="true">
+<div id="account-topbar-root" class="shell react-console" data-page-label="{{title}}"></div>
 <div class="camera-studio">
-  <header class="studio-header">
-    <span><img src="/static/control/mascot.png" alt="">{{header}}</span>
-    <a href="/dashboard">{{consoleLink}}</a>
-  </header>
   <main class="studio-main">
-    <div class="studio-row studio-heading"><h1>{{title}}</h1><button type="button" id="settings">{{settingsButton}}</button></div>
+    <header class="account-header studio-heading">
+      <a id="backToLive" href="/dashboard" class="account-back" aria-label="{{dashboardLink}}" title="{{dashboardLink}}" data-capture-label="{{captureLink}}">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>
+      </a>
+      <h1>{{title}}</h1>
+      <button type="button" id="settings">{{settingsButton}}</button>
+    </header>
     <div class="stage">
       <video id="video" autoplay muted playsinline></video>
       <div class="studio-guide" aria-hidden="true"></div>

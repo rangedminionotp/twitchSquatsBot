@@ -145,14 +145,14 @@ body.account-settings-shell { background:#151419; }
   background:#131315;
 }
 .account-header { display:flex; align-items:center; justify-content:flex-start; gap:8px; }
-.account-page a.account-back {
+.account-header a.account-back {
   display:grid;
   place-items:center;
   flex:0 0 44px;
   height:44px;
   margin-inline-start:-10px;
   border-radius:9px;
-  color:var(--accent);
+  color:var(--accent, #d1b6ff);
 }
 .account-back:hover, .account-back:focus-visible { background:#2d2538; }
 .account-sidebar { top:112px; }

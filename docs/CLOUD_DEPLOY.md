@@ -1,4 +1,24 @@
-# Small invite-only cloud beta: deployment runbook
+# Cloud deployment
+
+## Render
+
+Sync the existing Blueprint in `render.yaml`. Keep the persistent disk and
+encryption key unchanged. Render generates a separate `CLOUD_EVENTSUB_SECRET`
+for the HTTPS webhook at `/eventsub`. Keep that secret stable across releases.
+Deploy the matching code revision manually if automatic deploys are off.
+
+Normal login requests identity only. Each broadcaster opens **Account settings
+→ Reward rules → Authorize Twitch**, chooses their own custom rewards, saves
+the rules, then selects **Live events → Enable listening**. Wait for verification
+before testing. Stopping listening blocks new events for that channel. Signing
+out alone leaves the listener running. Avoid running a second local listener
+for the same channel and counter.
+
+If Twitch rejects the reward list, check the broadcaster's Affiliate or Partner
+status and Channel Points settings. An empty list means the channel should
+create a custom reward first. Never paste tokens into logs or support requests.
+
+## Alternative invite-only cloud beta
 
 No infrastructure has been created. This is a template, not a verified production
 deployment. Local port 8080 must never be exposed. Keep one Python process/instance.

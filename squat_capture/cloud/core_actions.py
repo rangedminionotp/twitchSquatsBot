@@ -2,6 +2,7 @@
 from squat_capture.cloud.community import CommunityConflict
 from squat_capture.cloud.rep_rules import ChallengeConflict, DailyLimitReached
 from squat_capture.cloud.reward_rates import save_reward_rates
+from squat_capture.cloud.subscriptions import SCOPES, desired
 
 
 def action_error(error):
@@ -21,9 +22,15 @@ def register_core_actions(actions, settings, store, challenges, donations, commu
 
     def listener(session, payload, _token):
         uid = session['user_id']
-        available = settings.enable_events or (settings.local_eventsub and uid == settings.community_owner_id)
-        if payload['enabled'] is True and not available:
-            return 409, {'error': 'Live events are not enabled for this account'}, False
+        if payload['enabled'] is True:
+            if not settings.events_for(uid):
+                return 409, {'error': 'Live events are not enabled for this account'}, False
+            kinds = desired(store.rules(uid), store.interactions.has_bindings(uid))
+            if not kinds:
+                return 409, {'error': 'Save at least one trigger in Reward rules first.'}, False
+            _, credentials = store.credential_snapshot(uid)
+            if not {SCOPES[k] for k in kinds}.issubset(credentials.get('scopes') or []):
+                return 403, {'code': 'authorize', 'error': 'Authorize Twitch before enabling listening.'}, False
         store.enable_listener(uid, payload['enabled'])
         return 200, {'listener': store.listener(uid)}, False
 

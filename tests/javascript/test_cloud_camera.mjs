@@ -5,9 +5,14 @@ import {readFile} from 'node:fs/promises';
 import {Outbox} from '../../static/cloud/capture-core.mjs';
 const source=await readFile(new URL('../../static/cloud/camera.js',import.meta.url),'utf8');
 const core=await readFile(new URL('../../static/cloud/capture-core.mjs',import.meta.url),'utf8');
+const captions=await readFile(new URL('../../static/cloud/resourceProvider/cameraCapture.js',import.meta.url),'utf8');
 const elements=new Map(), intervals=[];
+const classes=new Set();
+const classList={toggle(name,on){if(on)classes.add(name);else classes.delete(name);}};
 function element(id){
   if(!elements.has(id)) elements.set(id,{id,textContent:'',value:'',disabled:false,hidden:false,tagName:'BUTTON',readyState:2,currentTime:0,
+    closest(selector){assert.equal(selector,'.stage');return {classList};},close(){},
+    dataset:{},setAttribute(name,value){this[name]=value;},
     replaceChildren(){},async play(){},addEventListener(){}});
   return elements.get(id);
 }
@@ -20,7 +25,8 @@ const stream={getTracks:()=>[track],getVideoTracks:()=>[track]};
 const requests=[];
 const context=vm.createContext({console,localStorage:storage,isSecureContext:true,crypto:{randomUUID:()=> 'page'},performance:{now:()=>1000},
   AbortSignal,setTimeout,clearTimeout,Option:function(label,value){this.value=value;},confirm:()=>true,
-  document:{getElementById:element,body:{classList:{toggle(){}}},addEventListener(){},hidden:false},
+  URLSearchParams,location:{search:'?from=capture'},
+  document:{getElementById:element,body:{classList},addEventListener(){},hidden:false},
   window:{addEventListener(){}},setInterval:fn=>intervals.push(fn),requestAnimationFrame(){},
   navigator:{mediaDevices:{enumerateDevices:async()=>[],getUserMedia:async()=>{if(!permission)throw {name:'NotAllowedError'};return stream;}}},
   fetch:async(path,options)=>{
@@ -39,11 +45,24 @@ const context=vm.createContext({console,localStorage:storage,isSecureContext:tru
   },mockLoad:async()=>{if(modelFails)throw Error('model failed');return {detectForVideo:()=>({landmarks:[]})};}
 });
 const main=new vm.SourceTextModule(source,{context});
-await main.link(async name=>new vm.SourceTextModule(name.includes('capture-core')?core:'export const loadPose=globalThis.mockLoad;',{context}));
+const modules={
+  './capture-core.mjs':core,
+  './resourceProvider/cameraCapture.js':captions,
+  './pose.mjs':'export const loadPose=globalThis.mockLoad;',
+  '/static/capture/feed-publisher.js':'export function publishCamera(){}',
+};
+await main.link(async name=>new vm.SourceTextModule(modules[name],{context}));
+element('backToLive').dataset.captureLabel='Back to capture settings';
 await main.evaluate();
+assert.equal(element('backToLive').href,'/account#capture');
+assert.equal(element('backToLive')['aria-label'],'Back to capture settings');
 assert.equal(element('start').disabled,false);
 await element('start').onclick(); assert.match(element('status').textContent,/permission denied/);
 permission=true; await element('start').onclick(); assert.equal(element('stop').disabled,false);
+element('hide').onclick();
+assert.ok(classes.has('clean') && classes.has('studio-active'));
+element('show').onclick();
+assert.ok(!classes.has('clean') && classes.has('studio-active'));
 await element('capture').onclick(); assert.match(element('status').textContent,/model failed/);
 modelFails=false; await element('capture').onclick(); assert.equal(element('capture').disabled,true);
 element('webcam').onclick(); assert.match(element('hint').textContent,/not counting/);

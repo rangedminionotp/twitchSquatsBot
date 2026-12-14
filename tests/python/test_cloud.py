@@ -17,6 +17,7 @@ if Fernet:
     from squat_capture.cloud.store import Store, digest
     from squat_capture.cloud.server import Settings, make_handler, ThreadingHTTPServer
     from squat_capture.cloud.oauth import TwitchOAuth
+    from squat_capture.cloud.twitch_data import TwitchData
     from squat_capture.cloud.community import Community
 
 
@@ -273,6 +274,77 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.call('/api/listener','POST',self.a,{'enabled':0})[0],400)
         self.assertEqual(self.call('/api/listener','POST',self.a,{'enabled':False,'user_id':'22'})[0],400)
 
+    def event_service(self):
+        from dataclasses import replace
+        from squat_capture.cloud.twitch_data import TwitchData
+        self.production()
+        self.settings = replace(self.settings, enable_events=True, eventsub_secret='s'*40)
+        self.oauth.authorize_url.side_effect = TwitchOAuth('client', 'secret', self.settings.origin+'/auth/callback').authorize_url
+        tokens = Mock()
+        tokens.check.return_value = 'connected'
+        data = TwitchData(self.store, tokens, 'client')
+        data.refresh_avatar = Mock()
+        self.server.RequestHandlerClass = make_handler(self.settings, self.store, self.oauth, tokens, data)
+        return tokens
+
+    def test_opt_in_returns_to_rewards_and_plain_login_keeps_channel_grant(self):
+        self.event_service()
+        self.assertIn(b'id="rewardAuthorize"', self.call('/account', token=self.b)[1])
+        permissions = {'channel:read:redemptions', 'channel:read:subscriptions', 'bits:read'}
+        status, _, headers = self.call('/auth/twitch?events=1&return=rewards', token=self.b)
+        self.assertEqual(status, 303)
+        query = parse_qs(urlsplit(dict(headers)['Location']).query)
+        self.assertEqual(set(query['scope'][0].split()), permissions)
+        cookie = dict(headers)['Set-Cookie'].split(';')[0]
+        self.oauth.exchange.return_value = ({'user_id':'22','login':'bob'},
+                                            {'access_token':'GRANTED','scopes':sorted(permissions)})
+        status, _, headers = self.call('/auth/callback?code=test&state='+query['state'][0], headers={'Cookie':cookie})
+        self.assertEqual((status,dict(headers)['Location']), (303,'/account#reward-rules'))
+        self.assertFalse(self.store.listener('22')['enabled'])
+        self.assertNotIn('scope', parse_qs(urlsplit(dict(self.call('/auth/twitch')[2])['Location']).query))
+        login = self.twitch_callback('22')
+        self.assertEqual(self.store.credential_snapshot('22')[1]['access_token'], 'GRANTED')
+        self.assertEqual(self.call('/api/listener','POST',login,{'enabled':True})[0],200)
+        self.assertTrue(self.store.listener('22')['enabled'])
+        self.assertFalse(self.store.listener('11')['enabled'])
+        self.assertEqual(self.call('/api/listener','POST',self.a,{'enabled':True})[0],403)
+        self.assertFalse(self.store.listener('11')['enabled'])
+        self.assertEqual(self.call('/api/listener','POST',login,{'enabled':False})[0],200)
+        self.assertEqual(self.store.profile('22')['owed'], 0)
+
+    def test_event_grant_cancellation_and_fixed_return(self):
+        self.event_service()
+        _, _, headers = self.call('/auth/twitch?events=1&return=https://example.org', token=self.a)
+        state = parse_qs(urlsplit(dict(headers)['Location']).query)['state'][0]
+        cookie = dict(headers)['Set-Cookie'].split(';')[0] + '; __Host-sc_session='+self.a
+        status, _, headers = self.call('/auth/callback?error=access_denied&state='+state, headers={'Cookie':cookie})
+        self.assertEqual((status,dict(headers)['Location']), (303,'/account?authorization=cancelled#live-events'))
+        self.oauth.exchange.assert_not_called()
+        self.assertFalse(self.store.listener('11')['enabled'])
+        self.assertEqual(self.call('/auth/callback?code=test&state='+state,headers={'Cookie':cookie})[0],400)
+
+    def test_rewards_errors_and_tenant_isolation(self):
+        from urllib.error import HTTPError
+        self.assertEqual(json.loads(self.call('/api/rewards', token=self.a)[1])['code'], 'disabled')
+        tokens = self.event_service()
+        self.assertEqual(self.call('/api/rewards')[0], 401)
+        viewer = self.store.login({'user_id':'22','login':'bob'}, {}, role='viewer')
+        self.assertEqual(self.call('/api/rewards',token=viewer)[0], 403)
+        self.store.login({'user_id':'22','login':'bob'}, {'access_token':'TEST-B','scopes':['channel:read:redemptions']})
+        with patch('squat_capture.cloud.twitch_data.json_request',return_value={'data':[]}) as request:
+            self.assertEqual(json.loads(self.call('/api/rewards',token=self.a)[1])['code'],'authorize')
+            request.assert_not_called()
+            self.assertEqual(json.loads(self.call('/api/rewards?broadcaster_id=11',token=self.b)[1]),{'rewards':[]})
+            self.assertIn('broadcaster_id=22',request.call_args.args[0])
+            for code,status,reason in [(401,403,'reconnect'),(403,403,'ineligible'),(429,429,'limited'),(500,502,'unavailable')]:
+                request.side_effect = HTTPError('url',code,'PRIVATE',{},None)
+                result, raw, _ = self.call('/api/rewards',token=self.b)
+                self.assertEqual((result,json.loads(raw)['code']), (status,reason))
+                self.assertNotIn(b'PRIVATE',raw)
+            for state,reason in [('reconnect_required','reconnect'),('temporarily_unavailable','unavailable')]:
+                tokens.check.return_value = state
+                self.assertEqual(json.loads(self.call('/api/rewards',token=self.b)[1])['code'],reason)
+
     def test_eventsub_disabled_without_server_secret(self):
         self.assertEqual(self.call('/eventsub','POST',body={})[0],503)
 
@@ -324,9 +396,16 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertIn(b'Capture challenge',body)
         self.assertIn(b'Camera Studio',body)
+        self.assertIn(b'id="account-topbar-root" class="shell react-console"',body)
+        self.assertIn(b'src="/assets/react/app.js"',body)
+        self.assertIn(b'id="backToLive" href="/dashboard" class="account-back"',body)
+        self.assertIn(b'href="/assets/exerfries-logo.png?v=glow"',body)
+        self.assertNotIn(b'class="studio-header"',body)
+        self.assertIn(b'href="/camera?from=capture"',self.call('/account',token=self.a)[1])
         self.assertEqual(self.call('/static/capture/camera.css')[0],200)
         camera_policy = dict(headers)['Content-Security-Policy']
         self.assertIn('wasm-unsafe-eval',camera_policy)
+        self.assertIn("img-src 'self' https://static-cdn.jtvnw.net",camera_policy)
         self.assertNotIn("'unsafe-eval'",camera_policy)
         self.assertIn('camera=(self)',dict(headers)['Permissions-Policy'])
         _, _, headers = self.call('/')
@@ -643,6 +722,27 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.store.credential_snapshot('33')[1]['access_token'],'ADMIN')
         self.store.login({'user_id':'33','login':'renamed'}, {'access_token':'NEW-VIEWER'}, role='viewer')
         self.assertEqual(self.store.credential_snapshot('33')[1]['access_token'],'ADMIN')
+
+    def test_avatar_ready_on_login_and_retained_after_profile_timeout(self):
+        self.production()
+        client = TwitchData(self.store, Mock(), 'client')
+        self.server.RequestHandlerClass = make_handler(self.settings, self.store, self.oauth, twitch_data=client)
+        avatar = 'https://static-cdn.jtvnw.net/jtv_user_pictures/avatar.png'
+        with patch('squat_capture.cloud.twitch_data.json_request', side_effect=[
+            {'data':[{'id':'33','profile_image_url':avatar}]}, TimeoutError(),
+            {'data':[{'id':'44','profile_image_url':'https://other.example/avatar.png'}]},
+        ]) as get:
+            for _ in range(2):
+                friend = self.twitch_callback('33')
+                status, body, _ = self.call('/api/me', token=friend)
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(body)['user']['avatar_url'], avatar)
+                self.assertNotIn(b'Bearer ', body)
+                self.assertEqual(get.call_args.args[0], 'https://api.twitch.tv/helix/users?id=33')
+                self.assertEqual(get.call_args.kwargs['timeout'], 2)
+            self.twitch_callback('44')
+            self.assertEqual(self.store.profile('44')['avatar_url'], '')
+        self.assertEqual(self.store.profile('11')['avatar_url'], '')
 
     def test_oauth_callback_browser_binding_and_cookie(self):
         status,_,headers = self.call('/auth/twitch')

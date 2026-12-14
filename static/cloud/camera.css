@@ -1,5 +1,18 @@
 *, *::before, *::after { box-sizing:border-box; }
-.cloud-studio a { color:#cdb6f5; }
+.cloud-studio { background:#151419; }
+.cloud-studio #account-topbar-root { display:block; }
+.cloud-studio.clean #account-topbar-root { display:none; }
+.cloud-studio .camera-studio { font-size:16px; line-height:1.45; color:#f8f5ff; }
+.cloud-studio .camera-studio dialog a { color:#cdb6f5; }
+.cloud-studio:not(.clean) .studio-main { margin-block-start:56px; }
+.cloud-studio .studio-heading { flex-wrap:nowrap; }
+.cloud-studio .studio-heading h1 { font-size:36px; line-height:1.5; letter-spacing:-.04em; }
+.cloud-studio .studio-heading #settings { margin-inline-start:auto; }
+@media (max-width:760px) {
+  .cloud-studio:not(.clean) .studio-main { margin-block-start:32px; max-width:calc(100% - 32px); }
+  .cloud-studio .studio-heading h1 { font-size:clamp(22px,6vw,28px); line-height:1.2; }
+}
+.cloud-studio :is(#status, #recovery p, dialog p) { margin-block:1em; }
 .cloud-studio .stage > video { position:absolute; inset:0; width:100%; height:100%; }
 .cloud-studio .studio-empty button { background:#281e39; color:white; border-color:transparent; }
 .cloud-studio:not(.clean) .camera-tracking-status { min-height:46px; }

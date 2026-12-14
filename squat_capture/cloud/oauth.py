@@ -4,11 +4,21 @@ from urllib.request import Request, urlopen
 import json
 
 
-def json_request(url, data=None, headers=None):
+def json_request(url, data=None, headers=None, *, timeout=15):
     request = Request(url, data=urlencode(data).encode() if data is not None else None,
                       headers=headers or {})
-    with urlopen(request, timeout=15) as response:
+    with urlopen(request, timeout=timeout) as response:
         return json.load(response)
+
+
+def validated_scopes(identity):
+    """A login without optional permissions grants no scopes."""
+    scopes = identity.get('scopes')
+    if scopes is None:
+        return []
+    if not isinstance(scopes, list) or not all(isinstance(scope, str) for scope in scopes):
+        raise ValueError('Invalid validation response')
+    return scopes
 
 
 class TwitchOAuth:
@@ -30,7 +40,7 @@ class TwitchOAuth:
         if identity.get('client_id') != self.client_id or not identity.get('user_id') or not identity.get('login'):
             raise ValueError('Token identity validation failed')
         return identity, {**{key: tokens[key] for key in ('access_token', 'refresh_token', 'expires_in')},
-                          'scopes': identity.get('scopes', [])}
+                          'scopes': validated_scopes(identity)}
 
     def validate(self, access_token):
         return json_request('https://id.twitch.tv/oauth2/validate',

@@ -7,6 +7,7 @@ from squat_capture.cloud.registration import RegistrationDenied
 from squat_capture.cloud.challenge_types import CHALLENGE_TEMPLATES
 from squat_capture.cloud.store import SESSION_SECONDS
 from squat_capture.cloud.subscriptions import SCOPES
+from squat_capture.cloud.twitch_data import RewardError
 from squat_capture.control_panel import REACT_URL, react_page
 from squat_capture.ui_templates import render_view
 
@@ -35,8 +36,12 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                 self.reply(200,{'ok':True})
             except Exception:self.reply(503,{'ok':False})
         elif path == '/auth/twitch':
-            state, binding = store.start_oauth('admin')
-            events = settings.events_available and parse_qs(parsed.query).get('events') == ['1']
+            query = parse_qs(parsed.query)
+            events = settings.events_available and query.get('events') == ['1']
+            purpose = 'admin'
+            if events:
+                purpose = 'rewards' if query.get('return') == ['rewards'] else 'events'
+            state, binding = store.start_oauth(purpose)
             target = oauth.authorize_url(state, events=True) if events else oauth.authorize_url(state)
             self.redirect(target, [self.cookie_header(state_cookie, binding, 600)])
         elif path == '/viewer/login':
@@ -50,14 +55,25 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             if not purpose:
                 self.reply(400, {'error': 'Invalid or expired login. Start again.'}, headers=[clear])
                 return
+            destination = {'events': '/account#live-events', 'rewards': '/account#reward-rules',
+                           'admin': '/dashboard', 'viewer': '/viewer'}[purpose]
             if 'error' in query or not query.get('code'):
+                if purpose in ('events', 'rewards') and store.session(self.cookie(session_cookie)):
+                    self.redirect(destination.replace('#', '?authorization=cancelled#'), [clear])
+                    return
                 self.reply(400, {'error': 'Authorization was not completed. Start again.'}, headers=[clear])
                 return
+            preserve = SCOPES.values() if purpose == 'admin' and settings.events_available else ()
+            if purpose in ('events', 'rewards'):
+                purpose = 'admin'
             try:
                 identity, tokens = oauth.exchange(query['code'][0])
-                token = store.login(identity, tokens, role=purpose, check_admission=registration.check)
+                token = store.login(identity, tokens, role=purpose, check_admission=registration.check,
+                                    preserve_scopes=preserve)
                 if token_service:
                     token_service.invalidate(identity['user_id'])
+                if purpose == 'admin' and twitch_data:
+                    twitch_data.refresh_avatar(identity['user_id'], login_token=tokens['access_token'])
             except RegistrationDenied:
                 if settings.public_registration:
                     self.redirect('/', [clear])
@@ -69,7 +85,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                 self.reply(502, {'error': 'Twitch login failed. Please retry.'}, headers=[clear])
                 return
             store.logout(self.cookie(session_cookie))
-            self.redirect('/viewer' if purpose == 'viewer' else '/dashboard',
+            self.redirect(destination,
                           [clear, self.cookie_header(session_cookie, token, SESSION_SECONDS)])
         elif path == '/api/me':
             session = store.session(self.cookie(session_cookie))
@@ -94,7 +110,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                              'camera_feed_url': camera_feed.link(session['user_id']),
                              'rules': store.rules(session['user_id']), 'queue': store.queue(session['user_id']),
                              'stage': 'event-subscription-lifecycle', 'event_listener': store.listener(session['user_id']),
-                             'events_available': settings.enable_events or (settings.local_eventsub and session['user_id'] == settings.community_owner_id),
+                             'events_available': settings.events_for(session['user_id']),
                              'challenge': challenges.state(session['user_id']),
                              'interactions': store.interactions.snapshot(session['user_id']),
                              'challenge_templates': {key: template.public() for key, template in CHALLENGE_TEMPLATES.items()},
@@ -135,13 +151,17 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                 self.reply(401, {'error':'Login required'})
             elif session['role'] != 'admin':
                 self.reply(403, {'error':'Broadcaster access required'})
+            elif not settings.events_for(session['user_id']):
+                self.reply(503, {'code':'disabled', 'error':'Live events are not enabled for this account.'})
             elif not twitch_data:
-                self.reply(503, {'error':'Twitch data service unavailable'})
+                self.reply(503, {'code':'unavailable', 'error':'Twitch data service unavailable'})
             else:
                 try:
                     self.reply(200, {'rewards':twitch_data.rewards(session['user_id'])})
+                except RewardError as error:
+                    self.reply(error.status, {'code':error.code, 'error':str(error)})
                 except Exception:
-                    self.reply(502, {'error':'Could not load rewards. Check event permissions, Twitch connection and Channel Points eligibility.'})
+                    self.reply(502, {'code':'unavailable', 'error':'Could not reach Twitch. Try again shortly.'})
         elif path == '/api/capture/run':
             session = store.session(self.cookie(session_cookie))
             if not session:

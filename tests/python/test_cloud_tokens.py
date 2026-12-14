@@ -47,6 +47,18 @@ class TokenTests(unittest.TestCase):
         restarted.check('11')
         self.assertEqual(self.oauth.validate.call_count,3)
 
+    def test_identity_only_login_has_no_extra_permissions(self):
+        for scopes in (None, [], 'missing'):
+            self.oauth.validate.return_value = {**self.identity, 'scopes':scopes}
+            if scopes == 'missing':
+                del self.oauth.validate.return_value['scopes']
+            self.service.invalidate('11')
+            self.assertEqual(self.service.check('11'), 'connected')
+            self.assertEqual(self.store.credential_snapshot('11')[1]['scopes'], [])
+        self.oauth.validate.return_value = {**self.identity, 'scopes':'bits:read'}
+        self.service.invalidate('11')
+        self.assertEqual(self.service.check('11'), 'temporarily_unavailable')
+
     def test_401_refreshes_and_persists_rotation(self):
         self.oauth.validate.side_effect = [http_error(401),self.identity]
         self.assertEqual(self.service.check('11'),'connected')

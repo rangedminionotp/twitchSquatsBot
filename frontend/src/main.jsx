@@ -67,7 +67,7 @@ function OverlayApp({route}) {
 }
 
 const accountTopbar = document.getElementById('account-topbar-root');
-if (accountTopbar) createRoot(accountTopbar).render(<CloudAccountTopbar/>);
+if (accountTopbar) createRoot(accountTopbar).render(<CloudAccountTopbar pageLabel={accountTopbar.dataset.pageLabel}/>);
 
 const mount = document.getElementById('react-root');
 const route = resolveRoute(location.pathname, mount?.dataset.surface, location.search);

@@ -12,7 +12,22 @@ function CatLogo({cloud}) {
   </svg>;
 }
 
-export function ConsoleTopbar({page, account, onNavigate, onDisconnect, busy, base, sections = consoleSections, signOut = false, authorization, eventsAvailable, onRetry}) {
+function TwitchAvatar({src, className}) {
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState('loading');
+  useEffect(() => {
+    if (state !== 'failed' || attempt >= 3) return;
+    const timer = setTimeout(() => {
+      setState('loading');
+      setAttempt(previous => previous + 1);
+    }, 3000 * 2 ** attempt);
+    return () => clearTimeout(timer);
+  }, [state, attempt]);
+  return <img key={attempt} className={className} src={src} alt="" referrerPolicy="no-referrer"
+    hidden={state !== 'ready'} onLoad={() => setState('ready')} onError={() => setState('failed')}/>;
+}
+
+export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, onNavigate, onDisconnect, busy, base, sections = consoleSections, signOut = false, authorization, eventsAvailable, onRetry}) {
   const primarySections = Object.entries(sections).filter(([id]) => id !== 'settings');
   const primaryPage = signOut && page === 'settings' ? 'live' : page;
   const {connected, username, avatar} = account;
@@ -56,11 +71,11 @@ export function ConsoleTopbar({page, account, onNavigate, onDisconnect, busy, ba
       <div className="header-actions">
         <details className="account-dropdown" ref={menu} onKeyDown={event => { if (event.key === 'Escape' && menu.current.open) { event.preventDefault(); menu.current.open = false; toggle.current.focus(); } }}>
           <summary ref={toggle} aria-label={copy.accountMenuLabel}><span className={`connection-pill${verified ? ' online' : ''}`}>
-            {connected && avatar?.startsWith('https://') && <img className="header-twitch-avatar" src={avatar} alt="" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }}/>}<span>{accountName || (connected ? copy.connectedStatus : copy.accountFallback)}</span><span className="dot" aria-hidden="true"/>
+            {connected && avatar?.startsWith('https://') && <TwitchAvatar key={avatar} className="header-twitch-avatar" src={avatar}/>}<span>{accountName || (connected ? copy.connectedStatus : copy.accountFallback)}</span><span className="dot" aria-hidden="true"/>
           </span></summary>
           <div className="account-dropdown-panel">
             <div className="account-dropdown-profile"><span className="account-dropdown-initial" aria-hidden="true">{(username?.[0] || 'T').toUpperCase()}</span>
-              {avatar?.startsWith('https://') && <img src={avatar} alt="" referrerPolicy="no-referrer" hidden onLoad={event => { event.currentTarget.hidden = false; }} onError={event => { event.currentTarget.hidden = true; }}/>}
+              {avatar?.startsWith('https://') && <TwitchAvatar key={avatar} src={avatar}/>}
               <div><strong>{accountName || copy.accountFallback}</strong><small>{connectionStatus}</small></div>
             </div>
             <div className="account-dropdown-actions"><button type="button" aria-current={!signOut && page === 'settings' ? 'page' : undefined} onClick={() => { menu.current.open = false; if (signOut) location.assign(cloudLinks.settings); else onNavigate('settings'); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l1-2h4l1 2 2 1 2-.2 2 3.5-1.5 2v3.4l1.5 2-2 3.5-2-.2-2 1-1 2h-4l-1-2-2-1-2 .2-2-3.5 1.5-2v-3.4L3 8.3l2-3.5 2 .2z"/><circle cx="12" cy="12" r="3"/></svg>{copy.settingsButton}</button>
@@ -76,7 +91,7 @@ export function ConsoleTopbar({page, account, onNavigate, onDisconnect, busy, ba
       </div>
     </header>
     <div className="react-console-mobile-nav"><select className="control" aria-label={copy.navigationSelectorLabel} value={primaryPage} onChange={event => onNavigate(event.target.value)}>
-      {primaryPage === '' && <option value="" hidden>{copy.settingsButton}</option>}
+      {primaryPage === '' && <option value="" hidden>{pageLabel}</option>}
       {(signOut ? primarySections : Object.entries(sections)).map(([id,title]) => <option key={id} value={id}>{title}</option>)}
     </select></div>
   </>;

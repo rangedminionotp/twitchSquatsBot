@@ -3,7 +3,7 @@ import {cloudLinks, consoleSectionHref} from '../navigation.js';
 import {ConsoleTopbar} from './ConsoleTopbar.jsx';
 import {useCloudConsole} from './useCloudConsole.js';
 
-export function CloudAccountTopbar() {
+export function CloudAccountTopbar({pageLabel}) {
   const {snapshot, busy, mutate, refresh} = useCloudConsole();
   const account = {
     connected: !!snapshot,
@@ -12,7 +12,7 @@ export function CloudAccountTopbar() {
     canDisconnect: !!snapshot,
   };
 
-  return <ConsoleTopbar page="" account={account} base={cloudLinks.console} sections={copy.sections}
+  return <ConsoleTopbar page="" pageLabel={pageLabel} account={account} base={cloudLinks.console} sections={copy.sections}
     signOut busy={busy} authorization={snapshot?.authorization?.state}
     eventsAvailable={snapshot?.events_available} onRetry={refresh}
     onDisconnect={() => mutate('/api/logout', {})}

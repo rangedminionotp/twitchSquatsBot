@@ -25,6 +25,9 @@ class Settings:
     def events_available(self):
         return self.enable_events or self.local_eventsub
 
+    def events_for(self, uid):
+        return self.enable_events or (self.local_eventsub and uid == self.community_owner_id)
+
     def __post_init__(self):
         url = urlsplit(self.origin)
         if not url.hostname or url.username or url.password or url.path or url.query or url.fragment:

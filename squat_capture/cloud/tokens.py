@@ -3,6 +3,8 @@ import threading
 import time
 from urllib.error import HTTPError
 
+from squat_capture.cloud.oauth import validated_scopes
+
 
 class TokenService:
     def __init__(self, store, oauth, clock=time.monotonic):
@@ -62,10 +64,9 @@ class TokenService:
                 if identity.get('client_id') != self.oauth.client_id or identity.get('user_id') != uid:
                     return self.revoke(uid, previous)
                 expires = identity.get('expires_in')
-                scopes = identity.get('scopes')
-                if type(expires) is not int or expires < 0 or not isinstance(scopes,list) or not all(isinstance(s,str) for s in scopes):
+                if type(expires) is not int or expires < 0:
                     raise ValueError('Invalid validation response')
-                tokens['scopes'] = scopes
+                tokens['scopes'] = validated_scopes(identity)
                 tokens['expires_in'] = expires
                 if not self.store.save_credentials_if_current(uid,previous,tokens,'connected'):
                     self.next_check[uid] = 0

@@ -14,6 +14,7 @@
   </a>
   <h1>{{accountTitle}}</h1>
 </header>
+<p id="authorizationCancelled" role="status" hidden>{{authorizationCancelled}}</p>
 <section id="login" hidden><h2>{{loginTitle}}</h2><p>{{loginDescription}}</p><a class="button" href="/auth/twitch">{{loginButton}}</a></section>
 <div id="account" class="account-layout" hidden>
   <nav class="account-sidebar" aria-label="{{sidebarLabel}}">
@@ -67,6 +68,7 @@
     <li>{{bitsPermission}} <span id="permissionBits"></span></li>
     <li>{{pointsPermission}} <span id="permissionPoints"></span></li>
   </ul>
+  <p>{{permissionsDescription}}</p>
   <a id="eventAuthorize" class="button" href="/auth/twitch?events=1" hidden>{{authorizeButton}}</a>
 </div>
 <div class="account-block">
@@ -76,6 +78,13 @@
   </section>
   <section class="account-panel" id="reward-rules" data-account-panel="reward-rules" aria-label="{{rulesNav}}" hidden>
 <h2>{{rulesNav}}</h2>
+<div class="account-block" id="rewardAccess" hidden>
+  <p id="rewardStatus" role="status" data-disabled="{{eventsDisabled}}" data-authorize="{{rewardPermissionHelp}}"
+     data-reconnect="{{rewardReconnectHelp}}" data-ineligible="{{rewardEligibilityHelp}}" data-limited="{{rewardRateHelp}}"
+     data-empty="{{rewardEmptyHelp}}" data-unavailable="{{rewardUnavailableHelp}}" data-loading="{{loadingRewardsLabel}}"></p>
+  <a id="rewardAuthorize" class="button" href="/auth/twitch?events=1&amp;return=rewards" hidden>{{authorizeButton}}</a>
+  <button id="loadRewards" type="button" hidden>{{retryRewardsButton}}</button>
+</div>
 <p id="legacyRulesNotice" hidden>{{legacyRulesNotice}}</p>
 <form id="rules" data-bound-reward="{{boundRewardLabel}}" data-loading="{{loadingRewardsLabel}}" data-missing-fries="{{missingFriesLabel}}" data-saved="{{rulesSavedLabel}}">
   <div class="account-block">
@@ -142,17 +151,16 @@
     </div>
     <p id="rewardDailyLimitHelp">{{rewardDailyLimitHelp}}</p>
   </details>
-  <p id="rewardStatus" role="status"></p>
-  <button id="loadRewards" type="button" hidden>{{retryRewardsButton}}</button>
   <button id="chooseExtraRewards" type="button" hidden>{{chooseExtraRewardsButton}}</button>
   <div class="account-row account-rules-actions">
     <p id="rulesMessage" role="status">{{rulesApplyNote}}</p>
     <button id="saveRules" type="submit" disabled>{{saveChangesButton}}</button>
   </div>
+  <a id="listenerSetup" href="#live-events" hidden>{{listenerSetupLabel}}</a>
 </form>
   </section>
   <section class="account-panel" id="capture" data-account-panel="capture" aria-label="{{captureNav}}" hidden>
-<h2>{{queueTitle}}</h2><p>{{queueDescription}}</p><a class="button" href="/camera" target="_blank" rel="noopener">{{cameraLink}}</a><p id="challengeStatus" role="status">{{queuePlaceholder}}</p><button id="challengeStart" type="button" disabled>{{startChallengeButton}}</button><button id="challengePause" type="button" disabled>{{pauseChallengeButton}}</button><ul id="queue"></ul>
+<h2>{{queueTitle}}</h2><p>{{queueDescription}}</p><a class="button" href="/camera?from=capture" target="_blank" rel="noopener">{{cameraLink}}</a><p id="challengeStatus" role="status">{{queuePlaceholder}}</p><button id="challengeStart" type="button" disabled>{{startChallengeButton}}</button><button id="challengePause" type="button" disabled>{{pauseChallengeButton}}</button><ul id="queue"></ul>
 <details><summary>{{freeSetTitle}}</summary><p>{{freeSetDescription}}</p><label for="freeTarget">{{setSizeLabel}}</label><input id="freeTarget" type="number" min="1" max="500" value="10"><button id="freeStart" type="button">{{startFreeSetButton}}</button><button id="freeEnd" type="button" disabled>{{endFreeSetButton}}</button><p id="freeStatus" role="status"></p></details>
   </section>
   <section class="account-panel" id="overlay" data-account-panel="overlay" aria-label="{{overlayTitle}}" hidden>

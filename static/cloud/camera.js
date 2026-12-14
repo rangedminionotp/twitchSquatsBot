@@ -4,6 +4,12 @@ import {cameraCapture as copy} from './resourceProvider/cameraCapture.js';
 import {publishCamera} from '/static/capture/feed-publisher.js';
 
 const $ = id => document.getElementById(id);
+if (new URLSearchParams(location.search).get('from') === 'capture') {
+  const back = $('backToLive');
+  back.href = '/account#capture';
+  back.title = back.dataset.captureLabel;
+  back.setAttribute('aria-label', back.title);
+}
 const video = $('video'), detector = new SquatDetector();
 const pageId = crypto.randomUUID();
 let uid = '', csrf = '', outbox, stream, model, run, lease = '', until = 0;
