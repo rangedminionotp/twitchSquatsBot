@@ -26,11 +26,9 @@ html:has(.overlay){background:transparent}
 :where(.account-page,.overlay) .totals strong{display:block;color:#edf4f7;font-size:48px;font-variant-numeric:tabular-nums}
 :where(.account-page,.overlay) #logout,:where(.account-page,.overlay) #loadRewards{background:#172532;color:#edf4f7;border-color:var(--line)}
 :where(.account-page,.overlay) #deleteAccount{background:transparent;color:#ef8b8b;border-color:#60363e}
-:where(.account-page,.overlay) #donations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
-:where(.account-page,.overlay) #donations form{min-width:0}
 :where(.account-page,.overlay) #rewardPicker{width:100%;margin-top:12px}
 :where(.account-page,.overlay) :focus-visible{outline:2px solid var(--accent);outline-offset:4px}
-@media(max-width:560px){:where(.account-page,.overlay) main{margin:16px auto;padding:16px} :where(.account-page,.overlay) section{padding:16px} :where(.account-page,.overlay) h1{font-size:28px} :where(.account-page,.overlay) form button{margin-top:12px} :where(.account-page,.overlay) #donations{grid-template-columns:1fr}}
+@media(max-width:560px){:where(.account-page,.overlay) main{margin:16px auto;padding:16px} :where(.account-page,.overlay) section{padding:16px} :where(.account-page,.overlay) h1{font-size:28px} :where(.account-page,.overlay) form button{margin-top:12px}}
 html.overlay-page { background:transparent; }
 .account-page main {
   max-width: 1040px;
@@ -196,6 +194,27 @@ body.account-settings-shell { background:#151419; }
 .account-page #listenerToggle, .account-page #loadRewards { background:#302d35; color:#eee9f3; border-color:var(--line); }
 .account-rule-fields > input { width:100%; font-variant-numeric:tabular-nums; }
 .account-fries.account-block { border-inline-start:3px solid #b98a45; }
+
+#donations .account-block { padding:20px; margin:0 0 14px; border:1px solid var(--line); }
+#donations summary { font-size:16px; }
+#donations summary::marker { color:var(--accent); }
+#donations summary span { margin-left:10px; font-weight:400; }
+#donations .tip-rule { color:inherit; margin:12px 0; }
+#donations .tip-state[data-live="true"] { color:#79e0be; }
+#donations .tip-state { font-size:13px; color:var(--account-muted); }
+#donations .tip-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+#donations form { margin-top:14px; padding-top:16px; border-top:1px solid var(--line); }
+#donations label { margin:0 0 12px; }
+#donations input { width:100%; box-sizing:border-box; }
+#donations button { font-weight:600; color:#21182d; }
+#donations .account-text-button { color:var(--accent); font-weight:500; }
+#donations .tip-secondary { color:#d3cedb; background:transparent; font-weight:500; }
+#donations .tip-note { margin-bottom:0; font-size:13px; }
+#donations .tip-warning { color:#f2c883; }
+@media (max-width:540px) {
+  #donations .tip-fields { grid-template-columns:1fr; gap:0; }
+  #donations .account-block { padding:16px; }
+}
 
 @media (max-width:480px) {
   .account-metrics { grid-template-columns:1fr; }

@@ -20,21 +20,53 @@ class Donations:
     def read(self, uid, source):
         if source not in PROVIDERS:raise ValueError('Unknown donation provider')
         with self.store.connection() as db:
-            row=db.execute('SELECT config FROM donation_settings WHERE user_id=? AND source=?',(uid,source)).fetchone()
+            return self._read(db, uid, source)
+
+    def _read(self, db, uid, source):
+        row=db.execute('SELECT config FROM donation_settings WHERE user_id=? AND source=?',(uid,source)).fetchone()
         if not row:
             return None, {'enabled': False, 'unit': '1', 'squats': DEFAULT_SQUATS_PER_USD,
                           'currency': 'USD', 'token': '', 'channel': ''}
         return row['config'],json.loads(self.store.cipher.decrypt(row['config']))
 
+    def _write(self, db, uid, source, config):
+        encrypted = self.store.cipher.encrypt(json.dumps(config).encode())
+        db.execute('INSERT INTO donation_settings VALUES(?,?,?) ON CONFLICT(user_id,source) '
+                   'DO UPDATE SET config=excluded.config', (uid, source, encrypted))
+
+    def connect_streamlabs(self, uid, token, revision, session_hash):
+        """Install just the socket credential, keeping the broadcaster's rate."""
+        with self.store.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            current, config = self._read(db, uid, 'streamlabs')
+            if current != revision or not db.execute(
+                    "SELECT 1 FROM sessions WHERE hash=? AND user_id=? AND role='admin' AND expires>?",
+                    (session_hash, uid, time.time())).fetchone():
+                return False
+            config.update(enabled=True, token=token, channel='')
+            self._write(db, uid, 'streamlabs', config)
+            return True
+
+    def disconnect(self, uid, source):
+        if source not in PROVIDERS:
+            raise ValueError('Unknown donation provider')
+        with self.store.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            _, config = self._read(db, uid, source)
+            config.update(enabled=False, token='', channel='')
+            self._write(db, uid, source, config)
+        return {'donations': self.public(uid)}
+
     def public(self, uid):
         result={}
         for source in PROVIDERS:
             _,config=self.read(uid,source)
-            result[source]={k:v for k,v in config.items() if k!='token'}
+            result[source]={k:config[k] for k in ('enabled','unit','squats','currency','channel')}
             result[source]['token_configured']=bool(config['token'])
         return result
 
     def save(self, uid, source, values):
+        if source not in PROVIDERS:raise ValueError('Unknown donation provider')
         required={'enabled','unit','squats','currency','token','channel','clear_token'}
         if set(values)!=required or type(values['enabled']) is not bool or type(values['clear_token']) is not bool:raise ValueError('Invalid settings')
         if type(values['squats']) is not int or not 1<=values['squats']<=100000:raise ValueError('Invalid squat count')
@@ -47,14 +79,14 @@ class Donations:
         if not isinstance(currency,str) or len(currency)!=3 or not currency.isascii() or not currency.isalpha():raise ValueError('Invalid currency')
         for key in ('token','channel'):
             if not isinstance(values[key],str) or len(values[key])>(8192 if key=='token' else 100):raise ValueError('Invalid credential')
-        _,old=self.read(uid,source)
         config={k:values[k] for k in ('enabled','unit','squats','currency','token','channel')}
         config['currency']=currency.upper()
-        config['token']='' if values['clear_token'] else values['token'] or old['token']
-        if config['enabled'] and (not config['token'] or source=='streamelements' and not config['channel']):raise ValueError('Provider credentials required')
-        encrypted=self.store.cipher.encrypt(json.dumps(config).encode())
         with self.store.connection() as db:
-            db.execute('INSERT INTO donation_settings VALUES(?,?,?) ON CONFLICT(user_id,source) DO UPDATE SET config=excluded.config',(uid,source,encrypted))
+            db.execute('BEGIN IMMEDIATE')
+            _,old=self._read(db,uid,source)
+            config['token']='' if values['clear_token'] else values['token'] or old['token']
+            if config['enabled'] and (not config['token'] or source=='streamelements' and not config['channel']):raise ValueError('Provider credentials required')
+            self._write(db, uid, source, config)
         return self.public(uid)
 
     def receive(self, uid, source, revision, event_id, amount, currency, *, viewer=None):

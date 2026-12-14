@@ -178,8 +178,32 @@ subscription rate and retain the viewer's name for the live leaderboard. Twitch
 does not include a common purchase ID across both notification types, so the app
 pairs one notice of each type for the same viewer and tier within ten minutes.
 Automatic renewals without a shared Twitch notice are unavailable to the app.
-Gift batches use their total once. Optional donation platforms use manually supplied connection
-credentials; provider OAuth onboarding is not implemented.
+Gift batches use their total once.
+
+### Streamlabs tips
+
+1. [Register a Streamlabs OAuth application](https://dev.streamlabs.com/docs/register-your-application).
+   The redirect URI must match `CLOUD_ORIGIN` plus `/auth/streamlabs/callback`.
+   For the hosted app use `https://exerfries.onrender.com/auth/streamlabs/callback`.
+   Add test accounts to the Streamlabs whitelist until the app is approved.
+2. In the service environment set `CLOUD_STREAMLABS_CLIENT_ID` and
+   `CLOUD_STREAMLABS_CLIENT_SECRET` and restart. Keep both outside Git. Without
+   these settings new connections are unavailable and existing feeds keep working.
+3. In **Account settings → Donations** choose **Connect with Streamlabs**.
+   Authorize the intended Streamlabs account, then wait for **Connected**.
+   **Edit rule** changes the currency, amount and squat count for future tips.
+   Use Paid support or Both in Reward rules to count tips.
+
+Exerfries requests only [socket.token](https://dev.streamlabs.com/docs/scopes).
+The [event feed](https://dev.streamlabs.com/docs/socket-api) includes other event
+types, which the tip adapter ignores. OAuth access and refresh tokens are discarded
+after the exchange. The encrypted socket token survives restarts. Disconnect clears
+the saved credential and stops crediting tips immediately. The worker can take up to
+15 seconds to close. Reconnect if the socket token is revoked. Disconnecting here
+does not revoke the authorization on Streamlabs.
+
+StreamElements still uses manual setup in its own expandable section. Avoid
+connecting the same tip feed through both platforms.
 
 ## Remaining work before inviting streamers
 

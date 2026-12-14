@@ -1,6 +1,6 @@
 """Cloud configuration from the deployment environment."""
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 
@@ -20,6 +20,8 @@ class Settings:
     community_timezone: str = 'America/Los_Angeles'
     local_eventsub: bool = False
     public_registration: bool = False
+    streamlabs_client_id: str = ''
+    streamlabs_client_secret: str = field(default='', repr=False)
 
     @property
     def events_available(self):
@@ -65,4 +67,6 @@ class Settings:
                    os.environ.get('CLOUD_ALLOWED_USERS',''), os.environ.get('CLOUD_COMMUNITY_OWNER_ID',''),
                    os.environ.get('CLOUD_COMMUNITY_TIMEZONE','America/Los_Angeles'),
                    os.environ.get('CLOUD_LOCAL_EVENTSUB') == '1',
-                   os.environ.get('CLOUD_PUBLIC_REGISTRATION') == '1')
+                   os.environ.get('CLOUD_PUBLIC_REGISTRATION') == '1',
+                   streamlabs_client_id=os.environ.get('CLOUD_STREAMLABS_CLIENT_ID', '').strip(),
+                   streamlabs_client_secret=os.environ.get('CLOUD_STREAMLABS_CLIENT_SECRET', '').strip())

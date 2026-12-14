@@ -180,7 +180,7 @@ async function refresh() {
       if (firstLoad) showAccountSection();
       totals(data.user);
       streamTotals(data.stream);
-      renderDonations(data.donations,data.donation_status,request);
+      renderDonations(data, request);
       if (!savedRules) {
         savedRules = data.rules;
         for (const [key,id] of Object.entries(ruleFields)) $(id).value = savedRules[key];

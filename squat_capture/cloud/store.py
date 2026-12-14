@@ -163,22 +163,25 @@ class Store:
         finally:
             db.close()
 
-    def start_oauth(self, purpose='admin'):
-        if purpose not in ('admin', 'viewer', 'events', 'rewards'):
+    def start_oauth(self, purpose='admin', *, session_binding=None):
+        if purpose not in ('admin', 'viewer', 'events', 'rewards', 'streamlabs'):
             raise ValueError('Invalid OAuth purpose')
-        state, binding = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        if (purpose == 'streamlabs') != bool(session_binding):
+            raise ValueError('Unexpected OAuth session binding')
+        state, binding = secrets.token_urlsafe(32), session_binding or secrets.token_urlsafe(32)
         with self.connection() as db:
             db.execute('DELETE FROM oauth_states WHERE expires <= ?', (time.time(),))
             db.execute('INSERT INTO oauth_states(hash,binding,expires,purpose) VALUES (?, ?, ?, ?)',
                        (digest(state), digest(binding), time.time() + 600, purpose))
         return state, binding
 
-    def consume_oauth(self, state, binding):
+    def consume_oauth(self, state, binding, *, streamlabs=False):
         if not state or not binding:
             return None
         with self.connection() as db:
-            row = db.execute('DELETE FROM oauth_states WHERE hash=? AND binding=? AND expires>? RETURNING purpose',
-                             (digest(state), digest(binding), time.time())).fetchone()
+            row = db.execute("DELETE FROM oauth_states WHERE hash=? AND binding=? AND expires>? "
+                             "AND (purpose='streamlabs')=? RETURNING purpose",
+                             (digest(state), digest(binding), time.time(), streamlabs)).fetchone()
             return row['purpose'] if row else None
 
     @staticmethod

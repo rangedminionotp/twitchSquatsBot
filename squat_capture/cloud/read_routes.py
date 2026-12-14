@@ -6,6 +6,7 @@ from squat_capture.cloud.community import CommunityConflict
 from squat_capture.cloud.registration import RegistrationDenied
 from squat_capture.cloud.challenge_types import CHALLENGE_TEMPLATES
 from squat_capture.cloud.store import SESSION_SECONDS
+from squat_capture.cloud.streamlabs_oauth import CALLBACK as STREAMLABS_CALLBACK
 from squat_capture.cloud.subscriptions import SCOPES
 from squat_capture.cloud.twitch_data import RewardError
 from squat_capture.control_panel import REACT_URL, react_page
@@ -27,7 +28,7 @@ SHARED_UI = {
 
 
 def read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
-                community, challenges, donations, react_entry, camera_feed, overlay_previews, registration):
+                community, challenges, donations, react_entry, camera_feed, overlay_previews, registration, streamlabs):
     def dispatch(self, parsed, session_cookie, state_cookie):
         path = parsed.path
         if path == '/health':
@@ -35,6 +36,8 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                 store.check_health()
                 self.reply(200,{'ok':True})
             except Exception:self.reply(503,{'ok':False})
+        elif path == STREAMLABS_CALLBACK:
+            self.redirect(streamlabs.finish(self.cookie(session_cookie), parse_qs(parsed.query, keep_blank_values=True)))
         elif path == '/auth/twitch':
             query = parse_qs(parsed.query)
             events = settings.events_available and query.get('events') == ['1']
@@ -118,6 +121,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                              'daily_reps': challenges.daily.state(session['user_id']),
                              'stream': store.stream_summary(session['user_id']),
                              'donations': donations.public(session['user_id']),
+                             'streamlabs_connect_available': streamlabs.available,
                              'donation_status': donation_workers.status(session['user_id']) if donation_workers else {},
                              'capture': 'browser_preview'})
         elif path == '/api/community':
@@ -236,7 +240,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             headers = [self.cookie_header(session_cookie, '', 0)] if expired and session_token else ()
             self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8', headers=headers)
         elif path in ('/assets/cloud.js', '/assets/cloud.css', '/assets/cloud-overlay.css', '/assets/home.css', '/assets/InterVariable.woff2', '/assets/resourceProvider/homeDemo.js',
-                      '/assets/resourceProvider/cameraCapture.js',
+                      '/assets/resourceProvider/cameraCapture.js', '/assets/resourceProvider/donations.js',
                       '/assets/home.js', '/assets/mascot.js', '/assets/home-cat.png', '/assets/home-cat-surprised.png',
                       '/assets/home-sweat-cat.png', '/assets/home-fries.png', '/assets/home-cat-feeding.png',
                       '/assets/exerfries-standby.png',

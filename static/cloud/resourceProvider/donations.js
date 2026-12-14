@@ -1,0 +1,49 @@
+function amountLabel(unit, currency) {
+  const amount = Number(unit).toLocaleString('en-US', {maximumSignificantDigits: 20});
+  return currency === 'USD' ? '$' + amount : amount + ' ' + currency;
+}
+
+export const donations = {
+  streamlabsTitle: 'Streamlabs tips',
+  elementsTitle: 'StreamElements tips',
+  description: 'Streamlabs shares a live event feed. Exerfries uses only tips to update your squat counter.',
+  connect: 'Connect with Streamlabs ↗',
+  reconnect: 'Reconnect with Streamlabs ↗',
+  unavailable: 'Streamlabs sign-in is unavailable on this server.',
+  disconnect: 'Disconnect',
+  confirmDisconnect: 'Disconnect this tip feed? Your rule and squat totals will stay saved.',
+  edit: 'Edit rule',
+  cancel: 'Cancel',
+  save: 'Save changes',
+  enable: 'Enable tips',
+  setup: 'Connect StreamElements',
+  tokenLabel: 'StreamElements JWT token',
+  channelLabel: 'Channel ID',
+  elementsHelp: 'Manual setup requires a StreamElements token and channel ID. The token is encrypted on the server.',
+  duplicateNote: 'Use only one provider for the same tip feed to avoid counting tips twice.',
+  amountLabel: 'Tip amount',
+  currencyLabel: 'Currency',
+  countLabel: 'Squats',
+  ruleHelp: 'Each tip counts in whole units of the selected currency. Leftover amounts don’t carry over.',
+  summary: ({unit, currency, squats}, linked) => {
+    const amount = amountLabel(unit, currency);
+    const reps = squats === 1 ? '1 squat' : squats + ' squats';
+    return linked ? amount + ' = ' + reps : 'Turn tips into squats. Every ' + amount + ' adds ' + reps + '.';
+  },
+  pointsOnly: 'Tips won’t add squats in Channel Points only mode.',
+  rulesLink: 'Change reward mode',
+  connected: 'Connected',
+  connecting: 'Connecting…',
+  retrying: 'Connection lost. Retrying…',
+  inactive: 'Tips disabled',
+  saved: 'Rule saved.',
+  removed: 'Disconnected. Your rule is saved.',
+  failed: 'Couldn’t save changes. Check your settings and try again.',
+  connectFailed: 'Couldn’t start authorization. Try again.',
+  callback: {
+    linked: 'Streamlabs authorized. The feed may take a few seconds to connect.',
+    invalid: 'This connection request expired or your settings changed. Please try again.',
+    cancelled: 'Authorization cancelled. Your settings are unchanged.',
+    failed: 'Couldn’t connect to Streamlabs. Check app access and try again.',
+  },
+};

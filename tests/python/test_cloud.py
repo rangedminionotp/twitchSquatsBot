@@ -4,6 +4,7 @@ import json
 import tempfile
 import threading
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import Mock, patch
@@ -263,6 +264,109 @@ class CloudTests(unittest.TestCase):
         _, raw, _ = self.call('/api/me', token=self.a)
         integration = json.loads(raw)['donations']['streamlabs']
         self.assertEqual((integration['squats'], integration['unit'], integration['token_configured']), (9, '5', True))
+
+    def configure_streamlabs(self):
+        self.settings = replace(self.settings, streamlabs_client_id='sl-client', streamlabs_client_secret='sl-secret')
+        self.server.RequestHandlerClass = make_handler(self.settings, self.store, self.oauth)
+
+    def start_streamlabs(self):
+        status, raw, _ = self.call('/api/donations/streamlabs/connect', 'POST', self.a, {})
+        self.assertEqual(status, 200)
+        self.assertNotIn(b'sl-secret', raw)
+        url = urlsplit(json.loads(raw)['url'])
+        self.assertEqual((url.scheme, url.netloc, url.path), ('https', 'streamlabs.com', '/api/v2.0/authorize'))
+        query = parse_qs(url.query)
+        self.assertEqual(query['scope'], ['socket.token'])
+        self.assertEqual(query['client_id'], ['sl-client'])
+        self.assertEqual(query['redirect_uri'], [self.settings.origin + '/auth/streamlabs/callback'])
+        return '/auth/streamlabs/callback?state=' + query['state'][0]
+
+    def test_streamlabs_availability_and_permissions(self):
+        path = '/api/donations/streamlabs/connect'
+        self.assertEqual(self.call(path,'POST',self.a,{})[0], 503)
+        self.assertFalse(json.loads(self.call('/api/me',token=self.a)[1])['streamlabs_connect_available'])
+        self.configure_streamlabs()
+        self.assertEqual(self.call('/assets/resourceProvider/donations.js')[0], 200)
+        self.assertEqual(self.call(path,'POST',None,{})[0], 401)
+        viewer = self.store.login({'user_id':'33','login':'viewer'}, {}, role='viewer')
+        self.assertEqual(self.call(path,'POST',viewer,{})[0], 403)
+        self.assertEqual(self.call(path,'POST',self.a,{}, {'X-CSRF-Token':'wrong'})[0], 403)
+        self.assertEqual(self.call(path,'POST',self.a,{'user_id':'22'})[0], 400)
+
+    @patch('squat_capture.cloud.streamlabs_oauth.requests')
+    def test_streamlabs_link_tips_and_disconnect(self, api):
+        from squat_capture.cloud.donations import Donations, TenantSupport
+        self.configure_streamlabs()
+        repo = Donations(self.store)
+        self.store.set_owed('11', 20)
+        repo.save('11','streamlabs',dict(enabled=False, unit='2.50', currency='EUR', squats=3,
+                                         token='', channel='', clear_token=False))
+        callback = self.start_streamlabs() + '&code=PRIVATE-CODE'
+        self.assertEqual(dict(self.call(callback,token=self.b)[2])['Location'], '/account?streamlabs=invalid#donations')
+        api.post.assert_not_called()
+        api.post.return_value.status_code = api.get.return_value.status_code = 200
+        api.post.return_value.json.return_value = {'access_token':'PRIVATE-ACCESS', 'refresh_token':'PRIVATE-REFRESH'}
+        api.get.return_value.json.return_value = {'socket_token':'PRIVATE-SOCKET'}
+        status, raw, headers = self.call(callback,token=self.a)
+        self.assertEqual(status,303)
+        self.assertEqual(dict(headers)['Location'], '/account?streamlabs=linked#donations')
+        self.assertNotIn(b'PRIVATE',raw)
+        self.assertEqual(api.post.call_args.kwargs['data']['code'],'PRIVATE-CODE')
+        self.assertEqual(api.get.call_args.kwargs['headers']['Authorization'],'Bearer PRIVATE-ACCESS')
+        self.assertEqual(dict(self.call(callback,token=self.a)[2])['Location'], '/account?streamlabs=invalid#donations')
+        api.post.assert_called_once()
+        raw = self.call('/api/me',token=self.a)[1]
+        self.assertNotIn(b'PRIVATE',raw)
+        self.assertNotIn(b'sl-secret',raw)
+        self.assertTrue(json.loads(raw)['streamlabs_connect_available'])
+        self.assertFalse(repo.public('22')['streamlabs']['token_configured'])
+        revision, config = repo.read('11','streamlabs')
+        self.assertNotIn(b'PRIVATE',revision)
+        self.assertEqual(config, dict(enabled=True, unit='2.50', currency='EUR', squats=3,
+                                      token='PRIVATE-SOCKET', channel=''))
+        self.assertEqual(self.store.profile('11')['owed'],20)
+        worker = TenantSupport(repo,'11','streamlabs',revision,config)
+        tip = {'type':'donation','message':[{'id':42,'amount':'5','currency':'EUR','name':'Ada'}]}
+        worker.streamlabs({**tip, 'type':'subscription'})
+        worker.streamlabs({**tip, 'type':'bits', 'for':'twitch_account'})
+        self.assertEqual(self.store.profile('11')['owed'],20)
+        worker.streamlabs(tip)
+        worker.streamlabs(tip)
+        self.assertEqual(self.store.profile('11')['owed'],26)
+        status, raw, _ = self.call('/api/donations/disconnect','POST',self.a,{'source':'streamlabs'})
+        self.assertEqual(status,200)
+        self.assertFalse(json.loads(raw)['donations']['streamlabs']['token_configured'])
+        worker.streamlabs({'type':'donation','message':[dict(tip['message'][0], id=43)]})
+        self.assertEqual(self.store.profile('11')['owed'],26)
+        self.assertEqual(self.store.profile('22')['owed'],0)
+        self.assertEqual(repo.read('11','streamlabs')[1],dict(config, enabled=False, token=''))
+
+    @patch('squat_capture.cloud.streamlabs_oauth.requests.post')
+    def test_streamlabs_denied_failed_and_stale_callbacks(self, post):
+        from squat_capture.cloud.donations import Donations
+        self.configure_streamlabs()
+        repo = Donations(self.store)
+        repo.save('11','streamlabs',dict(enabled=True,unit='1',currency='USD',squats=1,
+                                         token='original',channel='',clear_token=False))
+        prior = repo.read('11','streamlabs')
+        callback = self.start_streamlabs()
+        def result(path):
+            return dict(self.call(path,token=self.a)[2])['Location']
+        self.assertEqual(result(callback+'&error=access_denied'),'/account?streamlabs=cancelled#donations')
+        self.assertEqual(result(callback+'&code=again'),'/account?streamlabs=invalid#donations')
+        callback = self.start_streamlabs()
+        with self.store.connection() as db:
+            db.execute('UPDATE oauth_states SET expires=0')
+        self.assertEqual(result(callback+'&code=expired'),'/account?streamlabs=invalid#donations')
+        post.assert_not_called()
+        post.return_value.status_code = 401
+        self.assertEqual(result(self.start_streamlabs()+'&code=bad'),'/account?streamlabs=failed#donations')
+        self.assertEqual(prior,repo.read('11','streamlabs'))
+        callback = self.start_streamlabs()
+        repo.disconnect('11','streamlabs')
+        self.assertEqual(result(callback+'&code=old'),'/account?streamlabs=invalid#donations')
+        post.assert_called_once()
+        self.assertFalse(repo.public('11')['streamlabs']['token_configured'])
 
     def test_listener_requires_server_opt_in_and_session_owner(self):
         self.assertEqual(self.call('/api/listener','POST',self.a,{'enabled':True})[0],409)
