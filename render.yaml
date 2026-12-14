@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: exerfries
+    runtime: docker
+    plan: 0.5c-512mb
+    numInstances: 1
+    dockerfilePath: ./deploy/cloud/Render.Dockerfile
+    autoDeployTrigger: 'off'
+    healthCheckPath: /health
+    disk:
+      name: exerfries-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: CLOUD_TWITCH_CLIENT_ID
+        sync: false
+      - key: CLOUD_TWITCH_CLIENT_SECRET
+        sync: false
+      - key: CLOUD_ENCRYPTION_KEY
+        generateValue: true
+      - key: CLOUD_COMMUNITY_OWNER_ID
+        sync: false
+      - key: CLOUD_ENABLE_EVENTS
+        value: '0'

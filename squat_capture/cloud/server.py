@@ -51,7 +51,7 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
                          partial(handle_event, store, settings.eventsub_secret), action_error, camera_feed)
 
 
-def main():
+def main(*, bind_host='127.0.0.1'):
     settings = Settings.from_environment()
     store = Store(settings.database, settings.encryption_key)
     oauth = TwitchOAuth(settings.client_id, settings.client_secret, settings.origin + '/auth/callback')
@@ -59,7 +59,7 @@ def main():
     twitch_data = TwitchData(store,tokens,settings.client_id)
     donation_workers = DonationWorkers(Donations(store))
     handler = make_handler(settings, store, oauth, tokens, twitch_data, donation_workers, features=FEATURES)
-    server = BoundedHTTPServer(('127.0.0.1', settings.port), handler)
+    server = BoundedHTTPServer((bind_host, settings.port), handler)
     subscriptions = SubscriptionService(store, tokens, EventSubAPI(settings.client_id, settings.client_secret),
                                        settings.origin + '/eventsub', settings.eventsub_secret) if settings.enable_events else None
     if settings.local_eventsub:
@@ -70,7 +70,7 @@ def main():
     if subscriptions:
         subscriptions.start()
     print('Cloud prototype: identity, rules, event receiver and persistent queue. Not a public release.')
-    print(f'Listening on loopback port {settings.port}. Live events configured: {settings.events_available}. Camera preview: /camera.')
+    print(f'Listening on {bind_host}:{settings.port}. Live events configured: {settings.events_available}. Camera preview: /camera.')
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -1,0 +1,16 @@
+**
+!frontend/
+!frontend/**
+frontend/dist
+frontend/node_modules
+!static/
+!static/**
+!squat_capture/
+!squat_capture/**
+!requirements.txt
+!requirements-cloud.txt
+!deploy/
+!deploy/cloud/
+!deploy/cloud/start_render.py
+**/.env*
+**/__pycache__
