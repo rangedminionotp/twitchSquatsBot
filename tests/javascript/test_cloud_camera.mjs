@@ -52,10 +52,10 @@ const modules={
   '/static/capture/feed-publisher.js':'export function publishCamera(){}',
 };
 await main.link(async name=>new vm.SourceTextModule(modules[name],{context}));
-element('backToLive').dataset.captureLabel='Back to capture settings';
+// An old ?from=capture bookmark must keep the server-rendered Live control link.
+element('backToLive').href='/dashboard';
 await main.evaluate();
-assert.equal(element('backToLive').href,'/account#capture');
-assert.equal(element('backToLive')['aria-label'],'Back to capture settings');
+assert.equal(element('backToLive').href,'/dashboard');
 assert.equal(element('start').disabled,false);
 await element('start').onclick(); assert.match(element('status').textContent,/permission denied/);
 permission=true; await element('start').onclick(); assert.equal(element('stop').disabled,false);

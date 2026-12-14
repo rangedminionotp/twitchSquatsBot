@@ -21,8 +21,6 @@
     <a href="#overview" data-account-nav="overview">{{overviewNav}}</a>
     <a href="#live-events" data-account-nav="live-events">{{eventsTitle}}</a>
     <a href="#reward-rules" data-account-nav="reward-rules">{{rulesNav}}</a>
-    <a href="#capture" data-account-nav="capture">{{captureNav}}</a>
-    <a href="#overlay" data-account-nav="overlay">{{overlayTitle}}</a>
     <a href="#donations" data-account-nav="donations">{{donationsNav}}</a>
     <a href="#privacy" data-account-nav="privacy">{{privacyTitle}}</a>
   </nav>
@@ -158,14 +156,6 @@
   </div>
   <a id="listenerSetup" href="#live-events" hidden>{{listenerSetupLabel}}</a>
 </form>
-  </section>
-  <section class="account-panel" id="capture" data-account-panel="capture" aria-label="{{captureNav}}" hidden>
-<h2>{{queueTitle}}</h2><p>{{queueDescription}}</p><a class="button" href="/camera?from=capture" target="_blank" rel="noopener">{{cameraLink}}</a><p id="challengeStatus" role="status">{{queuePlaceholder}}</p><button id="challengeStart" type="button" disabled>{{startChallengeButton}}</button><button id="challengePause" type="button" disabled>{{pauseChallengeButton}}</button><ul id="queue"></ul>
-<details><summary>{{freeSetTitle}}</summary><p>{{freeSetDescription}}</p><label for="freeTarget">{{setSizeLabel}}</label><input id="freeTarget" type="number" min="1" max="500" value="10"><button id="freeStart" type="button">{{startFreeSetButton}}</button><button id="freeEnd" type="button" disabled>{{endFreeSetButton}}</button><p id="freeStatus" role="status"></p></details>
-  </section>
-  <section class="account-panel" id="overlay" data-account-panel="overlay" aria-label="{{overlayTitle}}" hidden>
-<h2>{{overlayTitle}}</h2><p>{{overlayDescription}}</p>
-<button id="rotate" type="button" data-create-label="{{createOverlayButton}}" data-reset-label="{{resetOverlayButton}}" data-confirm="{{resetOverlayConfirmation}}">{{createOverlayButton}}</button><input id="overlayUrl" readonly aria-label="{{overlayUrlLabel}}" hidden><p id="legacyOverlayHelp" hidden>{{legacyOverlayHelp}}</p><p>{{overlayHelp}}</p>
   </section>
   <section class="account-panel" id="donation-integrations" data-account-panel="donations" aria-label="{{donationsNav}}" hidden>
 <h2>{{donationTitle}}</h2>

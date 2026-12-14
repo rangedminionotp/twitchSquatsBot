@@ -5,13 +5,11 @@ let rewards = null;
 let loadingRewards = false;
 let rewardAccess = null;
 let listenerEnabled = false;
-let activeChallenge = null;
 let accountId = null;
 let registrationRevision = 0;
 const ruleFields = {reward_id:'rewardId', reward_reps:'rewardReps', sub_reps:'subReps', gift_reps:'giftReps', bits_unit:'bitsUnit', bits_reps:'bitsReps', bits_bundle_unit:'bitsBundleUnit', bits_bundle_reps:'bitsBundleReps', fries_reward_id:'friesRewardId', fries_reps:'friesReps', reward_daily_limit:'rewardDailyLimit'};
 const $ = id => document.getElementById(id);
 const overlay = document.body.classList.contains('overlay');
-let hasOverlayLink = false;
 const accountPanels = document.querySelectorAll('[data-account-panel]');
 const accountLinks = document.querySelectorAll('[data-account-nav]');
 const modeButtons = document.querySelectorAll('[data-rule-mode]');
@@ -28,15 +26,6 @@ function showAccountSection() {
   }
   if (activeSection === 'reward-rules' && savedRules) void loadRewards();
   if (anchor === 'friesTitle') $('friesTitle').scrollIntoView();
-}
-
-function showOverlayLink({url, legacy} = {}) {
-  hasOverlayLink = Boolean(url || legacy);
-  const button = $('rotate');
-  button.textContent = hasOverlayLink ? button.dataset.resetLabel : button.dataset.createLabel;
-  $('overlayUrl').value = url || '';
-  $('overlayUrl').hidden = !url;
-  $('legacyOverlayHelp').hidden = !legacy;
 }
 
 async function request(path, body) {
@@ -187,7 +176,6 @@ async function refresh() {
       if (revision === registrationRevision && !$('publicRegistration').disabled) {
         showRegistration(data.public_registration);
       }
-      showOverlayLink(data.overlay_link);
       $('login').hidden = true; $('account').hidden = false;
       if (firstLoad) showAccountSection();
       totals(data.user);
@@ -203,22 +191,6 @@ async function refresh() {
         updateRulesDisplay();
       }
       updateRewardAccess(data);
-      $('queue').replaceChildren();
-      for (const item of data.queue) {
-        const row = document.createElement('li');
-        row.textContent = item.viewer + ' · ' + item.done + ' / ' + item.target + ' squats';
-        $('queue').append(row);
-      }
-      if (!data.queue.length) $('queue').textContent = 'No queued redemptions.';
-      activeChallenge = data.challenge;
-      $('challengeStatus').textContent = activeChallenge
-        ? `${activeChallenge.status === 'paused' ? 'Paused' : 'Prepared'} · ${activeChallenge.viewer} · ${activeChallenge.done} / ${activeChallenge.target} · ${activeChallenge.camera_connected ? 'Camera lease connected' : 'Open Camera and select Capture'}`
-        : 'No active challenge. Challenges start one at a time.';
-      $('challengeStart').textContent = activeChallenge?.status === 'paused' ? 'Resume challenge' : 'Start challenge';
-      $('challengeStart').disabled = !data.queue.length || activeChallenge?.status === 'active' || activeChallenge?.mode === 'free';
-      $('challengePause').disabled = activeChallenge?.status !== 'active';
-      $('freeStart').disabled = !!activeChallenge && (activeChallenge.mode!=='free' || activeChallenge.status==='active');
-      $('freeEnd').disabled = activeChallenge?.mode!=='free';
       const authLabels = {connected:'Twitch authorization verified',checking:'Checking Twitch authorization',temporarily_unavailable:'Twitch verification unavailable · retrying',reconnect_required:'Reconnect Twitch'};
       $('authState').textContent = authLabels[data.authorization.state] || 'Authorization status unknown';
       $('overviewAuthState').textContent = $('authState').textContent;
@@ -294,15 +266,6 @@ if (!overlay) {
     try{await request('/api/account/delete',{confirm:'DELETE'});location.replace('/');}
     catch(error){$('message').textContent=error.message;}
   };
-  $('freeStart').onclick=async()=>{
-    try { await request('/api/capture/free',{request_id:crypto.randomUUID(),target:Number($('freeTarget').value)}); await refresh(); }
-    catch(error){ $('freeStatus').textContent=error.message; }
-  };
-  $('freeEnd').onclick=async()=>{
-    if (!activeChallenge || !confirm('End this free set? Resolve pending camera reports first. Already accepted reps remain counted.')) return;
-    try { await request('/api/capture/end',{run_id:activeChallenge.id}); await refresh(); }
-    catch(error){ $('freeStatus').textContent=error.message; }
-  };
   $('loadRewards').onclick = loadRewards;
   for (const binding of ['pointsBinding', 'friesBinding']) {
     $(binding).addEventListener('toggle', () => {
@@ -331,17 +294,6 @@ if (!overlay) {
       details.open = true;
     }
   }, true);
-  $('challengeStart').onclick = async () => {
-    $('challengeStart').disabled = true;
-    try { await request('/api/challenge/start', {request_id:crypto.randomUUID()}); await refresh(); }
-    catch (error) { $('challengeStatus').textContent = error.message; }
-  };
-  $('challengePause').onclick = async () => {
-    if (!activeChallenge) return;
-    $('challengePause').disabled = true;
-    try { await request('/api/challenge/pause', {run_id:activeChallenge.id}); await refresh(); }
-    catch (error) { $('challengeStatus').textContent = error.message; }
-  };
   $('rules').onsubmit = async event => {
     event.preventDefault();
     const values = Object.fromEntries(Object.entries(ruleFields).map(([key,id]) => {
@@ -388,11 +340,6 @@ if (!overlay) {
       $('owedStatus').textContent = $('owedStatus').dataset.saved;
       showAdjustment(false);
     } catch (error) { $('owedStatus').textContent = error.message; }
-  };
-  $('rotate').onclick = async () => {
-    if (hasOverlayLink && !confirm($('rotate').dataset.confirm)) return;
-    try { const data = await request('/api/overlay/rotate', {}); showOverlayLink(data); $('overlayUrl').select(); }
-    catch (error) { $('message').textContent = error.message; }
   };
   $('logout').onclick = async () => {
     try { await request('/api/logout', {}); location.replace('/'); }

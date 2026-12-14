@@ -24,8 +24,7 @@ html:has(.overlay){background:transparent}
 :where(.account-page,.overlay) summary{font-weight:600}
 :where(.account-page,.overlay) .totals{display:flex;flex-wrap:wrap;gap:40px;color:#9bb0c1}
 :where(.account-page,.overlay) .totals strong{display:block;color:#edf4f7;font-size:48px;font-variant-numeric:tabular-nums}
-:where(.account-page,.overlay) #overlayUrl{width:100%;margin-top:16px}
-:where(.account-page,.overlay) #logout,:where(.account-page,.overlay) #loadRewards,:where(.account-page,.overlay) #rotate,:where(.account-page,.overlay) #challengePause,:where(.account-page,.overlay) #freeEnd{background:#172532;color:#edf4f7;border-color:var(--line)}
+:where(.account-page,.overlay) #logout,:where(.account-page,.overlay) #loadRewards{background:#172532;color:#edf4f7;border-color:var(--line)}
 :where(.account-page,.overlay) #deleteAccount{background:transparent;color:#ef8b8b;border-color:#60363e}
 :where(.account-page,.overlay) #donations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
 :where(.account-page,.overlay) #donations form{min-width:0}

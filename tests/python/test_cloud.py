@@ -401,7 +401,7 @@ class CloudTests(unittest.TestCase):
         self.assertIn(b'id="backToLive" href="/dashboard" class="account-back"',body)
         self.assertIn(b'href="/assets/exerfries-logo.png?v=glow"',body)
         self.assertNotIn(b'class="studio-header"',body)
-        self.assertIn(b'href="/camera?from=capture"',self.call('/account',token=self.a)[1])
+        self.assertNotIn(b'data-capture-label',body)
         self.assertEqual(self.call('/static/capture/camera.css')[0],200)
         camera_policy = dict(headers)['Content-Security-Policy']
         self.assertIn('wasm-unsafe-eval',camera_policy)
@@ -882,6 +882,17 @@ class CloudTests(unittest.TestCase):
             self.assertTrue(body)
             self.assertTrue(dict(headers)['Content-Type'].startswith(mime))
         self.assertEqual(self.call('/assets/server.py')[0],404)
+
+    def test_account_omits_legacy_capture_and_overlay_settings(self):
+        status,body,_ = self.call('/account',token=self.a)
+        self.assertEqual(status,200)
+        self.assertIn(b'data-account-panel="overview"', body)
+        self.assertIn(b'data-account-nav="reward-rules"', body)
+        for marker in (b'data-account-nav="capture"', b'data-account-panel="capture"',
+                       b'Challenge queue', b'Free capture', b'/camera?from=capture',
+                       b'data-account-nav="overlay"', b'data-account-panel="overlay"',
+                       b'OBS overlay', b'id="overlayUrl"', b'id="rotate"'):
+            self.assertNotIn(marker, body)
 
     def test_broadcaster_account_omits_viewer_community_ui(self):
         status,body,_ = self.call('/account',token=self.a)
