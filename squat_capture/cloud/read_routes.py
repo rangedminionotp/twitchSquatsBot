@@ -3,6 +3,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from squat_capture.cloud.community import CommunityConflict
+from squat_capture.cloud.registration import RegistrationDenied
 from squat_capture.cloud.challenge_types import CHALLENGE_TEMPLATES
 from squat_capture.cloud.store import SESSION_SECONDS
 from squat_capture.cloud.subscriptions import SCOPES
@@ -25,7 +26,7 @@ SHARED_UI = {
 
 
 def read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
-                community, challenges, donations, react_entry, camera_feed, overlay_previews):
+                community, challenges, donations, react_entry, camera_feed, overlay_previews, registration):
     def dispatch(self, parsed, session_cookie, state_cookie):
         path = parsed.path
         if path == '/health':
@@ -54,13 +55,15 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                 return
             try:
                 identity, tokens = oauth.exchange(query['code'][0])
-                allowed = {value.strip() for value in settings.allowed_users.split(',') if value.strip()}
-                if purpose == 'admin' and not settings.development and identity['user_id'] not in allowed:
-                    self.reply(403,{'error':'This beta is invite-only. Ask the operator to allow your Twitch user ID.'},headers=[clear])
-                    return
-                token = store.login(identity, tokens, role=purpose)
+                token = store.login(identity, tokens, role=purpose, check_admission=registration.check)
                 if token_service:
                     token_service.invalidate(identity['user_id'])
+            except RegistrationDenied:
+                if settings.public_registration:
+                    self.redirect('/', [clear])
+                else:
+                    self.reply(403, {'error': 'This beta is invite-only. Ask the operator to allow your Twitch user ID.'}, headers=[clear])
+                return
             except Exception:
                 # Do not expose OAuth response bodies, tokens or DB errors.
                 self.reply(502, {'error': 'Twitch login failed. Please retry.'}, headers=[clear])
@@ -82,6 +85,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             except ValueError:
                 scopes = None
             self.reply(200, {'user': store.profile(session['user_id']), 'csrf': session['csrf'],
+                             **registration.controls(session['user_id']),
                              'event_permissions': None if scopes is None else sorted(set(scopes) & set(SCOPES.values())),
                              'authorization': store.auth_health(session['user_id']),
                              'onboarding_pending': store.onboarding_pending(session['user_id']),
@@ -203,8 +207,11 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                 self.redirect('/dashboard')
                 return
             expired = not session and (session_token or parse_qs(parsed.query).get('session') == ['expired'])
-            page = render_view(STATIC / 'home.html', **({} if expired else {'sessionExpired': ''}))
-            if expired:
+            status = registration.status()
+            page = render_view(STATIC / 'home.html', registrationStatus=status,
+                               **({} if expired else {'sessionExpired': ''}),
+                               **({} if status == 'paused' else {'registrationPaused': ''}))
+            if expired or status == 'paused':
                 page = page.replace('class="session-notice" role="status" hidden', 'class="session-notice" role="status"')
             headers = [self.cookie_header(session_cookie, '', 0)] if expired and session_token else ()
             self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8', headers=headers)

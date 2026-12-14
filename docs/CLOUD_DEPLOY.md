@@ -35,8 +35,13 @@ Use a domain/subdomain with HTTPS, not a public tunnel to the existing local app
    confidential Twitch client ID/secret and a random EventSub secret. Never place
    secrets in Git, shell history, browser screenshots or support tickets.
 5. Set `CLOUD_ALLOWED_USERS` to a comma-separated list of approved **numeric Twitch
-   user IDs**. Start with two testers. Empty blocks production login. There is no
-   open registration switch: add users deliberately while watching capacity.
+   user IDs**, including `CLOUD_COMMUNITY_OWNER_ID`. For public signups set
+   `CLOUD_PUBLIC_REGISTRATION=1` (the default in the Render launcher only).
+   Only the owner can pause new signups from **Account settings → Overview**.
+   Existing broadcasters and invited IDs can still log in during a pause.
+   Viewer-only accounts do not qualify as existing broadcasters. Set the
+   environment flag to `0` and restart to require an invitation for all
+   broadcaster logins, including returning users. Existing sessions remain valid.
 6. Register exactly `https://YOUR_HOST/auth/callback` in your Twitch web application.
    Start with `CLOUD_ENABLE_EVENTS=0` until HTTPS and login checks pass.
 7. Point DNS to the host and obtain a valid TLS certificate for it. Replace every

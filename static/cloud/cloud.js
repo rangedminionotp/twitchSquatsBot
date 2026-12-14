@@ -6,6 +6,7 @@ let loadingRewards = false;
 let listenerEnabled = false;
 let activeChallenge = null;
 let accountId = null;
+let registrationRevision = 0;
 const ruleFields = {reward_id:'rewardId', reward_reps:'rewardReps', sub_reps:'subReps', gift_reps:'giftReps', bits_unit:'bitsUnit', bits_reps:'bitsReps', bits_bundle_unit:'bitsBundleUnit', bits_bundle_reps:'bitsBundleReps', fries_reward_id:'friesRewardId', fries_reps:'friesReps', reward_daily_limit:'rewardDailyLimit'};
 const $ = id => document.getElementById(id);
 const overlay = document.body.classList.contains('overlay');
@@ -131,6 +132,14 @@ async function loadRewards() {
   }
 }
 
+function showRegistration(enabled) {
+  $('registrationSettings').hidden = typeof enabled !== 'boolean';
+  if (typeof enabled !== 'boolean') return;
+  $('publicRegistration').checked = enabled;
+  const help = $('registrationHelp');
+  help.textContent = enabled ? help.dataset.open : help.dataset.paused;
+}
+
 async function refresh() {
   try {
     if (overlay) {
@@ -138,10 +147,14 @@ async function refresh() {
       totals(data); streamTotals(data.stream);
       $('message').textContent = 'Overall owed · Twitch stream completed';
     } else {
+      const revision = registrationRevision;
       const data = await request('/api/me'); csrf = data.csrf;
       if (accountId && accountId!==data.user.id) { csrf=''; location.reload(); return; }
       const firstLoad = accountId === null;
       accountId=data.user.id;
+      if (revision === registrationRevision && !$('publicRegistration').disabled) {
+        showRegistration(data.public_registration);
+      }
       showOverlayLink(data.overlay_link);
       $('login').hidden = true; $('account').hidden = false;
       if (firstLoad) showAccountSection();
@@ -207,6 +220,24 @@ async function refresh() {
   }
 }
 if (!overlay) {
+  $('publicRegistration').onchange = async event => {
+    const toggle = event.currentTarget;
+    const status = $('registrationStatus');
+    const enabled = toggle.checked;
+    toggle.disabled = true;
+    status.textContent = '';
+    try {
+      const result = await request('/api/registration', {enabled});
+      showRegistration(result.public_registration);
+      status.textContent = status.dataset.saved;
+    } catch {
+      showRegistration(!enabled);
+      status.textContent = status.dataset.failed;
+    } finally {
+      registrationRevision++;
+      toggle.disabled = false;
+    }
+  };
   $('settingsAvatar').onload = () => { $('settingsAvatar').hidden = false; };
   $('settingsAvatar').onerror = () => { $('settingsAvatar').hidden = true; };
   for (const button of modeButtons) {

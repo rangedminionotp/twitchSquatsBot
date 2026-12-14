@@ -65,9 +65,9 @@ class CloudTests(unittest.TestCase):
         self.server.shutdown(); self.server.server_close(); self.thread.join()
 
     def call(self, path, method='GET', token=None, body=None, headers=None):
-        request_headers = {'Host':'127.0.0.1:8090'}
+        request_headers = {'Host':urlsplit(self.settings.origin).netloc}
         if token:
-            request_headers['Cookie'] = 'sc_session='+token
+            request_headers['Cookie'] = ('sc_session=' if self.settings.development else '__Host-sc_session=') + token
         if body is not None:
             body = json.dumps(body)
             request_headers.update({'Content-Type':'application/json','Origin':self.settings.origin})
@@ -81,6 +81,97 @@ class CloudTests(unittest.TestCase):
             return response.status, response.read(), response.getheaders()
         finally:
             connection.close()
+
+    def production(self, public=True):
+        self.settings = Settings('https://app.example.test', 'client', 'secret', self.key.decode(),
+                                 str(self.store.path), allowed_users='11, 77', community_owner_id='11',
+                                 public_registration=public)
+        self.server.RequestHandlerClass = make_handler(self.settings, self.store, self.oauth)
+
+    def twitch_callback(self, uid, expected='/dashboard', pending=None):
+        state, binding = pending or self.store.start_oauth()
+        self.oauth.exchange.return_value = ({'user_id':uid, 'login':'user'+uid}, {'access_token':'TEST'})
+        status, _, headers = self.call('/auth/callback?code=test&state='+state,
+                                       headers={'Cookie':'__Host-sc_oauth='+binding})
+        cookies = [v for k, v in headers if k == 'Set-Cookie' and v.startswith('__Host-sc_session=')]
+        if expected == 403:
+            self.assertEqual(status, 403)
+        else:
+            self.assertEqual((status, dict(headers)['Location']), (303, expected))
+        if expected != '/dashboard':
+            self.assertFalse(cookies)
+            return
+        self.assertEqual(len(cookies), 1)
+        return cookies[0].split(';')[0].split('=', 1)[1]
+
+    def test_public_signup_isolates_channels(self):
+        self.production()
+        self.assertIn(b'data-registration="open"', self.call('/')[1])
+        self.store.set_owed('11', 631)
+        owner_overlay = self.store.rotate_overlay('11')
+        friend = self.twitch_callback('33')
+        data = json.loads(self.call('/api/me', token=friend)[1])
+        self.assertEqual((data['user']['id'], data['user']['owed']), ('33', 0))
+        self.assertTrue(data['onboarding_pending'])
+        self.assertFalse(data['events_available'])
+        self.assertNotIn('public_registration', data)
+        self.assertEqual(self.call('/api/owed', 'POST', friend, {'owed':7})[0], 200)
+        rules = dict(reward_id='friend',reward_reps=1,sub_reps=3,gift_reps=5,bits_unit=100,bits_reps=1)
+        self.assertEqual(self.call('/api/rules', 'POST', friend, rules)[0], 200)
+        self.assertEqual(self.store.rules('11')['reward_id'], '')
+        self.assertEqual(self.store.rules('33')['reward_id'], 'friend')
+        self.assertEqual(self.call('/api/overlay/rotate', 'POST', friend, {})[0], 200)
+        friend_url = json.loads(self.call('/api/me', token=friend)[1])['overlay_link']['url']
+        self.assertEqual(json.loads(self.call('/api'+urlsplit(friend_url).path)[1])['owed'], 7)
+        self.assertEqual(json.loads(self.call('/api/overlay/'+owner_overlay)[1])['owed'], 631)
+
+    def test_registration_control_requires_owner_and_csrf(self):
+        self.production()
+        path = '/api/registration'
+        self.assertTrue(json.loads(self.call('/api/me', token=self.a)[1])['public_registration'])
+        self.assertIn(b'Public registration', self.call('/account', token=self.a)[1])
+        viewer = self.store.login({'user_id':'11','login':'alice'}, {}, role='viewer')
+        for token in (self.b, viewer, self.twitch_callback('77')):
+            self.assertEqual(self.call(path, 'POST', token, {'enabled':False})[0], 403)
+        self.assertEqual(self.call(path, 'POST', self.a, {'enabled':False}, {'X-CSRF-Token':''})[0], 403)
+        for payload in ({'enabled':'false'}, {'enabled':0}, {'enabled':False,'user_id':'11'}):
+            self.assertEqual(self.call(path, 'POST', self.a, payload)[0], 400)
+        self.assertTrue(self.store.registration_open())
+
+    def test_pause_survives_restart_and_only_stops_new_broadcasters(self):
+        self.production()
+        pending = self.store.start_oauth()
+        self.twitch_callback('33')
+        self.store.set_owed('33', 12)
+        self.assertEqual(self.call('/api/registration', 'POST', self.a, {'enabled':False})[0], 200)
+        self.store = Store(self.store.path, self.key)
+        self.production()
+        self.assertIn(b'New registrations are paused', self.call('/')[1])
+        self.twitch_callback('44', '/', pending)
+        with self.assertRaises(ValueError):
+            self.store.profile('44')
+        self.store.login({'user_id':'55','login':'viewer'}, {}, role='viewer')
+        self.twitch_callback('55', '/')
+        self.assertNotIn('55', self.store.credential_users())
+        self.twitch_callback('77')
+        self.twitch_callback('33')
+        self.assertEqual(self.store.profile('33')['owed'], 12)
+        self.store.delete_account('33')
+        self.twitch_callback('33', '/')
+        self.assertEqual(self.call('/api/registration', 'POST', self.a, {'enabled':True})[0], 200)
+        self.twitch_callback('44')
+        self.assertNotIn(b'New registrations are paused', self.call('/')[1])
+
+    def test_invite_only_by_default(self):
+        self.production(public=False)
+        self.twitch_callback('33', 403)
+        self.twitch_callback('22', 403)
+        self.twitch_callback('11')
+        self.assertNotIn('public_registration', json.loads(self.call('/api/me', token=self.a)[1]))
+        self.assertEqual(self.call('/api/registration', 'POST', self.a, {'enabled':True})[0], 403)
+        with self.assertRaises(ValueError):
+            Settings('https://app.example.test','client','secret',self.key.decode(),str(self.store.path),
+                     public_registration=True)
 
     def test_login_required_and_no_local_endpoints(self):
         self.assertEqual(self.call('/api/me')[0],401)

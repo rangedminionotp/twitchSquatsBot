@@ -39,8 +39,11 @@ owns the whole transaction.
   encrypted, write-only credentials and independent amount/currency/rep rules.
   Configure only one provider for the same payment feed: different provider IDs
   cannot reliably deduplicate a payment relayed through both services.
-- Twelve-hour browser sessions, production enrollment allowlist (empty denies
-  login), bounded connection concurrency, request timeouts and rate limits.
+- Twelve-hour browser sessions, bounded connection concurrency, request timeouts and rate limits.
+- Production defaults to allowlisted broadcasters. The Render launcher enables
+  public Twitch signup by default. The configured owner can pause or resume new
+  signups under **Account settings → Overview → Public registration**. This setting
+  persists across restarts and has no effect on Twitch event listening.
 - Account deletion after EventSub cleanup, SQLite backup command and deployment
   templates. Deletion does not remove historical backups or revoke provider grants.
 

@@ -19,6 +19,7 @@ class Settings:
     community_owner_id: str = ''
     community_timezone: str = 'America/Los_Angeles'
     local_eventsub: bool = False
+    public_registration: bool = False
 
     @property
     def events_available(self):
@@ -39,10 +40,17 @@ class Settings:
             raise ValueError('EventSub secret must be 32-100 ASCII characters')
         if self.community_owner_id and not self.community_owner_id.isdecimal():
             raise ValueError('CLOUD_COMMUNITY_OWNER_ID must be a numeric Twitch user ID')
+        if self.public_registration and not (self.community_owner_id and
+                self.community_owner_id in self.broadcaster_ids):
+            raise ValueError('Public registration requires an allowlisted community owner')
         if self.enable_events and (self.development or url.scheme != 'https' or url.port not in (None, 443) or not self.eventsub_secret):
             raise ValueError('Live EventSub requires HTTPS on port 443 and CLOUD_EVENTSUB_SECRET')
         if self.local_eventsub and (not self.development or not self.community_owner_id):
             raise ValueError('Local EventSub requires loopback development and a configured channel owner')
+
+    @property
+    def broadcaster_ids(self):
+        return {value.strip() for value in self.allowed_users.split(',') if value.strip()}
 
     @classmethod
     def from_environment(cls):
@@ -53,4 +61,5 @@ class Settings:
                    os.environ.get('CLOUD_EVENTSUB_SECRET', ''), os.environ.get('CLOUD_ENABLE_EVENTS') == '1',
                    os.environ.get('CLOUD_ALLOWED_USERS',''), os.environ.get('CLOUD_COMMUNITY_OWNER_ID',''),
                    os.environ.get('CLOUD_COMMUNITY_TIMEZONE','America/Los_Angeles'),
-                   os.environ.get('CLOUD_LOCAL_EVENTSUB') == '1')
+                   os.environ.get('CLOUD_LOCAL_EVENTSUB') == '1',
+                   os.environ.get('CLOUD_PUBLIC_REGISTRATION') == '1')

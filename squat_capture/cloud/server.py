@@ -16,6 +16,7 @@ from squat_capture.cloud.http_handler import build_handler
 from squat_capture.cloud.actions import ActionRegistry
 from squat_capture.cloud.core_actions import action_error, register_core_actions
 from squat_capture.cloud.read_routes import read_routes
+from squat_capture.cloud.registration import Registration, RegistrationDenied
 from squat_capture.cloud.settings import Settings
 from squat_capture.cloud.local_eventsub import LocalEventSub
 from squat_capture.cloud.overlay_previews import OverlayPreviews
@@ -33,6 +34,10 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     donations = donation_workers.repository if donation_workers else Donations(store)
     community = community or Community(store, settings.community_owner_id, settings.community_timezone)
     actions = ActionRegistry()
+    registration = Registration(settings, store)
+    actions.command('/api/registration', registration.update, fields=('enabled',),
+                    on_error=lambda exc: (403, {'error': 'Owner access required'})
+                    if isinstance(exc, RegistrationDenied) else None)
     camera_feed = CloudCameraFeed(store, settings.origin)
     overlay_previews = OverlayPreviews(store.overlay_hash)
     camera_feed.register(actions)
@@ -46,7 +51,7 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     for register in features:
         register(actions, store.credit_owed_once)
     reads = read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
-                        community, challenges, donations, lambda: REACT_ENTRY, camera_feed, overlay_previews)
+                        community, challenges, donations, lambda: REACT_ENTRY, camera_feed, overlay_previews, registration)
     return build_handler(settings, store.session, reads, actions,
                          partial(handle_event, store, settings.eventsub_secret), action_error, camera_feed)
 

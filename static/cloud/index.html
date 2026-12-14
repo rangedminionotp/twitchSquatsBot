@@ -49,6 +49,14 @@
 </div>
 <p>{{accountDescription}}</p>
 <p>{{streamMetricLabel}} <strong id="streamCompleted">{{emptyValue}}</strong> · <span id="streamState">{{streamPlaceholder}}</span></p>
+<div id="registrationSettings" class="account-block" hidden>
+  <div class="account-row">
+    <h3><label for="publicRegistration">{{registrationTitle}}</label></h3>
+    <input id="publicRegistration" type="checkbox" role="switch" aria-describedby="registrationHelp">
+  </div>
+  <p class="account-muted" id="registrationHelp" data-open="{{registrationOpen}}" data-paused="{{registrationPaused}}"></p>
+  <p id="registrationStatus" role="status" data-saved="{{savedStatus}}" data-failed="{{registrationFailed}}"></p>
+</div>
   </section>
   <section class="account-panel" id="live-events" data-account-panel="live-events" aria-label="{{eventsTitle}}" hidden>
 <h2>{{eventsTitle}}</h2>

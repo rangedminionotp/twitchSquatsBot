@@ -39,6 +39,10 @@ class Store:
                     id TEXT PRIMARY KEY, login TEXT NOT NULL, credentials BLOB NOT NULL,
                     owed INTEGER NOT NULL DEFAULT 0, lifetime INTEGER NOT NULL DEFAULT 0,
                     has_credentials INTEGER NOT NULL DEFAULT 1);
+                CREATE TABLE IF NOT EXISTS site_registration (
+                    singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                    accepting INTEGER NOT NULL CHECK(accepting IN (0,1)));
+                INSERT OR IGNORE INTO site_registration VALUES(1,1);
                 CREATE TABLE IF NOT EXISTS sessions (
                     hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
                     csrf TEXT NOT NULL, expires REAL NOT NULL,
@@ -177,7 +181,19 @@ class Store:
                              (digest(state), digest(binding), time.time())).fetchone()
             return row['purpose'] if row else None
 
-    def login(self, identity, tokens, role='admin'):
+    @staticmethod
+    def _registration_open(db):
+        return bool(db.execute('SELECT accepting FROM site_registration WHERE singleton=1').fetchone()[0])
+
+    def registration_open(self):
+        with self.connection() as db:
+            return self._registration_open(db)
+
+    def set_registration_open(self, enabled):
+        with self.connection() as db:
+            db.execute('UPDATE site_registration SET accepting=? WHERE singleton=1', (enabled,))
+
+    def login(self, identity, tokens, role='admin', *, check_admission=None):
         uid, name = identity['user_id'], identity['login']
         if not isinstance(uid, str) or not uid.isdecimal() or not isinstance(name, str) or not name:
             raise ValueError('Invalid Twitch identity')
@@ -190,6 +206,12 @@ class Store:
         session, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         with self.connection() as db:
             if role == 'admin':
+                # Serialize admission with pauses and account deletion. A viewer-only
+                # identity has never registered as a broadcaster.
+                if check_admission:
+                    db.execute('BEGIN IMMEDIATE')
+                    row = db.execute('SELECT has_credentials FROM users WHERE id=?', (uid,)).fetchone()
+                    check_admission(uid, registered=bool(row and row[0]), accepting=self._registration_open(db))
                 db.execute('INSERT INTO users(id,login,credentials,has_credentials,onboarding_done) VALUES(?,?,?,1,0) '
                            'ON CONFLICT(id) DO UPDATE SET login=excluded.login,'
                            'credentials=excluded.credentials,'

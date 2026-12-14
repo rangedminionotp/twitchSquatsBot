@@ -2,6 +2,7 @@
   "header": "Exerfries",
   "loginButton": "Log in",
   "sessionExpired": "Your session expired. Log in again.",
+  "registrationPaused": "New registrations are paused. Existing users can still log in with Twitch.",
   "title1": "Want extra fries?",
   "title2": "Chat ordered extra squats",
   "title3": "...instead",

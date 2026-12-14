@@ -45,7 +45,8 @@ def inspect_environment(environ=None, platform=None):
             env.get('CLOUD_DATABASE','.cloud-data/cloud.sqlite3'),int(env.get('CLOUD_PORT','8090')),
             env.get('CLOUD_DEV') == '1',env.get('CLOUD_EVENTSUB_SECRET',''),
             env.get('CLOUD_ENABLE_EVENTS') == '1',env.get('CLOUD_ALLOWED_USERS',''),
-            env.get('CLOUD_COMMUNITY_OWNER_ID',''),env.get('CLOUD_COMMUNITY_TIMEZONE','America/Los_Angeles'))
+            env.get('CLOUD_COMMUNITY_OWNER_ID',''),env.get('CLOUD_COMMUNITY_TIMEZONE','America/Los_Angeles'),
+            public_registration=env.get('CLOUD_PUBLIC_REGISTRATION') == '1')
     except Exception as error:
         return [('FAIL','configuration',str(error))]
 

@@ -4,7 +4,7 @@
 <link rel="icon" type="image/png" href="/assets/exerfries-logo.png?v=glow">
 <link rel="stylesheet" href="/assets/home.css"></head><body>
 <header><div class="brand"><img class="brand-logo" src="/assets/exerfries-logo.png?v=glow" alt="">{{header}}</div><a href="/auth/twitch" class="login">{{loginButton}}</a></header>
-<main><p class="session-notice" role="status" hidden>{{sessionExpired}}</p><section class="hero"><div class="copy"><h1>{{title1}}<br><em>{{title2}}<br><span class="hero-punchline">{{title3}} <img src="/assets/home-sweat-cat.png" alt="{{heroImageAlt}}"></span></em></h1>
+<main data-registration="{{registrationStatus}}"><p class="session-notice" role="status" hidden>{{sessionExpired}} {{registrationPaused}}</p><section class="hero"><div class="copy"><h1>{{title1}}<br><em>{{title2}}<br><span class="hero-punchline">{{title3}} <img src="/assets/home-sweat-cat.png" alt="{{heroImageAlt}}"></span></em></h1>
 <p class="intro"><strong>{{descriptionLead}}</strong><br>{{description}}</p>
 <a href="/auth/twitch" class="primary">{{primaryButton}} <span aria-hidden="true">{{primaryButtonIcon}}</span></a></div>
 <div class="studio"><div class="studio-head"><strong>{{previewTitle}}</strong><small>{{previewBadge}}</small></div>
