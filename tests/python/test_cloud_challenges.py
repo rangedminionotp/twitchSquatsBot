@@ -137,6 +137,10 @@ class ChallengeTests(unittest.TestCase):
         first = self.service.progress('22', run['id'], lease, 10)
         self.assertEqual(first['run']['status'], 'completed')
         next_run = first['next_run']
+        profile = self.store.profile('22', include_completion=True)
+        self.assertEqual(profile['last_completed_set'], first['run']['seq'])
+        self.assertEqual(profile['lifetime'], 10)
+        self.assertIsNone(self.store.profile('11', include_completion=True)['last_completed_set'])
         self.assertEqual((next_run['done'], next_run['target']), (0, 10))
         self.assertEqual(self.service.progress('22', run['id'], lease, 10), first)
         with self.assertRaises(ChallengeConflict):

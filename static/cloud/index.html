@@ -73,7 +73,7 @@
   </section>
   <section class="account-panel" id="live-events" data-account-panel="live-events" aria-label="{{eventsTitle}}" hidden>
 <h1>{{eventsTitle}}</h1>
-<div class="account-block">
+<div class="account-block" id="twitch-permissions" tabindex="-1">
   <div class="account-row"><h2>{{permissionsTitle}}</h2><span id="authState" role="status"></span></div>
   <ul class="account-permissions" id="eventPermissions" data-granted="{{permissionGranted}}" data-missing="{{permissionMissing}}" data-unknown="{{permissionUnknown}}">
     <li>{{subscriptionPermission}} <span id="permissionSubscriptions"></span></li>
@@ -83,7 +83,7 @@
   <p>{{permissionsDescription}}</p>
   <a id="eventAuthorize" class="button" href="/auth/twitch?events=1" hidden>{{authorizeButton}}</a>
 </div>
-<div class="account-block">
+<div class="account-block" id="event-listener" tabindex="-1">
   <div class="account-row"><h2>{{listeningTitle}}</h2><span id="listenerStatus" role="status">{{listenerPlaceholder}}</span></div>
   <p>{{listenerDescription}}</p><button id="listenerToggle" type="button" disabled>{{enableListenerButton}}</button>
 </div>

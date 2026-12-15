@@ -430,6 +430,69 @@ class CloudTests(unittest.TestCase):
         self.server.RequestHandlerClass = make_handler(self.settings, self.store, self.oauth, tokens, data)
         return tokens
 
+    def test_setup_mascot_assets(self):
+        for name in ('radio-idle.webp','radio-connect.webp','radio-idle.png','radio-connected.png',
+                     'radio-signal.png','lift-rep.webp','lift-complete.webp','lift-ready0.png',
+                     'lift-cheer0.png','lift-blink.png'):
+            with self.subTest(asset=name):
+                status, data, headers = self.call('/assets/'+name)
+                self.assertEqual(status,200)
+                self.assertEqual(dict(headers)['Content-Type'], 'image/'+name.split('.')[-1])
+                if name.endswith('webp'):
+                    self.assertIn(b'ANMF',data)
+        self.assertEqual(self.call('/assets/other.webp')[0],404)
+
+    def post_guide(self, path, payload, status=200, *, account=None):
+        actual, body, _ = self.call('/api/'+path, 'POST', account or self.a, payload)
+        self.assertEqual(actual, status, body)
+        return json.loads(body)
+
+    def test_guide_only_confirms_current_overlay_and_remembers_deferral(self):
+        self.store.set_owed('11',631)
+        self.post_guide('studio/guide',{'action':'invalid'},400)
+        self.post_guide('studio/guide',{'action':'next'},409)
+        self.store.rotate_overlay('11')
+        self.post_guide('studio/guide',{'action':'next'})
+        self.post_guide('studio/guide',{'action':'later'})
+        studio = self.store.guide_state
+        self.assertTrue(studio('11')['deferred'])
+        self.assertTrue(studio('11')['overlay_confirmed'])
+        self.assertFalse(studio('22')['overlay_confirmed'])
+        self.assertIsNone(studio('22')['deferred'])
+        self.post_guide('studio/guide',{'action':'resume'})
+        self.assertFalse(studio('11')['deferred'])
+        self.assertTrue(studio('11')['overlay_confirmed'])
+        self.store.rotate_overlay('11')
+        self.assertFalse(studio('11')['overlay_confirmed'])
+        self.assertEqual(self.store.profile('11')['owed'],631)
+        self.assertFalse(self.store.listener('11')['enabled'])
+
+    def test_pausing_a_working_listener_keeps_completed_setup(self):
+        self.store.rotate_overlay('11')
+        self.post_guide('studio/guide',{'action':'next'})
+        self.store.enable_listener('11',True)
+        self.store.enable_listener('11',False)
+        self.assertFalse(self.store.guide_state('11')['setup'])
+        self.store.enable_listener('11',True)
+        self.store.listener_message('11','listening')
+        self.post_guide('listener',{'enabled':False})
+        self.assertFalse(self.store.listener('11')['enabled'])
+        self.assertTrue(self.store.guide_state('11')['setup'])
+        self.assertFalse(self.store.guide_state('22')['setup'])
+
+    def test_guide_uses_event_authorization_and_returns_to_live_control(self):
+        self.event_service()
+        status, _, headers = self.call('/auth/twitch?events=1&return=setup', token=self.b)
+        self.assertEqual(status, 303)
+        query = parse_qs(urlsplit(dict(headers)['Location']).query)
+        self.assertIn('channel:read:redemptions', query['scope'][0].split())
+        cookie = dict(headers)['Set-Cookie'].split(';')[0]
+        self.oauth.exchange.return_value = ({'user_id':'22','login':'bob'},
+                                            {'access_token':'TEST','scopes':query['scope'][0].split()})
+        status, _, headers = self.call('/auth/callback?code=test&state='+query['state'][0], headers={'Cookie':cookie})
+        self.assertEqual((status,dict(headers)['Location']), (303,'/dashboard'))
+        self.assertFalse(self.store.listener('22')['enabled'])
+
     def test_opt_in_returns_to_rewards_and_plain_login_keeps_channel_grant(self):
         self.event_service()
         self.assertIn(b'id="rewardAuthorize"', self.call('/account', token=self.b)[1])

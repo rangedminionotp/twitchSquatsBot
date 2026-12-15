@@ -1,6 +1,17 @@
 // Replace these sources and frame sequences when changing the cloud mascot.
 export const mascot = {
   resting: '/assets/home-cat.png',
+  radio: {
+    idle:'/assets/radio-idle.webp', still:'/assets/radio-idle.png',
+    signal:'/assets/radio-signal.png', connect:'/assets/radio-connect.webp',
+    connected:'/assets/radio-connected.png', duration:1480,
+  },
+  lift: {
+    ready:'/assets/lift-ready0.png', blink:'/assets/lift-blink.png', cheer:'/assets/lift-cheer0.png',
+    rep:{src:'/assets/lift-rep.webp', duration:862},
+    complete:{src:'/assets/lift-complete.webp', duration:920},
+  },
+  setupComplete: '/assets/setup-complete-cat.png',
   lifting: '/static/control/squat-cat-original.svg',
   tracking: '/static/control/squat-cat.png',
   surprise: {src:'/assets/home-cat-surprised.png', overlayMs:1250},

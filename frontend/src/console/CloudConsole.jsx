@@ -1,28 +1,38 @@
 import copy from '../resourceProvider/CloudConsole.js';
 import {showDonations} from '../../../static/cloud/resourceProvider/rewardRules.js';
 import {useEffect, useState} from 'react';
-import {cloudLinks, consoleSectionHref, liveSettingsAnchor, dailyLimitAnchor, revealCloudSettings} from '../navigation.js';
+import {cloudLinks, consoleSectionHref, liveSettingsAnchor, dailyLimitAnchor, revealCloudSettings, isOfflinePreview} from '../navigation.js';
 import {ConsoleView} from './ConsoleView.jsx';
 import {ConsoleTopbar} from './ConsoleTopbar.jsx';
 import {useConsoleNavigation} from './useConsoleNavigation.js';
 import {useCloudConsole} from './useCloudConsole.js';
 import {cloudConsoleData, cloudQueueAction, channelRewardRules} from './cloudConsoleData.js';
 import {DailyRepLimit} from './DailyRepLimit.jsx';
-import {ViewerRewards} from './ViewerRewards.jsx';
+import {ViewerRewards, useRewardEditor} from './ViewerRewards.jsx';
 import {FirstSquatDemo} from './FirstSquatDemo.jsx';
 import {StreamlabsSetup} from './StreamlabsSetup.jsx';
 import {InteractionChallenges} from './InteractionChallenges.jsx';
+import {SetupGuide} from './SetupGuide.jsx';
+import {setupProgress} from './setupProgress.js';
+const showInteractiveChallenges = false;
 
 const {sections} = copy;
-const showInteractiveChallenges = false;
 
 export function CloudConsole() {
   const {page, navigate} = useConsoleNavigation(cloudLinks.console, sections);
-  const {snapshot, error, busy, mutate, refresh, loadRewards} = useCloudConsole(page === 'integrations');
+  const [previewing, setPreviewing] = useState(false);
+  const {snapshot, error, busy, mutate, refresh, loadRewards} = useCloudConsole(page === 'integrations' || previewing);
   const [focus, setFocus] = useState(false);
   const [completedDemo, setCompletedDemo] = useState(null);
   const [overlayCopyStatus, setOverlayCopyStatus] = useState('');
+  useEffect(() => {
+    if (!overlayCopyStatus) return;
+    const timer = setTimeout(() => setOverlayCopyStatus(''), 2500);
+    return () => clearTimeout(timer);
+  }, [overlayCopyStatus]);
   const accountId = snapshot?.user.id;
+  const rewardEditor = useRewardEditor(channelRewardRules(snapshot?.rules, showDonations ? snapshot?.donations : undefined),
+    busy, error, amounts => mutate('/api/reward-rates', {amounts}));
   useEffect(() => {
     if (!accountId || focus || page === 'integrations') return;
     const anchor = page === 'settings' ? liveSettingsAnchor : location.hash;
@@ -36,19 +46,21 @@ export function CloudConsole() {
   const data = cloudConsoleData(snapshot);
   const focused = page !== 'integrations' && focus;
   const integrations = consoleSectionHref('integrations', cloudLinks.console);
+  const saveDaily = settings => mutate('/api/daily-reps', settings);
   const demoCompleted = completedDemo === snapshot.user.id;
-  const showDemo = !data.current && (snapshot.onboarding_pending || demoCompleted);
-  async function copyOverlay() {
+  const showDemo = !data.current && (isOfflinePreview() || demoCompleted || (snapshot.onboarding_pending && !setupProgress(snapshot).configured));
+  async function copyOverlay(inline = false) {
     try {
       await navigator.clipboard.writeText(snapshot.overlay_link.url);
       setOverlayCopyStatus(copy.copySuccess);
     } catch {
-      navigateFromDemo('integrations');
+      if (inline === true) setOverlayCopyStatus('Copy failed. Try Streamlabs setup.');
+      else navigateFromDemo('integrations');
     }
   }
   function finishDemo() {
     setCompletedDemo(snapshot.user.id);
-    void mutate('/api/onboarding/finish', {});
+    if (!isOfflinePreview()) void mutate('/api/onboarding/finish', {});
   }
   function navigateFromDemo(section) {
     if (section !== 'live') setCompletedDemo(null);
@@ -61,7 +73,12 @@ export function CloudConsole() {
   async function startSetup() {
     if (!snapshot.onboarding_pending || await mutate('/api/onboarding/finish', {})) {
       setFocus(false);
-      navigateFromDemo('settings');
+      setCompletedDemo(null);
+      const guide = document.querySelector('.setup-guide');
+      if (guide) {
+        guide.querySelector('button[aria-expanded=false]')?.click();
+        guide.scrollIntoView({block:'center'});
+      }
     }
   }
   return <div className="shell react-console" data-focus={focused}>
@@ -70,13 +87,15 @@ export function CloudConsole() {
       authorization={snapshot.authorization?.state ?? 'checking'} eventsAvailable={snapshot.events_available} onRetry={refresh}/>}
     {page !== 'integrations' ? <ConsoleView data={data} error={error} busy={busy} cloud focus={focus} setFocus={setFocus}
       cameraLink={cloudLinks.camera} settingsLink={integrations} overlayLink={integrations}
-      onCopyOverlay={snapshot.overlay_link?.url ? copyOverlay : undefined} overlayCopyStatus={overlayCopyStatus}
-      viewerRewards={<ViewerRewards key={accountId} rewards={channelRewardRules(snapshot.rules, showDonations ? snapshot.donations : undefined)}
-        busy={busy} error={error} onSave={amounts => mutate('/api/reward-rates', {amounts})}/>}
+      onCopyOverlay={snapshot.overlay_link?.url ? ()=>copyOverlay() : undefined} overlayCopyStatus={overlayCopyStatus}
+      viewerRewards={<ViewerRewards key={accountId} editor={rewardEditor}/>}
+      guide={snapshot.studio && <SetupGuide key={accountId} snapshot={snapshot} busy={busy} mutate={mutate} saveDaily={saveDaily} error={error}
+        rewardEditor={rewardEditor} setPreviewing={setPreviewing}
+        navigate={navigateFromDemo} onCopy={copyOverlay} copyStatus={overlayCopyStatus}/>}
       interactions={showInteractiveChallenges && snapshot.interactions && <InteractionChallenges key={accountId} data={snapshot.interactions}
         listening={snapshot.event_listener?.enabled} busy={busy} error={error} mutate={mutate} loadRewards={loadRewards}/>}
       dailyLimit={snapshot.daily_reps && <DailyRepLimit key={accountId} daily={snapshot.daily_reps} busy={busy} error={error}
-        onSave={settings => mutate('/api/daily-reps', settings)}/>}
+        onSave={saveDaily}/>}
       demo={showDemo && <FirstSquatDemo key={snapshot.user.id} busy={busy} error={error}
         completed={demoCompleted} onComplete={finishDemo} onSetup={startSetup}/>}
       change={(_kind, fields) => mutate(...cloudQueueAction(snapshot.challenge, fields, crypto.randomUUID()))}/>

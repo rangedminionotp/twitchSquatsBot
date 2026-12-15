@@ -1,6 +1,6 @@
 import copy from '../resourceProvider/ConsoleTopbar.js';
 import {useEffect, useRef, useState} from 'react';
-import {accountSettingsHref, cloudEventLogin, cloudLinks, consoleLinks, consoleSectionHref, consoleSections} from '../navigation.js';
+import {accountSettingsHref, cloudEventLogin, cloudLinks, consoleLinks, consoleSectionHref, consoleSections, isOfflinePreview, setupEventLogin} from '../navigation.js';
 
 function CatLogo({cloud}) {
   if (cloud) return <img className="brand-mascot exerfries-brand-mascot" src="/assets/exerfries-logo.png?v=glow" alt=""/>;
@@ -31,9 +31,10 @@ export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, o
   const primarySections = Object.entries(sections).filter(([id]) => id !== 'settings');
   const primaryPage = signOut && page === 'settings' ? 'live' : page;
   const {connected, username, avatar} = account;
-  const verified = signOut ? authorization === 'connected' : connected;
+  const preview = signOut && isOfflinePreview();
+  const verified = !preview && (signOut ? authorization === 'connected' : connected);
   const reconnect = authorization === 'reconnect_required';
-  const connectionStatus = verified ? copy.connectedStatus : signOut
+  const connectionStatus = preview ? 'Offline preview' : verified ? copy.connectedStatus : signOut
     ? (reconnect ? copy.reconnectStatus : copy.unknownStatus) : copy.disconnectedStatus;
   const accountName = signOut && username ? copy.twitchHandle(username) : username;
   const menu = useRef(null);
@@ -79,13 +80,14 @@ export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, o
               <div><strong>{accountName || copy.accountFallback}</strong><small>{connectionStatus}</small></div>
             </div>
             <div className="account-dropdown-actions"><button type="button" aria-current={!signOut && page === 'settings' ? 'page' : undefined} onClick={() => { menu.current.open = false; if (signOut) location.assign(accountSettingsHref(location)); else onNavigate('settings'); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l1-2h4l1 2 2 1 2-.2 2 3.5-1.5 2v3.4l1.5 2-2 3.5-2-.2-2 1-1 2h-4l-1-2-2-1-2 .2-2-3.5 1.5-2v-3.4L3 8.3l2-3.5 2 .2z"/><circle cx="12" cy="12" r="3"/></svg>{copy.settingsButton}</button>
-              {account.canDisconnect && <button type="button" className="disconnect-action" disabled={busy} onClick={disconnect}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H5v14h5m3-12 5 5-5 5m-4-5h9"/></svg>{signOut ? copy.signOutButton : copy.disconnectButton}</button>}
+              {!preview && account.canDisconnect && <button type="button" className="disconnect-action" disabled={busy} onClick={disconnect}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H5v14h5m3-12 5 5-5 5m-4-5h9"/></svg>{signOut ? copy.signOutButton : copy.disconnectButton}</button>}
             </div><p className="hint" role="status">{error}</p>
           </div>
         </details>
         {signOut && <div className="header-twitch-state">
           <span role="status">{connectionStatus}</span>
-          {reconnect ? <a className="btn btn-text" href={eventsAvailable ? cloudEventLogin : cloudLinks.login}>{copy.reconnectButton}</a>
+          {preview ? <a className="btn btn-text" href={setupEventLogin}>Authorize on live site ↗</a>
+            : reconnect ? <a className="btn btn-text" href={eventsAvailable ? cloudEventLogin : cloudLinks.login}>{copy.reconnectButton}</a>
             : !verified && <button type="button" className="btn btn-text" disabled={busy || retrying} onClick={retry}>{copy.retryButton}</button>}
         </div>}
       </div>

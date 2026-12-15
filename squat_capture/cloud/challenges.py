@@ -25,6 +25,8 @@ class Challenges:
                     lease_until REAL NOT NULL DEFAULT 0);
                 CREATE UNIQUE INDEX IF NOT EXISTS one_live_capture ON capture_runs(user_id)
                     WHERE status IN ('active','paused');
+                CREATE INDEX IF NOT EXISTS completed_capture ON capture_runs(user_id)
+                    WHERE status='completed';
                 CREATE TABLE IF NOT EXISTS capture_commands (
                     user_id TEXT NOT NULL REFERENCES users(id), request_id TEXT NOT NULL,
                     run_id TEXT NOT NULL REFERENCES capture_runs(id),

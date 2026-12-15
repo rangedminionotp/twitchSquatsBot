@@ -9,6 +9,8 @@ export const viewerLinks = {viewer:'/viewer', login:'/viewer/login', privacy:'/p
 export const consoleLinks = {legacy:'/control', camera:'/camera-overlay', overlay:'/overlay', live:'/control/react'};
 export const cloudLinks = {home:'/', console:'/dashboard', camera:'/camera', settings:'/account', login:'/auth/twitch'};
 export const cloudEventLogin = `${cloudLinks.login}?events=1`;
+export const setupEventLogin = `${cloudEventLogin}&return=setup`;
+export const isOfflinePreview = () => document.body.hasAttribute('data-offline-preview');
 export const liveSettingsAnchor = '#live-settings';
 export const dailyLimitAnchor = '#daily-reps';
 

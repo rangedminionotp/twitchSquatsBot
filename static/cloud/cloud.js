@@ -26,7 +26,8 @@ const ruleSwitches = document.querySelectorAll('[data-rule-switch]');
 
 function showAccountSection() {
   const anchor = location.hash.slice(1);
-  const section = anchor === 'friesTitle' ? 'reward-rules' : anchor;
+  const eventDetail = anchor === 'twitch-permissions' || anchor === 'event-listener';
+  const section = eventDetail ? 'live-events' : anchor === 'friesTitle' ? 'reward-rules' : anchor;
   const activeSection = accountPanels.find(panel => panel.dataset.accountPanel === section)?.dataset.accountPanel || 'overview';
 
   for (const panel of accountPanels) panel.hidden = panel.dataset.accountPanel !== activeSection;
@@ -36,6 +37,10 @@ function showAccountSection() {
   }
   if (activeSection === 'reward-rules' && savedRules) void loadRewards();
   if (anchor === 'friesTitle') $('friesTitle').scrollIntoView();
+  if (eventDetail) {
+    $(anchor).focus({preventScroll:true});
+    $(anchor).scrollIntoView({block:'center'});
+  }
 }
 
 async function request(path, body) {
@@ -335,7 +340,7 @@ if (!overlay) {
   }
   window.addEventListener('hashchange', () => {
     showAccountSection();
-    if (location.hash !== '#friesTitle') window.scrollTo(0, 0);
+    if (!['#friesTitle','#twitch-permissions','#event-listener'].includes(location.hash)) window.scrollTo(0, 0);
   });
   $('deleteAccount').onclick=async()=>{
     if(!confirm('Permanently delete your cloud counters, queue, saved tokens and overlay links? This cannot be undone from this app.'))return;

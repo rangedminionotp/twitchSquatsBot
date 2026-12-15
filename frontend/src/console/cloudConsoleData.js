@@ -7,6 +7,7 @@ export function cloudConsoleData(snapshot) {
     .map(item => ({...item, id:item.seq, title:'Channel Points'}));
   return {
     current, upcoming, active, connected:true, username:user.login, avatar:user.avatar_url, canDisconnect:true,
+    liftProgress:{reps:user.lifetime, completed:user.last_completed_set},
     canEditSetTarget:snapshot.can_edit_set_target,
     setGoal:snapshot.challenge_templates?.squats?.goal,
     streamerSets,

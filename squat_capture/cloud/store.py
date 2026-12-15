@@ -15,7 +15,7 @@ from squat_capture.cloud.events import debt_notification
 from squat_capture.cloud.interaction_challenges import InteractionChallenges
 from squat_capture.cloud.calendar_periods import calendar_starts
 from squat_capture.cloud.overlay_updates import OverlayUpdates
-from squat_capture.cloud.rep_rules import local_day_bounds
+from squat_capture.cloud.rep_rules import ChallengeConflict, local_day_bounds
 from squat_capture.cloud.subscription_rules import SUBSCRIPTION_PAIR_WINDOW_SECONDS, counterpart_kind
 from squat_capture.cloud.supporter_details import support_detail, total_support_details
 from squat_capture.squat_rates import MAX_OWED
@@ -169,6 +169,9 @@ class Store:
                 # and already have a stored Twitch credential bundle.
                 db.execute('ALTER TABLE users ADD COLUMN has_credentials INTEGER NOT NULL DEFAULT 1')
 
+            db.execute("""CREATE TABLE IF NOT EXISTS channel_guide (
+                user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                confirmed_overlay TEXT, deferred INTEGER NOT NULL DEFAULT 0, setup INTEGER NOT NULL DEFAULT 0)""")
         self.interactions = InteractionChallenges(self.connection)
 
     @contextmanager
@@ -186,7 +189,7 @@ class Store:
             db.close()
 
     def start_oauth(self, purpose='admin', *, session_binding=None):
-        if purpose not in ('admin', 'viewer', 'events', 'rewards', 'streamlabs'):
+        if purpose not in ('admin', 'viewer', 'events', 'rewards', 'streamlabs', 'setup'):
             raise ValueError('Invalid OAuth purpose')
         if (purpose == 'streamlabs') != bool(session_binding):
             raise ValueError('Unexpected OAuth session binding')
@@ -293,6 +296,11 @@ class Store:
         if type(enabled) is not bool:
             raise ValueError('Expected boolean')
         with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if not enabled:
+                db.execute("""UPDATE channel_guide SET setup=1 WHERE user_id=? AND confirmed_overlay=(
+                    SELECT hash FROM overlays JOIN listeners USING(user_id)
+                    WHERE user_id=? AND enabled=1 AND message='listening')""", (uid,uid))
             pending = db.execute('SELECT 1 FROM subscriptions WHERE user_id=? LIMIT 1',(uid,)).fetchone()
             db.execute('INSERT INTO listeners(user_id,enabled,message) VALUES(?,?,?) '
                        'ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled,message=excluded.message',
@@ -422,9 +430,37 @@ class Store:
                 db.execute('DELETE FROM auth_health WHERE user_id=?',(uid,))
                 db.execute('DELETE FROM users WHERE id=?',(uid,))
 
-    def profile(self, uid):
+    def guide_state(self, uid):
         with self.connection() as db:
-            row = db.execute('SELECT id,login,owed,lifetime,avatar_url FROM users WHERE id=?', (uid,)).fetchone()
+            row = db.execute('SELECT deferred, confirmed_overlay=hash, setup FROM channel_guide '
+                             'LEFT JOIN overlays USING(user_id) WHERE user_id=?', (uid,)).fetchone()
+            return {'setup':bool(row and row[2]), 'deferred':bool(row[0]) if row else None,
+                    'overlay_confirmed':bool(row and row[1])}
+
+    def guide(self, uid, action):
+        if action not in ('next', 'later', 'resume'):
+            raise ValueError()
+        with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if action == 'next':
+                overlay = db.execute('SELECT hash FROM overlays WHERE user_id=?', (uid,)).fetchone()
+                if not overlay:
+                    raise ChallengeConflict('Create an overlay link in Streamlabs setup first.')
+                db.execute('INSERT INTO channel_guide(user_id,confirmed_overlay) VALUES(?,?) '
+                           'ON CONFLICT(user_id) DO UPDATE SET confirmed_overlay=excluded.confirmed_overlay, deferred=0, setup=0',
+                           (uid, overlay[0]))
+            else:
+                db.execute('INSERT INTO channel_guide(user_id,deferred) VALUES(?,?) '
+                           'ON CONFLICT(user_id) DO UPDATE SET deferred=excluded.deferred', (uid, action == 'later'))
+        return {'action':action}
+
+    def profile(self, uid, *, include_completion=False):
+        with self.connection() as db:
+            # Read the last finished set and lifetime count in the same snapshot,
+            # even if an automatic next set has already replaced it.
+            completion = """, (SELECT challenge_seq FROM capture_runs WHERE user_id=users.id
+                               AND status='completed' ORDER BY rowid DESC LIMIT 1) AS last_completed_set""" if include_completion else ''
+            row = db.execute('SELECT id,login,owed,lifetime,avatar_url' + completion + ' FROM users WHERE id=?', (uid,)).fetchone()
             if not row:
                 raise ValueError('Unknown user')
             return dict(row)

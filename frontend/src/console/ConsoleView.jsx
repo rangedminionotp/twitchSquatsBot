@@ -4,6 +4,7 @@ import {sessionSupportData} from './data.js';
 import {StreamSupportView} from './StreamSupportView.jsx';
 import {consoleLinks, consoleSectionHref, consoleShortcuts} from '../navigation.js';
 import {useMascot} from './useMascot.js';
+import {LiftCat} from './SetupCats.jsx';
 import {mascot} from '../../../static/cloud/mascot.js';
 import {CloudCameraPreview} from './CloudCameraPreview.jsx';
 
@@ -12,7 +13,7 @@ function Mascot({item, paused}) {
   return <span className="live-mascot" aria-hidden="true"><img ref={still} className="cat-original" src={mascot.lifting} alt=""/><img ref={sprite} className="cat-sprite" src={mascot.tracking} alt="" hidden/></span>;
 }
 
-export function ConsoleView({data, busy, error, change, focus, setFocus, cloud = false, cameraLink = consoleLinks.camera, settingsLink = consoleSectionHref('settings'), overlayLink = consoleLinks.overlay, onCopyOverlay, overlayCopyStatus, demo, dailyLimit, viewerRewards, interactions}) {
+export function ConsoleView({data, busy, error, change, focus, setFocus, cloud = false, cameraLink = consoleLinks.camera, settingsLink = consoleSectionHref('settings'), overlayLink = consoleLinks.overlay, onCopyOverlay, overlayCopyStatus, demo, dailyLimit, viewerRewards, interactions, guide}) {
   const {current, upcoming, mode, active, connected, cameraMode, cameraStatus, stats} = data;
   const {added, viewers} = sessionSupportData(stats);
   const setGoal = data.setGoal ?? {default:10, min:1, max:500};
@@ -57,6 +58,7 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
     document.addEventListener('keydown', shortcut);
     return () => document.removeEventListener('keydown', shortcut);
   }, [setFocus]);
+  const [demoOpen, setDemoOpen] = useState(false);
   const queue = (action, fields) => change('queue', {action, ...fields});
   const adjust = delta => queue('rep', {item_id:current.id, delta});
   function submitTarget(event, action) {
@@ -66,11 +68,14 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
   }
   return <div className="workspace" data-page="live" data-focus={focus}>
     <div className="workspace-heading"><h1>{copy.title}</h1><button className="btn btn-text" id="focusMode" aria-pressed={focus} onClick={() => setFocus(value => !value)}>{focus ? copy.exitFocusButton : copy.focusButton}</button></div>
+    {!focus && guide}
     <div className="dashboard-grid">
       <div className="stack">
-        {demo || <section className="card live-console" id="liveConsole" aria-labelledby="liveTitle">
+        {demo && demoOpen && !focus ? demo : <section className="card live-console" id="liveConsole" aria-labelledby="liveTitle">
           <header className="live-heading"><h2 id="liveTitle">{copy.setTitle}</h2><span id="queueState" className="badge" data-mode={mode} role="status">{mode}</span></header>
-          <div className="current-set"><div id="setScore" aria-label={score?.target != null ? copy.scoreLabel(score.done, score.target) : copy.noCurrentSet}><strong id="setDone">{score?.done ?? copy.emptyValue}</strong>{score && <><span id="setSeparator" aria-hidden="true">{copy.scoreSeparator}</span><span id="setTarget">{score.target ?? copy.emptyValue}</span></>}</div><Mascot item={current} paused={mode === 'Paused'}/></div>
+          <div className="current-set"><div id="setScore" aria-label={score?.target != null ? copy.scoreLabel(score.done, score.target) : copy.noCurrentSet}><strong id="setDone">{score?.done ?? copy.emptyValue}</strong>{score && <><span id="setSeparator" aria-hidden="true">{copy.scoreSeparator}</span><span id="setTarget">{score.target ?? copy.emptyValue}</span></>}</div>
+            {cloud ? <LiftCat key={data.username} {...data.liftProgress}/> : <Mascot item={current} paused={mode === 'Paused'}/>}
+          </div>
           <div className="queue-progress"><progress max={score?.target || 1} value={score?.done || 0} aria-label={copy.progressLabel}/></div>
           {cloud && data.canEditSetTarget && current?.mode && <form key={`${current.id}:${current.target}`} className="url-row set-target-form" onSubmit={event => submitTarget(event, 'target')}>
             <label htmlFor="setTargetInput">{copy.setTargetLabel}</label>
@@ -104,6 +109,9 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
             {stats?.last_stream_completed != null && <div><dt>{copy.lastStream}</dt><dd>{stats.last_stream_completed}</dd></div>}
           </dl>}
         </div>}
+        {!focus && demo && <button className="btn btn-text" onClick={()=>setDemoOpen(!demoOpen)}>
+          {demoOpen ? 'Back to current set' : 'Try a demo set'}
+        </button>}
       </div>
       <aside className="stack tool-column">
         <section id="cameraCard" className="card">

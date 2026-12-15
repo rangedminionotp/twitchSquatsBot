@@ -1,6 +1,5 @@
-import {useEffect, useRef, useState} from 'react';
-import {createSquatCat} from '../../../static/control/js/squat-cat.js';
-import {mascot} from '../../../static/cloud/mascot.js';
+import {useState} from 'react';
+import {LiftCat} from './SetupCats.jsx';
 import copy from '../resourceProvider/FirstSquatDemo.js';
 
 const target = 3;
@@ -9,19 +8,10 @@ export function FirstSquatDemo({busy, error, onComplete, onSetup, completed}) {
   const [reps, setReps] = useState(null);
   const done = completed ? target : reps;
   const started = done !== null;
-  const still = useRef(null);
-  const sprite = useRef(null);
-  const cat = useRef(null);
-  useEffect(() => {
-    const animation = createSquatCat(sprite.current, still.current);
-    cat.current = animation;
-    return () => animation.destroy();
-  }, []);
 
   function logRep() {
     const next = reps + 1;
     setReps(next);
-    cat.current?.rep({manual:true, complete:next === target});
     if (next === target) onComplete();
   }
   return <section className="card live-console first-squat-demo" aria-labelledby="demoTitle">
@@ -33,10 +23,7 @@ export function FirstSquatDemo({busy, error, onComplete, onSetup, completed}) {
       {started ? <div id="setScore" role="status" aria-label={copy.score(done, target)}>
         <strong id="setDone">{done}</strong><span id="setSeparator" aria-hidden="true">{copy.separator}</span><span id="setTarget">{target}</span>
       </div> : <p>{copy.intro}</p>}
-      <span className="live-mascot demo-mascot" aria-hidden="true">
-        <img ref={still} className="cat-original" src={mascot.lifting} alt=""/>
-        <img ref={sprite} className="cat-sprite" src={mascot.tracking} alt="" hidden/>
-      </span>
+      <LiftCat demo reps={done ?? 0} completed={completed ? target : null}/>
     </div>
     {started && <div className="queue-progress"><progress max={target} value={done} aria-label={copy.progressLabel}/></div>}
     <div className="live-actions">

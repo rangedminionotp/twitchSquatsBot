@@ -8,7 +8,7 @@ from squat_capture.cloud.registration import RegistrationDenied
 from squat_capture.cloud.challenge_types import CHALLENGE_TEMPLATES
 from squat_capture.cloud.store import SESSION_SECONDS
 from squat_capture.cloud.streamlabs_oauth import CALLBACK as STREAMLABS_CALLBACK
-from squat_capture.cloud.subscriptions import SCOPES
+from squat_capture.cloud.subscriptions import SCOPES, desired
 from squat_capture.cloud.twitch_data import RewardError
 from squat_capture.control_panel import REACT_URL, react_page
 from squat_capture.ui_templates import render_view
@@ -46,7 +46,8 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             events = settings.events_available and query.get('events') == ['1']
             purpose = 'admin'
             if events:
-                purpose = 'rewards' if query.get('return') == ['rewards'] else 'events'
+                target = query.get('return', [''])[0]
+                purpose = target if target in ('rewards', 'setup') else 'events'
             state, binding = store.start_oauth(purpose)
             target = oauth.authorize_url(state, events=True) if events else oauth.authorize_url(state)
             self.redirect(target, [self.cookie_header(state_cookie, binding, 600)])
@@ -61,16 +62,16 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             if not purpose:
                 self.reply(400, {'error': 'Invalid or expired login. Start again.'}, headers=[clear])
                 return
-            destination = {'events': '/account#live-events', 'rewards': '/account#reward-rules',
+            destination = {'events': '/account#live-events', 'rewards': '/account#reward-rules', 'setup':'/dashboard',
                            'admin': '/dashboard', 'viewer': '/viewer'}[purpose]
             if 'error' in query or not query.get('code'):
-                if purpose in ('events', 'rewards') and store.session(self.cookie(session_cookie)):
+                if purpose in ('events', 'rewards', 'setup') and store.session(self.cookie(session_cookie)):
                     self.redirect(destination.replace('#', '?authorization=cancelled#'), [clear])
                     return
                 self.reply(400, {'error': 'Authorization was not completed. Start again.'}, headers=[clear])
                 return
             preserve = SCOPES.values() if purpose == 'admin' and settings.events_available else ()
-            if purpose in ('events', 'rewards'):
+            if purpose in ('events', 'rewards', 'setup'):
                 purpose = 'admin'
             try:
                 identity, tokens = oauth.exchange(query['code'][0])
@@ -107,22 +108,27 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             except ValueError:
                 scopes = None
             link = store.overlay_link(session['user_id'], settings.origin)
+            rules = store.rules(session['user_id'])
+            interactions = store.interactions.snapshot(session['user_id'])
+            kinds = desired(rules, any(item['reward_id'] for item in interactions['types']))
             preview = {}
             if not link['url'] and parse_qs(parsed.query).get('overlay') == ['1']:
                 preview['overlay_preview'] = store.broadcaster_overlay(session['user_id'])
-            self.reply(200, {'user': store.profile(session['user_id']), 'csrf': session['csrf'],
+            self.reply(200, {'user': store.profile(session['user_id'], include_completion=True), 'csrf': session['csrf'],
                              **registration.controls(session['user_id']),
                              'event_permissions': None if scopes is None else sorted(set(scopes) & set(SCOPES.values())),
+                             'required_event_permissions': sorted({SCOPES[kind] for kind in kinds}),
+                             'studio': store.guide_state(session['user_id']),
                              'authorization': store.auth_health(session['user_id']),
                              'onboarding_pending': store.onboarding_pending(session['user_id']),
                              'overlay_link': link, **preview,
                              'overlay_animation': store.overlay_animation(session['user_id']),
                              'camera_feed_url': camera_feed.link(session['user_id']),
-                             'rules': store.rules(session['user_id']), 'queue': store.queue(session['user_id']),
+                             'rules': rules, 'queue': store.queue(session['user_id']),
                              'stage': 'event-subscription-lifecycle', 'event_listener': store.listener(session['user_id']),
                              'events_available': settings.events_for(session['user_id']),
                              'challenge': challenges.state(session['user_id']),
-                             'interactions': store.interactions.snapshot(session['user_id']),
+                             'interactions': interactions,
                              'challenge_templates': {key: template.public() for key, template in CHALLENGE_TEMPLATES.items()},
                              'can_edit_set_target': True,
                              'daily_reps': challenges.daily.state(session['user_id']),
@@ -247,11 +253,16 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                       '/assets/resourceProvider/cameraCapture.js', '/assets/resourceProvider/donations.js',
                       '/assets/home.js', '/assets/mascot.js', '/assets/home-cat.png', '/assets/home-cat-surprised.png',
                       '/assets/home-sweat-cat.png', '/assets/home-fries.png', '/assets/home-cat-feeding.png',
-                      '/assets/exerfries-standby.png',
+                      '/assets/exerfries-standby.png', '/assets/DMSansLatin.woff2',
+                      '/assets/setup-complete-cat.png',
+                      '/assets/radio-idle.webp', '/assets/radio-connect.webp',
+                      '/assets/radio-idle.png', '/assets/radio-connected.png', '/assets/radio-signal.png',
+                      '/assets/lift-rep.webp', '/assets/lift-complete.webp',
+                      '/assets/lift-ready0.png', '/assets/lift-cheer0.png', '/assets/lift-blink.png',
                       '/assets/exerfries-logo.png', '/assets/camera-feed.css'):
             name = path.removeprefix('/assets/')
             mime = {'.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8',
-                    '.png':'image/png', '.woff2':'font/woff2'}
+                    '.png':'image/png', '.webp':'image/webp', '.woff2':'font/woff2'}
             self.reply(200, (STATIC / name).read_bytes(), mime[Path(name).suffix])
         else:
             self.reply(404, {'error': 'Not found'})

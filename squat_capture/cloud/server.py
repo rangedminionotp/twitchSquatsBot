@@ -37,6 +37,7 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     actions = ActionRegistry()
     streamlabs = StreamlabsConnection(settings, donations)
     streamlabs.register(actions)
+    actions.command('/api/studio/guide', store.guide, fields=('action',))
     registration = Registration(settings, store)
     actions.command('/api/registration', registration.update, fields=('enabled',),
                     on_error=lambda exc: (403, {'error': 'Owner access required'})

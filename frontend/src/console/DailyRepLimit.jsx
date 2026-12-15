@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import copy from '../resourceProvider/DailyRepLimit.js';
 import {dailyTimeZoneLabel} from './cloudConsoleData.js';
 import {dailyLimitAnchor} from '../navigation.js';
@@ -12,6 +12,10 @@ export function DailyRepLimit({daily, busy, onSave, error}) {
   const [editingZone, setEditingZone] = useState(false);
   const [unlimited, setUnlimited] = useState(daily.limit === 0);
   const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    setLimit(String(daily.limit));
+    setUnlimited(daily.limit === 0);
+  }, [daily.limit]);
   const count = daily.limit ? copy.limitedStatus(daily.completed, daily.limit) : copy.completedStatus(daily.completed);
 
   async function save(event) {
