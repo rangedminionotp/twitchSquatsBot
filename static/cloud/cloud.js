@@ -252,6 +252,36 @@ async function refresh() {
       }
       $('login').hidden = true; $('account').hidden = false;
       if (firstLoad) showAccountSection();
+      if (firstLoad && data.public_registration != null && new URLSearchParams(location.search).has('transfer')) {
+        const block=document.createElement('section'), input=document.createElement('input'),
+          result=document.createElement('p'), commit=document.createElement('button');
+        input.type='file';
+        input.setAttribute('aria-label','Owner history file');
+        commit.type='button';
+        commit.textContent='Import verified history';
+        commit.disabled=true;
+        result.setAttribute('role','status');
+        result.style.overflowWrap='anywhere';
+        result.textContent='Choose the approved history file for a dry run.';
+        block.append(input, result, commit);
+        $('overview').prepend(block);
+        let snapshot;
+        const transfer=async apply=>{
+          input.disabled=commit.disabled=true;
+          try {
+            if (!apply) snapshot=await input.files[0].text();
+            const summary=await request('/api/owner-transfer',{snapshot,apply});
+            result.textContent='Transfer '+JSON.stringify(summary);
+            commit.disabled=apply || !summary.ready;
+          } catch(error) {
+            result.textContent='Transfer error '+error.message;
+          } finally {
+            input.disabled=apply;
+          }
+        };
+        input.onchange=()=>transfer(false);
+        commit.onclick=()=>transfer(true);
+      }
       totals(data.user);
       streamTotals(data.stream);
       if (showDonations) renderDonations(data, request);

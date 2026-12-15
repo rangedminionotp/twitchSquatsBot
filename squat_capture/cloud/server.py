@@ -35,6 +35,8 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     donations = donation_workers.repository if donation_workers else Donations(store)
     community = community or Community(store, settings.community_owner_id, settings.community_timezone)
     actions = ActionRegistry()
+    from squat_capture.cloud.history_transfer import register as register_transfer
+    register_transfer(actions, settings, store)
     streamlabs = StreamlabsConnection(settings, donations)
     streamlabs.register(actions)
     registration = Registration(settings, store)
