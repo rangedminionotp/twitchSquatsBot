@@ -2,6 +2,7 @@ import {useEffect, useId, useRef, useState} from 'react';
 import {cloudLinks} from '../navigation.js';
 import copy from '../resourceProvider/CloudConsole.js';
 import {OverlayPreview} from './OverlayPreview.jsx';
+import {AutoCount, ChatSetup, Membership, SyncCheck, ThemeEditor} from './StudioTools.jsx';
 
 function SourceActions({camera = false, url, legacy, busy, mutate}) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -100,6 +101,7 @@ export function StreamlabsSetup({snapshot, busy, mutate, error}) {
   const {url, legacy} = snapshot.overlay_link ?? {};
   const [preview, setPreview] = useState(null);
   const [sent, setSent] = useState(false);
+  const [draft, setDraft] = useState(null);
 
   async function previewAnimation(animation) {
     // Linked sources receive the same preview event as Streamlabs. Don't replay it locally.
@@ -124,7 +126,9 @@ export function StreamlabsSetup({snapshot, busy, mutate, error}) {
         </h2>
         <SourceActions key={url} url={url} legacy={legacy} busy={busy} mutate={mutate}/>
       </div>
-      <OverlayPreview url={url} snapshot={snapshot.overlay_preview} preview={preview}/>
+      <OverlayPreview url={url} snapshot={snapshot.overlay_preview} preview={preview} theme={draft}/>
+      {url && snapshot.studio && <SyncCheck uid={snapshot.user.id}/>}
+      {snapshot.studio && <ThemeEditor {...{snapshot,busy,mutate,draft,setDraft}}/>}
       <details className="cat-animations">
         <summary>{copy.catAnimations}</summary>
         <div>
@@ -150,6 +154,11 @@ export function StreamlabsSetup({snapshot, busy, mutate, error}) {
       </div>
       <SourceActions key={snapshot.camera_feed_url} camera url={snapshot.camera_feed_url} busy={busy} mutate={mutate}/>
     </section>
+    {snapshot.desktop && <AutoCount {...{snapshot,busy,mutate}}/>}
+    {snapshot.studio && <ChatSetup {...{snapshot,busy,mutate}}/>}
+    <section className="card studio-line"><strong>Streamlabs tips</strong>
+      <a href="/account?from=integrations#donations">Manage donations</a></section>
+    {snapshot.plan && <Membership {...{snapshot,busy,mutate}}/>}
     {error && <p role="alert">{error}</p>}
   </main>;
 }

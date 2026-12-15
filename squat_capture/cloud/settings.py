@@ -22,6 +22,8 @@ class Settings:
     public_registration: bool = False
     streamlabs_client_id: str = ''
     streamlabs_client_secret: str = field(default='', repr=False)
+    stripe_test_key: str = field(default='', repr=False)
+    stripe_price: str = ''
 
     @property
     def events_available(self):
@@ -69,4 +71,6 @@ class Settings:
                    os.environ.get('CLOUD_LOCAL_EVENTSUB') == '1',
                    os.environ.get('CLOUD_PUBLIC_REGISTRATION') == '1',
                    streamlabs_client_id=os.environ.get('CLOUD_STREAMLABS_CLIENT_ID', '').strip(),
-                   streamlabs_client_secret=os.environ.get('CLOUD_STREAMLABS_CLIENT_SECRET', '').strip())
+                   streamlabs_client_secret=os.environ.get('CLOUD_STREAMLABS_CLIENT_SECRET', '').strip(),
+                   stripe_test_key=os.environ.get('CLOUD_STRIPE_TEST_KEY', '').strip(),
+                   stripe_price=os.environ.get('CLOUD_STRIPE_TEST_PRICE', '').strip())

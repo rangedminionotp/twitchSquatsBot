@@ -12,7 +12,7 @@ function Mascot({item, paused}) {
   return <span className="live-mascot" aria-hidden="true"><img ref={still} className="cat-original" src={mascot.lifting} alt=""/><img ref={sprite} className="cat-sprite" src={mascot.tracking} alt="" hidden/></span>;
 }
 
-export function ConsoleView({data, busy, error, change, focus, setFocus, cloud = false, cameraLink = consoleLinks.camera, settingsLink = consoleSectionHref('settings'), overlayLink = consoleLinks.overlay, onCopyOverlay, overlayCopyStatus, demo, dailyLimit, viewerRewards, interactions}) {
+export function ConsoleView({data, busy, error, change, focus, setFocus, cloud = false, cameraLink = consoleLinks.camera, settingsLink = consoleSectionHref('settings'), overlayLink = consoleLinks.overlay, onCopyOverlay, overlayCopyStatus, demo, dailyLimit, viewerRewards, interactions, guide, history}) {
   const {current, upcoming, mode, active, connected, cameraMode, cameraStatus, stats} = data;
   const {added, viewers} = sessionSupportData(stats);
   const setGoal = data.setGoal ?? {default:10, min:1, max:500};
@@ -66,6 +66,7 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
   }
   return <div className="workspace" data-page="live" data-focus={focus}>
     <div className="workspace-heading"><h1>{copy.title}</h1><button className="btn btn-text" id="focusMode" aria-pressed={focus} onClick={() => setFocus(value => !value)}>{focus ? copy.exitFocusButton : copy.focusButton}</button></div>
+    {!focus && guide}
     <div className="dashboard-grid">
       <div className="stack">
         {demo || <section className="card live-console" id="liveConsole" aria-labelledby="liveTitle">
@@ -104,12 +105,13 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
             {stats?.last_stream_completed != null && <div><dt>{copy.lastStream}</dt><dd>{stats.last_stream_completed}</dd></div>}
           </dl>}
         </div>}
+        {!focus && history}
       </div>
       <aside className="stack tool-column">
         <section id="cameraCard" className="card">
           <div className="card-head"><h2>{copy.camera}</h2>{!cloud && <select className="control" id="cameraModeSelect" aria-label={copy.cameraMode} disabled={busy} value={cameraMode} onChange={event => change('camera', {mode:event.target.value})}><option value="webcam">{copy.webcam}</option><option value="capture">{copy.freeCapture}</option></select>}</div>
           {cloud
-            ? <CloudCameraPreview url={data.cameraFeedUrl} cameraLink={cameraLink} tracking={current?.camera_connected}/>
+            ? <CloudCameraPreview url={data.cameraFeedUrl} cameraLink={cameraLink} tracking={current?.camera_connected} desktop={data.desktop}/>
             : <div className="camera-viewfinder"><span>{cameraStatus.label}</span><a className="btn btn-secondary camera-open" href={cameraLink} target="_blank" rel="noopener">{copy.openCamera}</a></div>}
           {!cloud && <p className="hint">{cameraStatus.detail}</p>}
           {cloud && onCopyOverlay && <button type="button" className="btn btn-text" onClick={onCopyOverlay}>{copy.copyOverlayUrl}</button>}

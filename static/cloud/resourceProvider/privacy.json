@@ -8,6 +8,9 @@
   "section1Title": "What never leaves your device",
   "section1Emphasis": "Camera video and MediaPipe pose landmarks are processed in browser memory and are not uploaded to or stored by Community Squats.",
   "section1Description": "Closing the page or camera ends that local processing.",
+  "studioTitle": "Optional broadcaster tools",
+  "studioCamera": "The Windows counter runs independently of the browser. It reads the selected webcam while Streamlabs Desktop is open, even off air. Stop the counter to release the camera. Video and pose landmarks stay on the PC. Pairing sends device check-ins to Exerfries. Enabling live sync lets accepted repetitions update your account and overlay. You can revoke the device in Streamlabs setup.",
+  "studioTools": "If you enable chat replies, Exerfries processes Twitch messages in memory and answers supported commands publicly as your channel. Connecting Streamlabs allows tip events to update your counter. Exerfries stores your preferences, challenge history and linked account status. Stripe handles optional test checkout. Wrapped images are generated in your browser.",
   "section2Title": "What the service stores",
   "section2Item1": "Your Twitch numeric user ID and current login name after Twitch sign-in.",
   "section2Item2": "A short-lived signed-in session and anti-forgery value. Viewer OAuth access and refresh tokens are not retained after identity verification.",
@@ -24,5 +27,5 @@
   "section6Description": "Browser-local checks discourage casual cheating but cannot cryptographically prove exercise. This is an entertainment feature with no cash value, prizes, withdrawals or financial rights.",
   "primaryLink": "Back to Community Squats",
   "secondaryLink": "Read the game rules",
-  "updatedNotice": "Last updated: October 29, 2026. Questions or deletion help: contact the stream operator."
+  "updatedNotice": "Updated December 15, 2026. Contact the stream operator for questions or deletion help."
 }

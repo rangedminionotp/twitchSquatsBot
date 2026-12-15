@@ -1,5 +1,7 @@
 """Cloud read routes, pages, and OAuth redirects."""
 from pathlib import Path
+from io import BytesIO
+from zipfile import ZipFile, ZIP_DEFLATED
 from urllib.parse import parse_qs
 
 from squat_capture.cloud.community import CommunityConflict
@@ -9,6 +11,7 @@ from squat_capture.cloud.challenge_types import CHALLENGE_TEMPLATES
 from squat_capture.cloud.store import SESSION_SECONDS
 from squat_capture.cloud.streamlabs_oauth import CALLBACK as STREAMLABS_CALLBACK
 from squat_capture.cloud.subscriptions import SCOPES
+from squat_capture.cloud.chat import SCOPES as CHAT_SCOPES
 from squat_capture.cloud.twitch_data import RewardError
 from squat_capture.control_panel import REACT_URL, react_page
 from squat_capture.ui_templates import render_view
@@ -29,7 +32,7 @@ SHARED_UI = {
 
 
 def read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
-                community, challenges, donations, react_entry, camera_feed, overlay_previews, registration, streamlabs):
+                community, challenges, donations, react_entry, camera_feed, overlay_previews, registration, streamlabs, desktop, plans):
     overlays = OverlayReader(store, overlay_previews)
 
     def dispatch(self, parsed, session_cookie, state_cookie):
@@ -47,8 +50,19 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             purpose = 'admin'
             if events:
                 purpose = 'rewards' if query.get('return') == ['rewards'] else 'events'
+            session = store.session(self.cookie(session_cookie))
+            chat = query.get('chat') == ['1']
+            if chat:
+                purpose = 'chat'
+            if session and session['role']=='admin' and (events or chat):
+                granted = set(store.credential_snapshot(session['user_id'])[1].get('scopes') or [])
+                chat = chat or set(CHAT_SCOPES)<=granted
+                events = events or bool(granted.intersection(SCOPES.values()))
             state, binding = store.start_oauth(purpose)
-            target = oauth.authorize_url(state, events=True) if events else oauth.authorize_url(state)
+            if chat:
+                target = oauth.authorize_url(state,events=events,chat=True)
+            else:
+                target = oauth.authorize_url(state, events=True) if events else oauth.authorize_url(state)
             self.redirect(target, [self.cookie_header(state_cookie, binding, 600)])
         elif path == '/viewer/login':
             state, binding = store.start_oauth('viewer')
@@ -62,15 +76,15 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                 self.reply(400, {'error': 'Invalid or expired login. Start again.'}, headers=[clear])
                 return
             destination = {'events': '/account#live-events', 'rewards': '/account#reward-rules',
-                           'admin': '/dashboard', 'viewer': '/viewer'}[purpose]
+                           'admin': '/dashboard', 'viewer': '/viewer', 'chat':'/dashboard#integrations'}[purpose]
             if 'error' in query or not query.get('code'):
-                if purpose in ('events', 'rewards') and store.session(self.cookie(session_cookie)):
+                if purpose in ('events', 'rewards','chat') and store.session(self.cookie(session_cookie)):
                     self.redirect(destination.replace('#', '?authorization=cancelled#'), [clear])
                     return
                 self.reply(400, {'error': 'Authorization was not completed. Start again.'}, headers=[clear])
                 return
-            preserve = SCOPES.values() if purpose == 'admin' and settings.events_available else ()
-            if purpose in ('events', 'rewards'):
+            preserve = (*CHAT_SCOPES, *(SCOPES.values() if settings.events_available else ())) if purpose == 'admin' else ()
+            if purpose in ('events', 'rewards','chat'):
                 purpose = 'admin'
             try:
                 identity, tokens = oauth.exchange(query['code'][0])
@@ -118,6 +132,10 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                              'overlay_link': link, **preview,
                              'overlay_animation': store.overlay_animation(session['user_id']),
                              'camera_feed_url': camera_feed.link(session['user_id']),
+                             'desktop': desktop.public(session['user_id']),
+                             'studio': store.studio.public(session['user_id']),
+                             'plan': plans.public(session['user_id']),
+                             'chat_authorized': set(CHAT_SCOPES).issubset(scopes or []),
                              'rules': store.rules(session['user_id']), 'queue': store.queue(session['user_id']),
                              'stage': 'event-subscription-lifecycle', 'event_listener': store.listener(session['user_id']),
                              'events_available': settings.events_for(session['user_id']),
@@ -131,6 +149,21 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                              'streamlabs_connect_available': streamlabs.available,
                              'donation_status': donation_workers.status(session['user_id']) if donation_workers else {},
                              'capture': 'browser_preview'})
+        elif path == '/downloads/Exerfries-Windows.zip':
+            session = store.session(self.cookie(session_cookie))
+            if not session or session['role'] != 'admin':
+                return self.reply(403, {'error':'Broadcaster access required'})
+            root = STATIC.parents[1] / 'scripts'
+            files = ['ExerfriesCameraTest.pyw','streamlabs_test.py','requirements-streamlabs-test.txt',
+                     'install_counter.py', *['streamlabs_counter/'+name+'.py' for name in
+                      ('__init__','app','sync','camera','detector','watcher')]]
+            data = BytesIO()
+            with ZipFile(data,'w',ZIP_DEFLATED) as archive:
+                for name in files:
+                    archive.write(root/name, 'Exerfries/scripts/'+name)
+                archive.write(root.parent/'docs/streamlabs-camera-test.md','Exerfries/README.md')
+            self.reply(200,data.getvalue(),'application/zip',
+                       [('Content-Disposition','attachment; filename="Exerfries-Windows.zip"')])
         elif path == '/api/community':
             try:
                 self.reply(200, community.public())

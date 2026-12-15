@@ -15,6 +15,7 @@ from squat_capture.cloud.events import debt_notification
 from squat_capture.cloud.interaction_challenges import InteractionChallenges
 from squat_capture.cloud.calendar_periods import calendar_starts
 from squat_capture.cloud.overlay_updates import OverlayUpdates
+from squat_capture.cloud import studio
 from squat_capture.cloud.rep_rules import local_day_bounds
 from squat_capture.cloud.subscription_rules import SUBSCRIPTION_PAIR_WINDOW_SECONDS, counterpart_kind
 from squat_capture.cloud.supporter_details import support_detail, total_support_details
@@ -169,6 +170,8 @@ class Store:
                 # and already have a stored Twitch credential bundle.
                 db.execute('ALTER TABLE users ADD COLUMN has_credentials INTEGER NOT NULL DEFAULT 1')
 
+            studio.install(db)
+        self.studio = studio.Studio(self)
         self.interactions = InteractionChallenges(self.connection)
 
     @contextmanager
@@ -186,7 +189,7 @@ class Store:
             db.close()
 
     def start_oauth(self, purpose='admin', *, session_binding=None):
-        if purpose not in ('admin', 'viewer', 'events', 'rewards', 'streamlabs'):
+        if purpose not in ('admin', 'viewer', 'events', 'rewards', 'streamlabs', 'chat'):
             raise ValueError('Invalid OAuth purpose')
         if (purpose == 'streamlabs') != bool(session_binding):
             raise ValueError('Unexpected OAuth session binding')
@@ -575,6 +578,9 @@ class Store:
                         FROM broadcaster_rep_log WHERE user_id=:uid AND recorded BETWEEN :earliest AND :now
                     ''', {**starts, 'uid': row['id'], 'earliest': min(starts.values()), 'now': now}).fetchone())
             if include_challenge:
+                theme = studio.read_theme(db, row['id'])
+                if theme != studio.DEFAULT_THEME:
+                    result['theme'] = theme
                 challenge = db.execute(
                     "SELECT r.status,c.done,c.target FROM capture_runs r JOIN challenges c ON c.seq=r.challenge_seq "
                     "WHERE r.user_id=? AND r.status IN ('active','paused')",

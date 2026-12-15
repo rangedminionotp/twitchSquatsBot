@@ -25,10 +25,13 @@ class TwitchOAuth:
     def __init__(self, client_id, client_secret, redirect_uri):
         self.client_id, self.client_secret, self.redirect_uri = client_id, client_secret, redirect_uri
 
-    def authorize_url(self, state, events=False):
+    def authorize_url(self, state, events=False, *, chat=False):
+        scopes = ['channel:read:redemptions','channel:read:subscriptions','bits:read'] if events else []
+        if chat:
+            scopes.extend(('user:read:chat','user:write:chat'))
         return 'https://id.twitch.tv/oauth2/authorize?' + urlencode({
             'client_id': self.client_id, 'redirect_uri': self.redirect_uri,
-            'response_type': 'code', 'scope': 'channel:read:redemptions channel:read:subscriptions bits:read' if events else '', 'state': state,
+            'response_type': 'code', 'scope': ' '.join(scopes), 'state': state,
         })
 
     def exchange(self, code):

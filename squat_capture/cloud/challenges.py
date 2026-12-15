@@ -200,34 +200,37 @@ class Challenges:
         validate_reported_count(count)
         with self.store.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
-            run = db.execute('SELECT * FROM capture_runs WHERE user_id=? AND id=?',(uid,run_id)).fetchone()
-            if not run:
-                raise ChallengeConflict('Challenge not found for this account.')
-            now = self.clock()
-            requested = pending_reps(
-                count, accepted=run['accepted'], status=run['status'], lease_until=run['lease_until'],
-                current_lease=run['lease'], lease=lease, now=now,
-            )
-            if not requested:
-                return self.progress_reply(db, uid, run, lease, now)
-            challenge = db.execute('SELECT target,done FROM challenges WHERE seq=?',(run['challenge_seq'],)).fetchone()
-            validate_set_capacity(requested, challenge['done'], challenge['target'])
-            remaining = self.daily.snapshot(db, uid, now)['remaining']
-            plan = plan_progress(requested, accepted=run['accepted'], done=challenge['done'],
-                                 target=challenge['target'], daily_remaining=remaining)
-            if plan.release_lease:
-                db.execute("UPDATE capture_runs SET lease='',lease_until=0 WHERE id=?", (run_id,))
-            if plan.delta:
-                self.record_progress(db, uid, run, plan, now)
-            if plan.status == 'completed' and run['auto_target'] and remaining is not None and remaining > plan.delta:
-                self.advance_free(db, uid, run, remaining - plan.delta)
-            if run['auto_target'] and plan.daily_limit_reached and plan.status != 'completed':
-                db.execute("UPDATE capture_runs SET status='stopped',lease='',lease_until=0 WHERE id=?", (run_id,))
-            run = db.execute('SELECT * FROM capture_runs WHERE id=?', (run_id,)).fetchone()
-            result = self.progress_reply(db, uid, run, lease, now)
-            if plan.daily_limit_reached:
-                result['daily_limit_reached'] = True
-            return result
+            return self.apply_progress(db, uid, run_id, lease, count)
+
+    def apply_progress(self, db, uid, run_id, lease, count):
+        run = db.execute('SELECT * FROM capture_runs WHERE user_id=? AND id=?',(uid,run_id)).fetchone()
+        if not run:
+            raise ChallengeConflict('Challenge not found for this account.')
+        now = self.clock()
+        requested = pending_reps(
+            count, accepted=run['accepted'], status=run['status'], lease_until=run['lease_until'],
+            current_lease=run['lease'], lease=lease, now=now,
+        )
+        if not requested:
+            return self.progress_reply(db, uid, run, lease, now)
+        challenge = db.execute('SELECT target,done FROM challenges WHERE seq=?',(run['challenge_seq'],)).fetchone()
+        validate_set_capacity(requested, challenge['done'], challenge['target'])
+        remaining = self.daily.snapshot(db, uid, now)['remaining']
+        plan = plan_progress(requested, accepted=run['accepted'], done=challenge['done'],
+                             target=challenge['target'], daily_remaining=remaining)
+        if plan.release_lease:
+            db.execute("UPDATE capture_runs SET lease='',lease_until=0 WHERE id=?", (run_id,))
+        if plan.delta:
+            self.record_progress(db, uid, run, plan, now)
+        if plan.status == 'completed' and run['auto_target'] and remaining is not None and remaining > plan.delta:
+            self.advance_free(db, uid, run, remaining - plan.delta)
+        if run['auto_target'] and plan.daily_limit_reached and plan.status != 'completed':
+            db.execute("UPDATE capture_runs SET status='stopped',lease='',lease_until=0 WHERE id=?", (run_id,))
+        run = db.execute('SELECT * FROM capture_runs WHERE id=?', (run_id,)).fetchone()
+        result = self.progress_reply(db, uid, run, lease, now)
+        if plan.daily_limit_reached:
+            result['daily_limit_reached'] = True
+        return result
 
     def advance_free(self, db, uid, run, remaining):
         target = daily_set_target(run['auto_target'], remaining)

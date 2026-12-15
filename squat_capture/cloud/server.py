@@ -22,6 +22,9 @@ from squat_capture.cloud.settings import Settings
 from squat_capture.cloud.local_eventsub import LocalEventSub
 from squat_capture.cloud.overlay_previews import OverlayPreviews
 from squat_capture.cloud.camera_feed import CloudCameraFeed
+from squat_capture.cloud.desktop import Desktop
+from squat_capture.cloud.plans import Plans
+from squat_capture.cloud.chat import ChatService, toggle
 from squat_capture.control_panel import REACT_ENTRY
 
 # Register feature modules here. Each receives the route registry and shared
@@ -30,11 +33,18 @@ FEATURES = ()
 
 
 def make_handler(settings, store, oauth, token_service=None, twitch_data=None, donation_workers=None,
-                 community=None, *, features=()):
+                 community=None, *, features=(), plans=None):
     challenges = Challenges(store)
     donations = donation_workers.repository if donation_workers else Donations(store)
     community = community or Community(store, settings.community_owner_id, settings.community_timezone)
     actions = ActionRegistry()
+    desktop = Desktop(store, challenges)
+    desktop.register(actions)
+    plans = plans or Plans(store,settings)
+    plans.register(actions)
+    store.studio.register(actions)
+    actions.command('/api/studio/chat',partial(toggle,store),fields=('enabled',))
+    actions.command('/api/interactions/remove',store.interactions.remove,fields=('kind',))
     streamlabs = StreamlabsConnection(settings, donations)
     streamlabs.register(actions)
     registration = Registration(settings, store)
@@ -55,9 +65,9 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
         register(actions, store.credit_owed_once)
     reads = read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
                         community, challenges, donations, lambda: REACT_ENTRY, camera_feed, overlay_previews, registration,
-                        streamlabs)
+                        streamlabs, desktop, plans)
     return build_handler(settings, store.session, reads, actions,
-                         partial(handle_event, store, settings.eventsub_secret), action_error, camera_feed)
+                         partial(handle_event, store, settings.eventsub_secret), action_error, camera_feed, desktop)
 
 
 def main(*, bind_host='127.0.0.1'):
@@ -67,13 +77,17 @@ def main(*, bind_host='127.0.0.1'):
     tokens = TokenService(store, oauth)
     twitch_data = TwitchData(store,tokens,settings.client_id)
     donation_workers = DonationWorkers(Donations(store))
-    handler = make_handler(settings, store, oauth, tokens, twitch_data, donation_workers, features=FEATURES)
+    plans = Plans(store,settings)
+    handler = make_handler(settings, store, oauth, tokens, twitch_data, donation_workers, features=FEATURES, plans=plans)
     server = BoundedHTTPServer((bind_host, settings.port), handler)
     subscriptions = SubscriptionService(store, tokens, EventSubAPI(settings.client_id, settings.client_secret),
                                        settings.origin + '/eventsub', settings.eventsub_secret) if settings.enable_events else None
     if settings.local_eventsub:
         subscriptions = LocalEventSub(store, tokens, settings.client_id, settings.community_owner_id)
     tokens.start()
+    plans.start()
+    chat = ChatService(store,tokens,settings.client_id)
+    chat.start()
     twitch_data.start()
     donation_workers.start()
     if subscriptions:
@@ -85,6 +99,8 @@ def main(*, bind_host='127.0.0.1'):
     except KeyboardInterrupt:
         pass
     finally:
+        chat.stop()
+        plans.stop()
         donation_workers.stop()
         twitch_data.stop()
         if subscriptions:

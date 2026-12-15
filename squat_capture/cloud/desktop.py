@@ -1,0 +1,190 @@
+"""Scoped, revocable Windows counter. Never consume cookies or overlay URLs here."""
+import json
+import secrets
+import time
+
+from squat_capture.cloud.rep_rules import ChallengeConflict, validate_free_target
+from squat_capture.cloud.store import digest
+
+
+class Desktop:
+    def __init__(self, store, challenges):
+        self.store, self.sets = store, challenges
+        with store.connection() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS desktop_camera (
+                    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                    code TEXT UNIQUE, expires REAL, device TEXT UNIQUE, target INTEGER NOT NULL,
+                    enabled INTEGER DEFAULT 0, seen REAL DEFAULT 0, stream TEXT, last_run TEXT,
+                    ticket TEXT, deadline REAL DEFAULT 0, last_ticket TEXT);
+            """)
+
+    def register(self, actions):
+        actions.command('/api/desktop/code', self.issue)
+        actions.command('/api/desktop/revoke', self.revoke)
+        actions.command('/api/desktop/config', self.configure, fields=('enabled', 'target'))
+
+    def issue(self, uid):
+        code = secrets.token_hex(8).upper()
+        with self.store.connection() as db:
+            db.execute("""INSERT INTO desktop_camera(user_id,code,expires,target) VALUES(?,?,?,10)
+                ON CONFLICT(user_id) DO UPDATE SET code=excluded.code,expires=excluded.expires""",
+                       (uid, digest(code), time.time()+300))
+        return {'code':code}
+
+    @staticmethod
+    def release_camera(db, uid):
+        db.execute("""UPDATE capture_runs SET lease='', lease_until=0
+                   WHERE user_id=? AND status='active' AND page_id=(
+                       SELECT device FROM desktop_camera WHERE user_id=?)""", (uid,uid))
+
+    def revoke(self, uid):
+        with self.store.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            self.release_camera(db,uid)
+            db.execute('DELETE FROM desktop_camera WHERE user_id=?', (uid,))
+        return {'paired':False}
+
+    def configure(self, uid, enabled, target):
+        validate_free_target(target)
+        if type(enabled) is not bool:
+            raise ValueError()
+        with self.store.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if enabled and not self.sets.daily.snapshot(db, uid, time.time())['limit']:
+                raise ChallengeConflict('Set a daily limit first.')
+            if not enabled:
+                self.release_camera(db,uid)
+            if not db.execute("""UPDATE desktop_camera SET enabled=?,target=?,ticket=NULL,stream=NULL,last_run=NULL
+                    WHERE user_id=? AND device IS NOT NULL""", (enabled, target, uid)).rowcount:
+                raise ChallengeConflict('Pair this PC first.')
+        return {'enabled':enabled}
+
+    def public(self, uid):
+        with self.store.connection() as db:
+            row = db.execute('SELECT device IS NOT NULL,enabled,target,seen,deadline,ticket IS NOT NULL FROM desktop_camera WHERE user_id=?',
+                             (uid,)).fetchone()
+        now = time.time()
+        return {'paired':bool(row and row[0]), 'enabled':bool(row and row[1]),
+                'target':row[2] if row else 10, 'online':bool(row and row[3] > now-15),
+                'ready':bool(row and row[1] and row[4]>now and row[5])}
+
+    def off(self, token):
+        with self.store.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute("""UPDATE desktop_camera SET ticket=NULL,seen=0
+                              WHERE device=? RETURNING user_id""",(digest(token),)).fetchone()
+            if not row:
+                raise PermissionError()
+            self.release_camera(db,row[0])
+        return {'status':'Camera off'}
+
+    def pair(self, code):
+        if not isinstance(code, str) or len(code) != 16:
+            raise ValueError()
+        token = secrets.token_urlsafe(32)
+        with self.store.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            previous = db.execute('SELECT user_id FROM desktop_camera WHERE code=? AND expires>?',
+                                  (digest(code.upper()), time.time())).fetchone()
+            if previous:
+                self.release_camera(db, previous[0])
+            row = db.execute("""UPDATE desktop_camera SET device=?,code=NULL,enabled=0,seen=0,
+                ticket=NULL,last_ticket=NULL,stream=NULL,last_run=NULL WHERE code=? AND expires>?
+                RETURNING user_id""", (digest(token), digest(code.upper()), time.time())).fetchone()
+            if not row:
+                raise PermissionError()
+            login = db.execute('SELECT login FROM users WHERE id=?',(row[0],)).fetchone()[0]
+        return {'token':token, 'login':login}
+
+    def sync(self, token, ticket=None):
+        if not isinstance(token,str) or not token or (ticket is not None and
+                                                     (not isinstance(ticket,str) or not ticket or len(ticket)>80)):
+            raise ValueError()
+        with self.store.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            now = time.time()
+            device = db.execute('SELECT * FROM desktop_camera WHERE device=?',(digest(token),)).fetchone()
+            if not device:
+                raise PermissionError()
+            uid = device['user_id']
+            db.execute('UPDATE desktop_camera SET seen=? WHERE user_id=?',(now,uid))
+            def wait(message):
+                self.release_camera(db,uid)
+                db.execute('UPDATE desktop_camera SET ticket=NULL WHERE user_id=?',(uid,))
+                return {'status':message}
+            if not device['enabled']:
+                return wait('Sync off')
+            if db.execute("SELECT 1 FROM auth_health WHERE user_id=? AND state='reconnect_required'",(uid,)).fetchone():
+                return wait('Reconnect Twitch')
+            stream = db.execute("SELECT stream_id FROM stream_state WHERE user_id=? AND state='live' AND checked>?",
+                                (uid, now-120)).fetchone()
+            if not stream:
+                return wait('Waiting for Twitch live')
+            budget = self.sets.daily.snapshot(db, uid, now)
+            if not budget['limit'] or not budget['remaining']:
+                return wait('Check daily limit')
+            run = self.sets.snapshot(db, uid)
+            if run and (run['status'] != 'active' or run['mode'] != 'free'):
+                return wait('Set paused or queued')
+            same = stream[0] == device['stream'] and (run['id'] if run else None) == device['last_run']
+            if not run and stream[0] == device['stream'] and device['last_run']:
+                return wait('Set ended · Start in Live control')
+            if ticket and ticket != device['last_ticket']:
+                if not same or device['ticket'] != ticket or device['deadline'] < now:
+                    return wait('Set changed · Rep skipped')
+                if not run:
+                    run_id = self.sets._create_run(db,uid,device['target'],True)
+                else:
+                    run_id = run['id']
+                claim = self.sets._claim(db,uid,run_id,device['device'])
+                result = self.sets.apply_progress(db, uid, run_id, claim['lease'], claim['run']['accepted']+1)
+                db.execute('UPDATE desktop_camera SET last_ticket=? WHERE user_id=?',(ticket,uid))
+                run = result.get('next_run') or result['run']
+                if run['status'] != 'active' or result.get('daily_limit_reached'):
+                    db.execute('UPDATE desktop_camera SET stream=?,last_run=? WHERE user_id=?',(stream[0],run_id,uid))
+                    reply = wait('Set complete')
+                else:
+                    reply = None
+            else:
+                reply = None
+                if run:
+                    self.sets._claim(db,uid,run['id'],device['device'])
+            if reply is None:
+                nonce = (device['ticket'] if same and device['ticket'] and device['deadline'] >= now
+                         and ticket != device['ticket'] else secrets.token_urlsafe(24))
+                db.execute('UPDATE desktop_camera SET stream=?,last_run=?,ticket=?,deadline=? WHERE user_id=?',
+                           (stream[0],run['id'] if run else None,nonce,now+12,uid))
+                reply = {'ticket':nonce,'status':'Live sync'}
+        if ticket:
+            self.store.overlay_updates.notify(uid)
+        return reply
+
+    def receive(self, handler, limiter):
+        try:
+            size = int(handler.headers.get('Content-Length','0'))
+            auth = handler.headers.get('Authorization','')
+            if (not 0 < size < 1024 or handler.headers.get('Transfer-Encoding') or
+                    handler.headers.get('Content-Type') != 'application/json' or
+                    handler.headers.get('Cookie') or not auth.startswith('Bearer ') or len(auth)>96):
+                raise ValueError()
+            pair = handler.path == '/desktop/pair'
+            if not limiter.allow('desktop-pair' if pair else 'desktop:'+digest(auth), 30 if pair else 150):
+                return handler.reply(429,{'error':'Try later'})
+            data = json.loads(handler.rfile.read(size))
+            off = handler.path == '/desktop/off'
+            if not isinstance(data,dict) or data.keys() != (set() if pair or off else {'ticket'}):
+                raise ValueError()
+            if pair:
+                result = self.pair(auth[7:])
+            elif off:
+                result = self.off(auth[7:])
+            else:
+                result = self.sync(auth[7:],data['ticket'])
+            handler.reply(200,result)
+        except PermissionError:
+            handler.reply(401,{'error':'Pair again'})
+        except ChallengeConflict:
+            handler.reply(409,{'error':'Camera busy or set changed'})
+        except (ValueError, TypeError):
+            handler.reply(400,{'error':'Invalid camera request'})

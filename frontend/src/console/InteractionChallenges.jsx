@@ -21,7 +21,7 @@ function TimedChallenge({item, busy, timerRunning, mutate}) {
   </form>;
 }
 
-function RewardBinding({type, rewards, busy, onBind}) {
+function RewardBinding({type, rewards, busy, onBind, onRemove}) {
   const [draft, setDraft] = useState(null);
   const value = draft ?? type.reward_id;
   const available = rewards?.some(reward => reward.id === type.reward_id);
@@ -37,6 +37,8 @@ function RewardBinding({type, rewards, busy, onBind}) {
       onClick={async () => { if (await onBind(type.id, value)) setDraft(null); }}>{copy.save}</button>
     {type.reward_id && <button type="button" className="btn btn-text" disabled={busy}
       onClick={async () => { if (await onBind(type.id, '')) setDraft(null); }}>{copy.unlink}</button>}
+    {type.id.startsWith('custom:') && <button type="button" className="btn btn-text" disabled={busy}
+      onClick={()=>{if(confirm('Remove '+type.title+' and its binding?')) onRemove(type.id);}}>Remove</button>}
   </div>;
 }
 
@@ -79,6 +81,7 @@ export function InteractionChallenges({data, listening, busy, mutate, loadReward
       {!listening && <p className="hint">{copy.listening} <a href={`${cloudLinks.settings}#live-events`}>{copy.eventSettings}</a></p>}
       <button type="button" className="btn btn-secondary" onClick={load} disabled={loading}>{loading ? copy.loading : copy.load}</button>
       {data.types.map(type => <RewardBinding key={type.id} {...{type, rewards, busy}}
+        onRemove={kind=>mutate('/api/interactions/remove',{kind})}
         onBind={(kind, reward_id) => mutate('/api/interactions/bind', {kind, reward_id})}/>)}
       {error && <p role="status">{error}</p>}
     </details>

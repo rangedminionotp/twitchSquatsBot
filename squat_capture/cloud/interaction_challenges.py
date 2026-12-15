@@ -4,6 +4,7 @@ from uuid import UUID
 
 from squat_capture.cloud.challenge_types import CUSTOM_GOALS, INTERACTION_TEMPLATES, custom_template, timer_deadline
 from squat_capture.cloud.rep_rules import ChallengeConflict
+from squat_capture.cloud.studio import is_pro
 
 
 class InteractionChallenges:
@@ -39,12 +40,28 @@ class InteractionChallenges:
         template = custom_template(kind, title, completion, target)
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
+            if not self.template(db, uid, kind) and not is_pro(db, uid):
+                count = db.execute('SELECT COUNT(*) FROM custom_challenges WHERE user_id=?',(uid,)).fetchone()[0]
+                if count >= 3:
+                    raise ChallengeConflict('Free includes three custom challenges. Remove an unused one or upgrade to Pro.')
             db.execute('INSERT INTO custom_challenges VALUES(?,?,?,?,?) ON CONFLICT(user_id,id) DO NOTHING',
                        (uid, kind, template.title, template.completion, template.goal.default))
             saved = self.template(db, uid, kind)
             if saved != template:
                 raise ChallengeConflict('This challenge request has already been used.')
         return {'id':kind}
+
+    def remove(self, uid, kind):
+        if not isinstance(kind, str) or not kind.startswith('custom:'):
+            raise ValueError()
+        with self.connection(notify_uid=uid) as db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute("""SELECT 1 FROM interaction_queue WHERE user_id=? AND kind=?
+                    AND completed_at IS NULL AND (ends_at IS NULL OR ends_at>?)""",(uid,kind,self.clock())).fetchone():
+                raise ChallengeConflict('Finish queued challenges first.')
+            db.execute('DELETE FROM interaction_bindings WHERE user_id=? AND kind=?',(uid,kind))
+            db.execute('DELETE FROM custom_challenges WHERE user_id=? AND id=?',(uid,kind))
+        return {'removed':True}
 
     @staticmethod
     def template(db, uid, kind):

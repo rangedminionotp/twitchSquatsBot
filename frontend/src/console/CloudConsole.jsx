@@ -12,9 +12,10 @@ import {ViewerRewards} from './ViewerRewards.jsx';
 import {FirstSquatDemo} from './FirstSquatDemo.jsx';
 import {StreamlabsSetup} from './StreamlabsSetup.jsx';
 import {InteractionChallenges} from './InteractionChallenges.jsx';
+import {SetupGuide} from './StudioTools.jsx';
+import {Wrapped} from './Wrapped.jsx';
 
 const {sections} = copy;
-const showInteractiveChallenges = false;
 
 export function CloudConsole() {
   const {page, navigate} = useConsoleNavigation(cloudLinks.console, sections);
@@ -61,7 +62,12 @@ export function CloudConsole() {
   async function startSetup() {
     if (!snapshot.onboarding_pending || await mutate('/api/onboarding/finish', {})) {
       setFocus(false);
-      navigateFromDemo('settings');
+      setCompletedDemo(null);
+      const guide = document.querySelector('.setup-guide');
+      if (guide) {
+        guide.open = true;
+        guide.scrollIntoView({block:'center'});
+      }
     }
   }
   return <div className="shell react-console" data-focus={focused}>
@@ -73,7 +79,10 @@ export function CloudConsole() {
       onCopyOverlay={snapshot.overlay_link?.url ? copyOverlay : undefined} overlayCopyStatus={overlayCopyStatus}
       viewerRewards={<ViewerRewards key={accountId} rewards={channelRewardRules(snapshot.rules, showDonations ? snapshot.donations : undefined)}
         busy={busy} error={error} onSave={amounts => mutate('/api/reward-rates', {amounts})}/>}
-      interactions={showInteractiveChallenges && snapshot.interactions && <InteractionChallenges key={accountId} data={snapshot.interactions}
+      guide={snapshot.studio && <SetupGuide snapshot={snapshot} busy={busy} mutate={mutate}
+        navigate={navigateFromDemo} onFinish={()=>setCompletedDemo(null)}/>}
+      history={snapshot.studio && <Wrapped login={snapshot.user.login} busy={busy} mutate={mutate}/>}
+      interactions={snapshot.interactions && <InteractionChallenges key={accountId} data={snapshot.interactions}
         listening={snapshot.event_listener?.enabled} busy={busy} error={error} mutate={mutate} loadRewards={loadRewards}/>}
       dailyLimit={snapshot.daily_reps && <DailyRepLimit key={accountId} daily={snapshot.daily_reps} busy={busy} error={error}
         onSave={settings => mutate('/api/daily-reps', settings)}/>}

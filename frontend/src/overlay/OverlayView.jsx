@@ -36,7 +36,8 @@ export function RefreshOverlayView({data}) {
   </main>;
 }
 
-export function CloudOverlayView({state, error, embedded = false, localPreview}) {
+export function CloudOverlayView({state, error, embedded = false, localPreview, draft}) {
+  const theme = draft ?? state?.theme ?? {};
   const data = cloudOverlayData(state);
   const {challenge, animation = 'both', supporters = [], supporter_periods: supporterPeriods,
     latest_supporter: latestSupporter, interaction} = state ?? {};
@@ -52,9 +53,10 @@ export function CloudOverlayView({state, error, embedded = false, localPreview})
   const latestKind = latestIsFries ? 'fries' : 'surprise';
   const event = latestIsFries ? fries : support;
   const Container = embedded ? 'div' : 'main';
-  return <Container className="cloud-counter">
-    <CloudRewardMascot animation={preview?.animation ?? (animation === 'both' || animation === latestKind ? latestKind : null)}
-      eventId={preview ? `preview-${preview.id}` : event?.id} paused={challenge?.status === 'paused'}/>
+  return <Container className="cloud-counter" data-palette={theme.palette} data-font={theme.font}
+    data-compact={theme.compact} data-mascot={theme.mascot}>
+    {theme.mascot!==false && <CloudRewardMascot animation={preview?.animation ?? (animation === 'both' || animation === latestKind ? latestKind : null)}
+      eventId={preview ? `preview-${preview.id}` : event?.id} paused={challenge?.status === 'paused'}/>}
     <div><h1>{copy.squatsOwed}</h1><strong className="cloud-debt">{data.owed}</strong>
       {challenge && <div className="cloud-set"><p>{challenge.status === 'paused' ? copy.paused : copy.thisSet}{copy.symbol3}{challenge.done}{copy.symbol4}{challenge.target}</p>
         <progress value={challenge.done} max={challenge.target} aria-label={copy.currentSetProgress}/></div>}
@@ -82,6 +84,6 @@ export function CloudOverlayView({state, error, embedded = false, localPreview})
           {(interaction.completion === 'counted' || interaction.completion === 'manual' && interaction.goal?.default > 1) &&
             <span>{copy.symbol3}{interactionCopy.progress(interaction.progress, interaction.goal.default)}</span>}</>}
     </p>}
-    <RotatingSupporters supporters={supporters} periods={supporterPeriods} latest={latestSupporter} live={data.live}/>
+    {theme.leaders!==false && <RotatingSupporters supporters={supporters} periods={supporterPeriods} latest={latestSupporter} live={data.live}/>}
   </Container>;
 }

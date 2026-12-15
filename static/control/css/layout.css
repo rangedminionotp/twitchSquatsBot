@@ -695,3 +695,25 @@ svg.reward-rule-icon { fill:none; stroke:currentColor; stroke-width:1.7; stroke-
 .interaction-create label { display:grid; gap:4px; }
 .interaction-create .interaction-row { margin:0; }
 .interaction-create .interaction-row > button { flex:0 0 auto; }
+.studio-tool { min-width:0; }
+.studio-tool:not(.card) { padding-block:14px; border-top:1px solid var(--line); }
+.studio-tool summary { cursor:pointer; font-size:15px; font-weight:700; }
+.studio-tool summary::marker { color:var(--mint); }
+.studio-tool[open] summary { margin-bottom:12px; }
+.studio-tool p { margin:8px 0; line-height:1.55; }
+.studio-line { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; }
+.studio-line + .studio-line { margin-top:10px; }
+.studio-line label { display:flex; align-items:center; gap:7px; }
+.studio-line .control { width:auto; max-width:180px; }
+.studio-line input[type="number"] { max-width:88px; }
+.studio-line input[type="checkbox"] { accent-color:var(--mint); }
+.studio-line .palette { text-transform:capitalize; border:1px solid var(--palette,#c5abff); border-radius:8px; }
+.studio-line .palette[aria-pressed=true] { background:var(--palette,#c5abff); color:#140f1c; }
+.setup-guide .studio-line { justify-content:space-between; min-height:38px; border-bottom:1px solid var(--line); }
+.setup-guide .studio-line .btn { min-height:34px; padding:0; }
+.setup-guide a,.studio-tool a,.card.studio-line a { color:var(--mint); }
+.wrapped table { width:100%; font-size:clamp(11px,2.6vw,14px); font-variant-numeric:tabular-nums; text-align:right; }
+.wrapped :is(td,th) { padding:5px 2px; }
+.wrapped :is(td,th):first-child { text-align:left; }
+.wrapped-summary { margin:16px 0; padding:18px; background:linear-gradient(110deg,#331e53,#181326); border-radius:14px; }
+.wrapped-summary strong { color:#d3b5ff; font-size:32px; }

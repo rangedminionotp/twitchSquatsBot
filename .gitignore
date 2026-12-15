@@ -2,6 +2,8 @@
 __pycache__/
 *.pyc
 .test-data/
+/output/ExerfriesCameraTest.exe
+/output/Exerfries-Windows.zip
 .cloud-data/
 
 # Local environment variables (sanitized templates may be committed).

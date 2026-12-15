@@ -1,7 +1,7 @@
 const number = value => Number(value).toLocaleString('en-US', {maximumFractionDigits:12});
 const providers = {streamlabs:'Streamlabs', streamelements:'StreamElements'};
-// Keep tip integrations out of the cloud UI until live verification is complete.
-export const showDonations = false;
+// The account page uses server-reported OAuth availability.
+export const showDonations = true;
 export default {
   providers,
   options: {gift:'🎁 Gift subs', bits:'💎 Bits'},
