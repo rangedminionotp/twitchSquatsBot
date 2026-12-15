@@ -14,6 +14,7 @@ from squat_capture.cloud.debt_rules import (RULE_SWITCHES, UNIT_FIELDS, DebtChan
 from squat_capture.cloud.events import debt_notification
 from squat_capture.cloud.interaction_challenges import InteractionChallenges
 from squat_capture.cloud.calendar_periods import calendar_starts
+from squat_capture.cloud.overlay_updates import OverlayUpdates
 from squat_capture.cloud.rep_rules import local_day_bounds
 from squat_capture.cloud.subscription_rules import SUBSCRIPTION_PAIR_WINDOW_SECONDS, counterpart_kind
 from squat_capture.cloud.supporter_details import support_detail, total_support_details
@@ -32,6 +33,7 @@ class Store:
             db.execute('SELECT 1')
 
     def __init__(self, path, encryption_key):
+        self.overlay_updates = OverlayUpdates()
         self.cipher = Fernet(encryption_key)
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -170,13 +172,16 @@ class Store:
         self.interactions = InteractionChallenges(self.connection)
 
     @contextmanager
-    def connection(self):
+    def connection(self, *, notify_uid=None):
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
         db.execute('PRAGMA foreign_keys=ON')
         try:
             with db:
                 yield db
+            # Only wake readers after a successful commit, never on an exception.
+            if notify_uid and db.total_changes:
+                self.overlay_updates.notify(notify_uid)
         finally:
             db.close()
 
@@ -383,7 +388,7 @@ class Store:
             db.execute('DELETE FROM sessions WHERE hash=?', (digest(token),))
 
     def delete_account(self, uid):
-        with self.connection() as db:
+        with self.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
             if db.execute('SELECT 1 FROM subscriptions WHERE user_id=?',(uid,)).fetchone() or db.execute('SELECT 1 FROM listeners WHERE user_id=? AND enabled=1',(uid,)).fetchone():
                 raise ValueError('Stop Twitch listening and wait for remote subscription cleanup before deletion.')
@@ -438,7 +443,7 @@ class Store:
             db.execute('UPDATE users SET onboarding_done=1 WHERE id=?', (uid,))
 
     def observe_stream(self, uid, stream):
-        with self.connection() as db:
+        with self.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
             if stream is not None:
                 if stream.get('user_id') != uid or not isinstance(stream.get('id'),str) or not stream['id'] or not isinstance(stream.get('started_at'),str):
@@ -456,27 +461,31 @@ class Store:
                 db.execute("INSERT INTO stream_state VALUES(?,NULL,'offline',?) ON CONFLICT(user_id) DO UPDATE SET state='offline',checked=excluded.checked",(uid,now))
 
     def stream_unavailable(self, uid):
-        with self.connection() as db:
+        with self.connection(notify_uid=uid) as db:
             db.execute("INSERT INTO stream_state VALUES(?,NULL,'unavailable',?) ON CONFLICT(user_id) DO UPDATE SET state='unavailable',checked=excluded.checked",(uid,time.time()))
 
     def stream_summary(self, uid):
         with self.connection() as db:
-            row = db.execute('SELECT s.state,s.checked,r.started,COALESCE(r.completed,0) AS completed FROM stream_state s LEFT JOIN stream_sessions r ON r.user_id=s.user_id AND r.stream_id=s.stream_id WHERE s.user_id=?',(uid,)).fetchone()
-            result = dict(row) if row else {'state':'checking','checked':0,'started':None,'completed':0}
-            if time.time()-result['checked']>120:
-                result['state']='checking'
-            return result
+            return self._stream_summary(db, uid)
+
+    @staticmethod
+    def _stream_summary(db, uid):
+        row = db.execute('SELECT s.state,s.checked,r.started,COALESCE(r.completed,0) AS completed FROM stream_state s LEFT JOIN stream_sessions r ON r.user_id=s.user_id AND r.stream_id=s.stream_id WHERE s.user_id=?',(uid,)).fetchone()
+        result = dict(row) if row else {'state':'checking','checked':0,'started':None,'completed':0}
+        if time.time()-result['checked']>120:
+            result['state']='checking'
+        return result
 
     def set_owed(self, uid, value):
         if type(value) is not int or not 0 <= value <= 1000000000:
             raise ValueError('Owed must be a whole number between 0 and 1000000000')
-        with self.connection() as db:
+        with self.connection(notify_uid=uid) as db:
             db.execute('UPDATE users SET owed=? WHERE id=?', (value, uid))
         return self.profile(uid)
 
     def rotate_overlay(self, uid):
         token = secrets.token_urlsafe(32)
-        with self.connection() as db:
+        with self.connection(notify_uid=uid) as db:
             db.execute('INSERT INTO overlays(hash,user_id,encrypted_token) VALUES(?,?,?) '
                        'ON CONFLICT(user_id) DO UPDATE SET hash=excluded.hash,encrypted_token=excluded.encrypted_token',
                        (digest(token), uid, self.cipher.encrypt(token.encode())))
@@ -486,6 +495,11 @@ class Store:
         with self.connection() as db:
             row = db.execute('SELECT hash FROM overlays WHERE user_id=?', (uid,)).fetchone()
             return row['hash'] if row else None
+
+    def overlay_owner(self, token):
+        with self.connection() as db:
+            row = db.execute('SELECT user_id FROM overlays WHERE hash=?', (digest(token),)).fetchone()
+            return row['user_id'] if row else None
 
     def overlay_link(self, uid, origin):
         with self.connection() as db:
@@ -509,20 +523,22 @@ class Store:
     def save_overlay_animation(self, uid, animation):
         if animation not in ('both', 'surprise', 'fries', 'off'):
             raise ValueError('Invalid overlay animation')
-        with self.connection() as db:
+        with self.connection(notify_uid=uid) as db:
             db.execute('INSERT INTO overlay_preferences VALUES(?,?) ON CONFLICT(user_id) '
                        'DO UPDATE SET animation=excluded.animation', (uid, animation))
         return animation
 
     def overlay(self, token, include_stream=False, include_challenge=False):
         with self.connection() as db:
+            # Read totals, progress and rankings from one committed snapshot.
+            db.execute('BEGIN')
             row = db.execute('SELECT users.id,owed,lifetime FROM users JOIN overlays ON users.id=overlays.user_id '
                              'WHERE overlays.hash=?', (digest(token),)).fetchone()
             if not row:
                 return None
             result = {'owed':row['owed'],'lifetime':row['lifetime']}
             if include_stream:
-                summary = self.stream_summary(row['id'])
+                summary = self._stream_summary(db, row['id'])
                 result['stream'] = {key:summary[key] for key in ('state','completed')}
                 if include_challenge:
                     period = summary if summary['state'] == 'live' else db.execute(
@@ -717,7 +733,7 @@ class Store:
             raise ValueError('Invalid credit event ID')
         if type(amount) is not int or not 1 <= amount <= MAX_OWED:
             raise ValueError('Invalid credit amount')
-        with self.connection() as db:
+        with self.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
             key = f'feature:{source}:{event_id}'
             if not self.insert_event_receipt(db, uid, key, source, amount, time.time()):
@@ -727,7 +743,7 @@ class Store:
 
     def record_debt_notification(self, uid, notification):
         """Commit a receipt and any owed balance, queue, or alert changes."""
-        with self.connection() as db:
+        with self.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
             user = db.execute('SELECT owed FROM users WHERE id=?', (uid,)).fetchone()
             if not user:

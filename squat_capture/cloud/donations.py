@@ -112,7 +112,7 @@ class Donations:
             amount = number(amount)
         except (InvalidOperation, ValueError):
             return False
-        with self.store.connection() as db:
+        with self.store.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
             row=db.execute('SELECT config FROM donation_settings WHERE user_id=? AND source=?',(uid,source)).fetchone()
             if not row or row['config']!=revision:return False  # stale worker cannot add after reconfiguration

@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {watchCloudOverlay} from './cloudOverlayFeed.js';
 
 async function readJson(path, signal) {
   const response = await fetch(path, {signal, cache:'no-store'});
@@ -13,13 +14,23 @@ export function useOverlay(route) {
   const [state, setState] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => {
+    if (route.view === 'cloud-overlay') {
+      setState(null);
+      setError('');
+      return watchCloudOverlay(route.endpoint, snapshot => {
+        setState(snapshot);
+        setError('');
+      }, (message, invalid) => {
+        if (invalid) setState(null);
+        setError(message);
+      });
+    }
     const controller = new AbortController();
     const {signal} = controller;
     let timer, events, revision = 0;
-    const cloud = route.view === 'cloud-overlay';
     async function start() {
-      const config = cloud ? {} : await readJson('/api/web-config', signal);
-      const endpoint = cloud ? route.endpoint : config.overlayStatePath;
+      const config = await readJson('/api/web-config', signal);
+      const endpoint = config.overlayStatePath;
       if (signal.aborted) return;
       if (route.view === 'overlay' && config.overlayEventsPath && typeof EventSource === 'function') {
         events = new EventSource(config.overlayEventsPath);
@@ -34,14 +45,10 @@ export function useOverlay(route) {
         const before = revision;
         try {
           const value = await readJson(endpoint, signal);
-          if (!signal.aborted && before === revision && (cloud || value?.status)) { setState(value); setError(''); }
-        } catch (failure) {
-          if (!signal.aborted && cloud) {
-            if (failure.status === 404) setState(null);
-            setError(failure.message);
-          }
-        } finally {
-          if (!signal.aborted) timer = setTimeout(poll, cloud ? 3000 : 1000);
+          if (!signal.aborted && before === revision && value?.status) { setState(value); setError(''); }
+        } catch { /* Keep the last local snapshot until the next poll. */ }
+        finally {
+          if (!signal.aborted) timer = setTimeout(poll, 1000);
         }
       }
       void poll();

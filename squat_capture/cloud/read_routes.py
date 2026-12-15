@@ -3,6 +3,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from squat_capture.cloud.community import CommunityConflict
+from squat_capture.cloud.overlay_stream import OverlayReader
 from squat_capture.cloud.registration import RegistrationDenied
 from squat_capture.cloud.challenge_types import CHALLENGE_TEMPLATES
 from squat_capture.cloud.store import SESSION_SECONDS
@@ -29,6 +30,8 @@ SHARED_UI = {
 
 def read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
                 community, challenges, donations, react_entry, camera_feed, overlay_previews, registration, streamlabs):
+    overlays = OverlayReader(store, overlay_previews)
+
     def dispatch(self, parsed, session_cookie, state_cookie):
         path = parsed.path
         if path == '/health':
@@ -214,11 +217,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                     '.js':'text/javascript; charset=utf-8'}[asset.suffix]
             self.reply(200, asset.read_bytes(), mime)
         elif path.startswith('/api/overlay/'):
-            token = path.removeprefix('/api/overlay/')
-            public = store.overlay(token, include_stream=True, include_challenge=True)
-            if public is not None and (preview := overlay_previews.current(token)):
-                public['preview'] = preview
-            self.reply(200 if public else 404, public or {'error': 'Overlay link invalid or reset'})
+            overlays.serve(self, path.removeprefix('/api/overlay/'))
         elif path.startswith('/overlay/'):
             if not store.overlay(path.removeprefix('/overlay/')):
                 self.reply(404, {'error': 'Overlay link invalid or reset'})

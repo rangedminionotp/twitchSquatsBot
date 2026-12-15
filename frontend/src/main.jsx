@@ -51,11 +51,11 @@ function BroadcastApp({route}) {
 function OverlayApp({route}) {
   const {state, error} = useOverlay(route);
   if (route.view === 'cloud-overlay') {
-    return <CloudOverlayView data={cloudOverlayData(state)} challenge={error ? null : state?.challenge}
-      supporters={error ? [] : state?.supporters}
-      interaction={error ? null : state?.interaction}
-      supporterPeriods={error ? null : state?.supporter_periods}
-      latestSupporter={error ? null : state?.latest_supporter}
+    return <CloudOverlayView data={cloudOverlayData(state)} challenge={state?.challenge}
+      supporters={state?.supporters}
+      interaction={state?.interaction}
+      supporterPeriods={state?.supporter_periods}
+      latestSupporter={state?.latest_supporter}
       preview={error ? null : state?.preview}
       support={error ? null : state?.support} animation={state?.animation}
       fries={error ? null : state?.fries} message={error || (!state ? connecting : '')}/>;

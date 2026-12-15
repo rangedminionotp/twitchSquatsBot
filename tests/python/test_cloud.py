@@ -4,6 +4,7 @@ import json
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -614,6 +615,68 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.call('/api/overlay/'+new)[0],200)
         bob = self.store.rotate_overlay('22')
         self.assertEqual(self.store.overlay(bob)['owed'],0)
+
+    def test_overlay_push_keeps_the_same_link_and_updates_without_a_new_get(self):
+        self.store.save_rules('11', {**self.store.rules('11'), 'trigger_mode':'both',
+                                     'reward_id':'extra-squats', 'fries_reward_id':'extra-fries'})
+        endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
+        headers = {'Accept':'text/event-stream', 'Host':urlsplit(self.settings.origin).netloc}
+        self.assertEqual(self.call('/api/overlay/invalid', headers=headers)[0], 404)
+        with closing(http.client.HTTPConnection(*self.server.server_address, timeout=2)) as client:
+            client.request('GET', endpoint, headers=headers)
+            response = client.getresponse()
+            self.assertEqual(response.getheader('Content-Type'), 'text/event-stream')
+            self.assertIn('no-store', response.getheader('Cache-Control'))
+
+            def snapshot():
+                line = response.readline()
+                self.assertTrue(line.startswith(b'data: '))
+                self.assertEqual(response.readline(), b'\n')
+                return json.loads(line[6:])
+
+            self.assertEqual(snapshot(), json.loads(self.call(endpoint)[1]))
+            self.store.set_owed('22', 300)
+            self.store.receive_event('11', 'channel.subscribe', 'test-sub', {
+                'broadcaster_user_id':'11', 'is_gift':False, 'user_name':'Jade'})
+            sub = snapshot()
+            self.assertEqual((sub['owed'], sub['latest_supporter']['viewer']), (5, 'Jade'))
+            self.store.receive_event('11', 'channel.channel_points_custom_reward_redemption.add', 'test-fries', {
+                'broadcaster_user_id':'11', 'id':'fries-redemption', 'user_name':'Jade', 'reward':{'id':'extra-fries'}})
+            self.assertEqual(snapshot()['owed'], 4)
+            _, raw, _ = self.call('/api/capture/free', 'POST', self.a, {'request_id':'dynamic','target':4})
+            run = json.loads(raw)['challenge']['id']
+            self.assertEqual(snapshot()['challenge']['done'], 0)
+            _, raw, _ = self.call('/api/capture/claim', 'POST', self.a, {'run_id':run,'page_id':'camera'})
+            lease = json.loads(raw)['lease']
+            self.call('/api/capture/progress', 'POST', self.a, {'run_id':run,'lease':lease,'count':1})
+            rep = snapshot()
+            self.assertEqual((rep['owed'], rep['challenge']['done'], rep['lifetime']), (3, 1, 1))
+            self.call('/api/overlay/preview', 'POST', self.a, {'animation':'fries'})
+            preview = snapshot()
+            self.assertEqual((preview['preview']['animation'], preview['owed']), ('fries', 3))
+            self.store.rotate_overlay('11')
+            self.assertEqual(response.readline(), b'event: invalid\n')
+            self.assertEqual(response.read(), b'data: {}\n\n')
+            self.assertEqual(self.call(endpoint)[0], 404)
+
+    def test_overlay_wakes_only_owner_after_commit_and_limits_stream_slots(self):
+        from squat_capture.cloud.overlay_updates import OverlayUpdates
+        updates = self.store.overlay_updates = OverlayUpdates(capacity=2, per_owner=1)
+        endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
+        with updates.subscribe('11') as alice, updates.subscribe('22') as bob:
+            with updates.subscribe('33') as unavailable:
+                self.assertIsNone(unavailable)
+            self.assertEqual(self.call(endpoint, headers={'Accept':'text/event-stream'})[0], 503)
+            self.assertEqual(self.call(endpoint)[0], 200)
+            with self.assertRaises(ValueError):
+                with self.store.connection(notify_uid='11') as db:
+                    db.execute('UPDATE users SET owed=80 WHERE id=?', ('11',))
+                    raise ValueError('rollback')
+            self.assertFalse(alice.is_set())
+            self.store.set_owed('11', 81)
+            self.assertTrue(alice.is_set())
+            self.assertFalse(bob.is_set())
+        self.assertFalse(updates.listeners)
 
     def test_overlay_preview_is_read_only_and_scoped_to_the_existing_source(self):
         token = self.store.rotate_overlay('11')

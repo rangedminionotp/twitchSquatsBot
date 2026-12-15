@@ -97,7 +97,7 @@ class InteractionChallenges:
 
     def start(self, uid, item_id, seconds):
         self.validate_item(item_id)
-        with self.connection() as db:
+        with self.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
             now = self.clock()
             row = db.execute('SELECT kind,ends_at,completed_at FROM interaction_queue WHERE id=? AND user_id=?',
@@ -118,7 +118,7 @@ class InteractionChallenges:
 
     def complete(self, uid, item_id):
         self.validate_item(item_id)
-        with self.connection() as db:
+        with self.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
             row = db.execute('SELECT kind FROM interaction_queue WHERE id=? AND user_id=?', (item_id, uid)).fetchone()
             if not row:
@@ -132,7 +132,7 @@ class InteractionChallenges:
 
     def progress(self, uid, item_id, count):
         self.validate_item(item_id)
-        with self.connection() as db:
+        with self.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
             row = db.execute('SELECT kind,progress FROM interaction_queue WHERE id=? AND user_id=?',
                              (item_id, uid)).fetchone()

@@ -30,7 +30,7 @@ class DailyReps:
 
     def save(self, uid, limit, timezone):
         validate_daily_limit(limit, timezone)
-        with self.store.connection() as db:
+        with self.store.connection(notify_uid=uid) as db:
             db.execute(
                 "INSERT INTO broadcaster_rep_limits VALUES(?,?,?) ON CONFLICT(user_id) "
                 "DO UPDATE SET rep_limit=excluded.rep_limit,timezone=excluded.timezone", (uid, limit, timezone),

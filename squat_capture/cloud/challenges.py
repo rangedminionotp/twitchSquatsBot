@@ -70,7 +70,7 @@ class Challenges:
             raise ValueError('Invalid automatic set mode.')
         if free_target is not None:
             validate_free_target(free_target)
-        with self.store.connection() as db:
+        with self.store.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
             prior = db.execute('SELECT run_id FROM capture_commands WHERE user_id=? AND request_id=?',
                                (uid,request_id)).fetchone()
@@ -100,7 +100,7 @@ class Challenges:
 
     def set_target(self, uid, run_id, target):
         self.identifier(run_id)
-        with self.store.connection() as db:
+        with self.store.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
             run = self.snapshot(db, uid, run_id)
             if not run or run['status'] not in ('active', 'paused'):
@@ -116,7 +116,7 @@ class Challenges:
 
     def end_free(self, uid, run_id):
         self.identifier(run_id)
-        with self.store.connection() as db:
+        with self.store.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
             run = self.snapshot(db,uid,run_id)
             if not run or run['mode']!='free':
@@ -126,7 +126,7 @@ class Challenges:
 
     def pause(self, uid, run_id):
         self.identifier(run_id)
-        with self.store.connection() as db:
+        with self.store.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
             if not self.snapshot(db,uid,run_id):
                 raise ChallengeConflict('Challenge not found for this account.')
@@ -155,7 +155,7 @@ class Challenges:
     def progress(self, uid, run_id, lease, count):
         self.identifier(run_id); self.identifier(lease)
         validate_reported_count(count)
-        with self.store.connection() as db:
+        with self.store.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
             run = db.execute('SELECT * FROM capture_runs WHERE user_id=? AND id=?',(uid,run_id)).fetchone()
             if not run:
