@@ -8,25 +8,39 @@
 <script type="module" src="/assets/cloud.js"></script><script type="module" src="/assets/react/app.js"></script></head>
 <body class="account-settings-shell">
 <div id="account-topbar-root" class="shell react-console"></div>
-<div class="account-page"><main><header class="account-header">
-  <a id="backToLive" href="/dashboard" class="account-back" aria-label="{{dashboardLink}}" title="{{dashboardLink}}">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>
-  </a>
-  <h1>{{accountTitle}}</h1>
-</header>
+<div class="account-page"><main>
 <p id="authorizationCancelled" role="status" hidden>{{authorizationCancelled}}</p>
-<section id="login" hidden><h2>{{loginTitle}}</h2><p>{{loginDescription}}</p><a class="button" href="/auth/twitch">{{loginButton}}</a></section>
+<section id="login" hidden><h1>{{loginTitle}}</h1><p>{{loginDescription}}</p><a class="button" href="/auth/twitch">{{loginButton}}</a></section>
 <div id="account" class="account-layout" hidden>
-  <nav class="account-sidebar" aria-label="{{sidebarLabel}}">
-    <a href="#overview" data-account-nav="overview">{{overviewNav}}</a>
-    <a href="#live-events" data-account-nav="live-events">{{eventsTitle}}</a>
-    <a href="#reward-rules" data-account-nav="reward-rules">{{rulesNav}}</a>
-    <a href="#donations" data-account-nav="donations">{{donationsNav}}</a>
-    <a href="#privacy" data-account-nav="privacy">{{privacyTitle}}</a>
-  </nav>
+    <header class="account-header">
+      <a id="backToLive" href="/dashboard" class="account-back" aria-label="{{dashboardLink}}" title="{{dashboardLink}}"
+         data-camera="{{backToCamera}}" data-integrations="{{backToStreamlabs}}">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>
+      </a>
+      <span>{{accountTitle}}</span>
+    </header>
+  <aside class="account-directory">
+    <nav class="account-sidebar" aria-label="{{sidebarLabel}}">
+      <a href="#overview" data-account-nav="overview">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>{{overviewNav}}
+      </a>
+      <a href="#live-events" data-account-nav="live-events">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8 7a6.4 6.4 0 0 0 0 10M16 7a6.4 6.4 0 0 1 0 10M5 4a10.6 10.6 0 0 0 0 16M19 4a10.6 10.6 0 0 1 0 16"/></svg>{{eventsTitle}}
+      </a>
+      <a href="#reward-rules" data-account-nav="reward-rules">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3m5 0h10M3 12h10m5 0h3M3 18h4m5 0h9"/><circle cx="8.5" cy="6" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="9.5" cy="18" r="2.5"/></svg>{{rulesNav}}
+      </a>
+      <a href="#donations" data-account-nav="donations" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="7"/><path d="M9 6v6m8-3a6.8 6.8 0 1 1-8 8m8-3 2 2"/></svg>{{donationsNav}}
+      </a>
+      <a href="#privacy" data-account-nav="privacy">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3 8 8 11 5-3 8-6 8-11V5zM8.5 12l2.5 2.5 4.5-5"/></svg>{{privacyNav}}
+      </a>
+    </nav>
+  </aside>
   <div class="account-content">
   <section class="account-panel" id="overview" data-account-panel="overview" aria-label="{{overviewNav}}" hidden>
-<h2>{{overviewNav}}</h2>
+<h1>{{overviewNav}}</h1>
 <div class="account-block account-row">
   <div class="account-identity"><img id="settingsAvatar" alt="" referrerpolicy="no-referrer" hidden>
     <div><strong id="settingsHandle"></strong><div class="account-muted">{{signedInLabel}}</div></div>
@@ -50,7 +64,7 @@
 <p>{{streamMetricLabel}} <strong id="streamCompleted">{{emptyValue}}</strong> · <span id="streamState">{{streamPlaceholder}}</span></p>
 <div id="registrationSettings" class="account-block" hidden>
   <div class="account-row">
-    <h3><label for="publicRegistration">{{registrationTitle}}</label></h3>
+    <h2><label for="publicRegistration">{{registrationTitle}}</label></h2>
     <input id="publicRegistration" type="checkbox" role="switch" aria-describedby="registrationHelp">
   </div>
   <p class="account-muted" id="registrationHelp" data-open="{{registrationOpen}}" data-paused="{{registrationPaused}}"></p>
@@ -58,9 +72,9 @@
 </div>
   </section>
   <section class="account-panel" id="live-events" data-account-panel="live-events" aria-label="{{eventsTitle}}" hidden>
-<h2>{{eventsTitle}}</h2>
+<h1>{{eventsTitle}}</h1>
 <div class="account-block">
-  <div class="account-row"><h3>{{permissionsTitle}}</h3><span id="authState" role="status"></span></div>
+  <div class="account-row"><h2>{{permissionsTitle}}</h2><span id="authState" role="status"></span></div>
   <ul class="account-permissions" id="eventPermissions" data-granted="{{permissionGranted}}" data-missing="{{permissionMissing}}" data-unknown="{{permissionUnknown}}">
     <li>{{subscriptionPermission}} <span id="permissionSubscriptions"></span></li>
     <li>{{bitsPermission}} <span id="permissionBits"></span></li>
@@ -70,99 +84,154 @@
   <a id="eventAuthorize" class="button" href="/auth/twitch?events=1" hidden>{{authorizeButton}}</a>
 </div>
 <div class="account-block">
-  <div class="account-row"><h3>{{listeningTitle}}</h3><span id="listenerStatus" role="status">{{listenerPlaceholder}}</span></div>
+  <div class="account-row"><h2>{{listeningTitle}}</h2><span id="listenerStatus" role="status">{{listenerPlaceholder}}</span></div>
   <p>{{listenerDescription}}</p><button id="listenerToggle" type="button" disabled>{{enableListenerButton}}</button>
 </div>
   </section>
   <section class="account-panel" id="reward-rules" data-account-panel="reward-rules" aria-label="{{rulesNav}}" hidden>
-<h2>{{rulesNav}}</h2>
-<div class="account-block" id="rewardAccess" hidden>
-  <p id="rewardStatus" role="status" data-disabled="{{eventsDisabled}}" data-authorize="{{rewardPermissionHelp}}"
-     data-reconnect="{{rewardReconnectHelp}}" data-ineligible="{{rewardEligibilityHelp}}" data-limited="{{rewardRateHelp}}"
-     data-empty="{{rewardEmptyHelp}}" data-unavailable="{{rewardUnavailableHelp}}" data-loading="{{loadingRewardsLabel}}"></p>
-  <a id="rewardAuthorize" class="button" href="/auth/twitch?events=1&amp;return=rewards" hidden>{{authorizeButton}}</a>
-  <button id="loadRewards" type="button" hidden>{{retryRewardsButton}}</button>
-</div>
-<p id="legacyRulesNotice" hidden>{{legacyRulesNotice}}</p>
-<form id="rules" data-bound-reward="{{boundRewardLabel}}" data-loading="{{loadingRewardsLabel}}" data-missing-fries="{{missingFriesLabel}}" data-saved="{{rulesSavedLabel}}">
-  <div class="account-block">
   <div class="account-row account-mode-row">
-    <h3>{{addTitle}}</h3>
+    <h1>{{rulesNav}}</h1>
     <div class="account-mode-switch" role="group" aria-label="{{modeLabel}}">
       <button type="button" data-rule-mode="paid" aria-pressed="false">{{paidModeLabel}}</button>
       <button type="button" data-rule-mode="points" aria-pressed="false">{{pointsModeLabel}}</button>
       <button type="button" data-rule-mode="both" aria-pressed="false">{{bothModeLabel}}</button>
     </div>
   </div>
+  <aside class="rule-preview" id="previewCard" aria-label="{{previewTitle}}">
+    <div class="preview-heading"><h2>{{previewTitle}}</h2><span>{{simulatedEvent}}</span></div>
+    <div class="preview-body">
+      <div class="preview-cat" id="previewCat" aria-hidden="true"></div>
+      <div class="preview-controls">
+        <label>{{viewerActionLabel}}
+          <select id="previewKind" aria-label="{{previewEvent}}">
+            <option value="gift">{{giftLabel}}</option>
+            <option value="sub">{{subscriptionLabel}}</option>
+            <option value="bits">{{bitsPermission}}</option>
+            <option value="reward">{{addTitle}}</option>
+            <option value="fries">{{friesTitle}}</option>
+          </select>
+        </label>
+        <label><span>{{quantityLabel}}<span id="previewUnit"></span></span>
+          <input id="previewQuantity" type="number" min="1" max="1000000" step="1" value="5" required aria-label="{{previewQuantity}}">
+        </label>
+      </div>
+      <output for="previewKind previewQuantity" aria-live="polite" aria-atomic="true">
+        <strong id="previewTotal"></strong>
+        <span id="previewDetail"></span>
+      </output>
+    </div>
+  </aside>
+<form id="rules" data-missing-fries="{{missingFriesLabel}}" data-missing-points="{{missingPointsLabel}}" data-saved="{{rulesSavedLabel}}" data-pending="{{rulesPending}}" data-note="{{rulesApplyNote}}">
   <select id="triggerMode" hidden>
     <option value="paid">{{paidModeLabel}}</option>
     <option value="points">{{pointsModeLabel}}</option>
     <option value="both">{{bothModeLabel}}</option>
   </select>
-  <div class="account-row account-rule-header"><span>{{viewerActionLabel}}</span><span>{{squatsAddedLabel}}</span></div>
-  <div id="paidRuleFields" class="account-rule-fields">
-    <label for="subReps">{{subscriptionRepsLabel}}</label><input id="subReps" type="number" min="0" max="100000" required>
-    <label for="giftReps">{{giftRepsLabel}}</label><input id="giftReps" type="number" min="0" max="100000" required>
-    <label for="bitsReps">{{bitsRepsLabel}} <span id="bitsUnitSummary"></span></label><input id="bitsReps" type="number" min="0" max="100000" required>
-    <label for="bitsBundleReps">{{bundleRepsLabel}} <span id="bitsBundleSummary"></span></label><input id="bitsBundleReps" type="number" min="0" max="100000" required>
-    <details>
-      <summary>{{bundleTitle}}</summary>
-      <div class="account-rule-fields">
-        <label for="bitsUnit">{{bitsUnitLabel}}</label><input id="bitsUnit" type="number" min="1" max="100000" required>
-        <label for="bitsBundleUnit">{{bundleUnitLabel}}</label><input id="bitsBundleUnit" type="number" min="1" max="100000" required>
-      </div>
-    </details>
-  </div>
-  <div id="pointsRuleFields" class="account-rule-group">
-    <h4>{{pointsModeLabel}}</h4>
-    <div class="account-rule-fields">
-      <label for="rewardReps">{{rewardRepsLabel}}</label><input id="rewardReps" type="number" min="1" max="100000" required>
+  <div id="paidRuleFields" class="account-block rule-card">
+    <h2>{{paidModeLabel}}</h2>
+    <div class="account-trigger">
+      <label for="subEnabled"><svg class="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/></svg>{{subscriptionLabel}}</label>
+      <input id="subUnit" type="number" min="1" max="100000" aria-label="{{subscriptionLabel}} · {{everyLabel}}" required>
+      <label class="rule-amount">+<input id="subReps" type="number" min="1" max="100000" aria-label="{{subscriptionLabel}} · {{squatsLabel}}" required></label>
+      <input type="checkbox" role="switch" data-rule-switch="sub_enabled" id="subEnabled" aria-controls="subUnit subReps">
     </div>
-    <details id="pointsBinding">
-      <summary>{{chooseRewardLabel}} <span id="pointsRewardName" class="account-binding-name"></span></summary>
+    <div class="account-trigger">
+      <label for="giftEnabled"><svg class="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h18v4H3zM5 12v8h14v-8M12 8v12M12 8C6 9 5 4 8 4c2 0 4 4 4 4s2-4 4-4c3 0 2 5-4 4z"/></svg>{{giftLabel}}</label>
+      <input id="giftUnit" type="number" min="1" max="100000" aria-label="{{giftLabel}} · {{everyLabel}}" required>
+      <label class="rule-amount">+<input id="giftReps" type="number" min="1" max="100000" aria-label="{{giftLabel}} · {{squatsLabel}}" required></label>
+      <input type="checkbox" role="switch" data-rule-switch="gift_enabled" id="giftEnabled" aria-controls="giftUnit giftReps">
+    </div>
+    <div class="account-trigger">
+      <label for="bitsEnabled"><svg class="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 8 9-8 11-8-11zM4 11l8 4 8-4M12 2v13"/></svg>{{bitsPermission}}</label>
+      <input id="bitsUnit" type="number" min="1" max="100000" aria-label="{{bitsPermission}} · {{everyLabel}}" required>
+      <label class="rule-amount">+<input id="bitsReps" type="number" min="1" max="100000" aria-label="{{bitsPermission}} · {{squatsLabel}}" required></label>
+      <input type="checkbox" role="switch" data-rule-switch="bits_enabled" id="bitsEnabled" aria-controls="bitsUnit bitsReps">
+    </div>
+    <div class="account-trigger" id="legacyBundle" hidden>
+      <label for="bitsBundleEnabled"><svg class="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 8 9-8 11-8-11zM4 11l8 4 8-4M12 2v13"/></svg>{{bundleToggleLabel}}</label>
+      <input id="bitsBundleUnit" type="number" min="1" max="100000" aria-label="{{bundleToggleLabel}} · {{everyLabel}}" required>
+      <label class="rule-amount">+<input id="bitsBundleReps" type="number" min="1" max="100000" aria-label="{{bundleToggleLabel}} · {{squatsLabel}}" required></label>
+      <input type="checkbox" role="switch" data-rule-switch="bits_bundle_enabled" id="bitsBundleEnabled" aria-controls="bitsBundleUnit bitsBundleReps">
+    </div>
+    <p id="bitsHelp" class="account-muted" data-invalid="{{bundleError}}">{{bundleDescription}}</p>
+    <template id="tipRuleIcon"><svg class="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v10m2.5-8h-3.7a1.5 1.5 0 0 0 0 3h2.4a1.5 1.5 0 0 1 0 3H9.5"/></svg></template>
+    <div id="tipRules"></div>
+  </div>
+  <div class="account-block rule-card">
+  <h2>{{pointsModeLabel}}</h2>
+  <p id="legacyRulesNotice" hidden>{{legacyRulesNotice}}</p>
+  <div id="pointsRuleFields">
+    <div class="account-trigger">
+      <button type="button" class="reward-name" aria-controls="linkedRewards" title="{{chooseRewardLabel}}">
+        <svg class="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM15 7v2m0 2v2m0 2v2"/></svg><span id="pointsRewardName" data-fallback="{{addTitle}}">{{addTitle}}</span>
+      </button>
+      <input id="rewardUnit" type="number" min="1" max="100000" aria-label="{{pointsModeLabel}} · {{everyLabel}}" required>
+      <label class="rule-amount">+<input id="rewardReps" type="number" min="1" max="100000" aria-label="{{pointsModeLabel}} · {{squatsLabel}}" required></label>
+      <input type="checkbox" role="switch" data-rule-switch="reward_enabled" id="rewardEnabled" aria-labelledby="pointsRewardName" aria-controls="rewardUnit rewardReps">
+    </div>
+  </div>
+  <div class="account-fries">
+    <div class="account-trigger">
+      <button type="button" id="friesTitle" class="reward-name" aria-controls="linkedRewards" title="{{chooseRewardLabel}}">
+        <span aria-hidden="true">🍟</span><span id="friesRewardName" data-fallback="{{friesTitle}}">{{friesTitle}}</span>
+      </button>
+      <input id="friesUnit" type="number" min="1" max="100000" aria-label="{{friesTitle}} · {{everyLabel}}" required>
+      <label class="rule-amount">−<input id="friesReps" type="number" min="1" max="100000" aria-label="{{friesTitle}} · {{squatsLabel}}" required></label>
+      <input type="checkbox" role="switch" data-rule-switch="fries_enabled" id="friesEnabled" aria-labelledby="friesRewardName" aria-controls="friesUnit friesReps">
+    </div>
+  </div>
+  <details id="linkedRewards">
+    <summary>{{linkedRewardsLabel}}</summary>
+  <div id="rewardAccess" hidden>
+    <p id="rewardStatus" role="status" data-disabled="{{eventsDisabled}}" data-authorize="{{rewardPermissionHelp}}"
+       data-reconnect="{{rewardReconnectHelp}}" data-ineligible="{{rewardEligibilityHelp}}" data-limited="{{rewardRateHelp}}"
+       data-empty="{{rewardEmptyHelp}}" data-unavailable="{{rewardUnavailableHelp}}" data-loading="{{loadingRewardsLabel}}"></p>
+    <a id="rewardAuthorize" class="button" href="/auth/twitch?events=1&amp;return=rewards" hidden>{{authorizeButton}}</a>
+    <button id="loadRewards" type="button" hidden>{{retryRewardsButton}}</button>
+  </div>
+    <div class="reward-binding" id="pointsBinding">
       <label for="rewardPicker">{{rewardPickerLabel}}</label><select id="rewardPicker" disabled><option value="">{{rewardPlaceholder}}</option></select>
       <details><summary>{{manualRewardLabel}}</summary><label for="rewardId">{{rewardIdLabel}}</label><input id="rewardId" maxlength="100"></details>
+    </div>
+    <div class="reward-binding" id="friesBinding">
+      <label for="friesPicker">{{friesPickerLabel}}</label><select id="friesPicker" disabled><option value="">{{rewardPlaceholder}}</option></select>
+      <details><summary>{{manualRewardLabel}}</summary><label for="friesRewardId">{{friesRewardIdLabel}}</label><input id="friesRewardId" maxlength="100"></details>
+    </div>
+  </details>
+  </div>
+  <div id="bonusGroup" class="rule-disclosure">
+    <details id="bonusPanel">
+      <summary>{{bonusTitle}} <span class="account-binding-name">· <span id="bonusCount">0</span></span></summary>
+      <div id="bonusRules"></div>
+      <p id="noBonuses" class="account-muted">{{bonusEmpty}}</p>
+      <button type="button" class="account-text-button" id="addBonus" disabled>{{addBonusButton}}</button>
     </details>
   </div>
-  </div>
-  <div class="account-fries account-block">
-    <label class="account-fries-toggle" for="friesEnabled">
-      <span id="friesTitle">{{friesTitle}}</span><output id="friesSummary" data-singular="{{squatLabel}}" data-plural="{{squatsLabel}}"></output>
-      <input id="friesEnabled" type="checkbox" role="switch" aria-controls="friesRuleFields">
-    </label>
-    <details id="friesRuleFields" hidden>
-      <summary>{{friesSettingsLabel}}</summary>
-      <div class="account-rule-fields">
-        <label for="friesReps">{{friesRepsLabel}}</label><input id="friesReps" type="number" min="1" max="100000" required>
-      </div>
-      <details id="friesBinding">
-        <summary>{{chooseRewardLabel}} <span id="friesRewardName" class="account-binding-name"></span></summary>
-        <label for="friesPicker">{{friesPickerLabel}}</label><select id="friesPicker" disabled><option value="">{{rewardPlaceholder}}</option></select>
-        <details><summary>{{manualRewardLabel}}</summary><label for="friesRewardId">{{friesRewardIdLabel}}</label><input id="friesRewardId" maxlength="100"></details>
-      </details>
-    </details>
-  </div>
-  <details id="rewardDailyLimitGroup" class="account-block">
+  <details id="rewardDailyLimitGroup" class="rule-disclosure">
     <summary>{{sharedLimitTitle}} <span class="account-binding-name" id="rewardLimitSummary" data-unlimited="{{unlimitedLabel}}" data-per-viewer="{{perViewerLabel}}"></span></summary>
     <div class="account-rule-fields">
       <label for="rewardDailyLimit">{{rewardDailyLimitLabel}}</label><input id="rewardDailyLimit" type="number" min="0" max="100000" aria-describedby="rewardDailyLimitHelp" required>
     </div>
     <p id="rewardDailyLimitHelp">{{rewardDailyLimitHelp}}</p>
+    <p class="account-muted">{{countingHelp}}</p>
   </details>
-  <button id="chooseExtraRewards" type="button" hidden>{{chooseExtraRewardsButton}}</button>
   <div class="account-row account-rules-actions">
     <p id="rulesMessage" role="status">{{rulesApplyNote}}</p>
-    <button id="saveRules" type="submit" disabled>{{saveChangesButton}}</button>
+    <div class="account-controls">
+      <button id="discardRules" type="button" hidden>{{discardChangesButton}}</button>
+      <button id="chooseExtraRewards" type="button" hidden>{{chooseExtraRewardsButton}}</button>
+      <button id="saveRules" type="submit" disabled>{{saveChangesButton}}</button>
+    </div>
   </div>
   <a id="listenerSetup" href="#live-events" hidden>{{listenerSetupLabel}}</a>
 </form>
   </section>
   <section class="account-panel" id="donation-integrations" data-account-panel="donations" aria-label="{{donationsNav}}" hidden>
-<h2>{{donationTitle}}</h2>
+<h1>{{donationTitle}}</h1>
 <div id="donations"></div>
   </section>
   <section class="account-panel" id="privacy" data-account-panel="privacy" aria-label="{{privacyTitle}}" hidden>
-<h2>{{privacyTitle}}</h2>
+<h1>{{privacyTitle}}</h1>
 <p>{{privacyDescription}}</p><button id="deleteAccount" type="button">{{deleteAccountButton}}</button>
 <button id="logout" type="button">{{signOutButton}}</button>
   </section>

@@ -243,6 +243,44 @@ class CloudTests(unittest.TestCase):
         self.assertFalse(data['event_listener']['enabled'])
         self.assertFalse(data['events_available'])
 
+    def test_bonus_and_tip_rate_changes_are_atomic(self):
+        from squat_capture.cloud.donations import Donations
+        repo = Donations(self.store)
+        repo.save('11', 'streamlabs', dict(enabled=True, currency='USD', unit='1', squats=2,
+                  token='test-socket', channel='', clear_token=False))
+        rate = dict(rate_enabled=True, currency='USD', unit='0.10', squats=2)
+        bonus = dict(kind='streamlabs', unit='0.30', reps=3, enabled=True)
+        values = {**self.store.rules('11'), 'trigger_mode':'paid', 'bonuses':[bonus],
+                  'tip_rates':{'streamlabs':rate}}
+        status, body, _ = self.call('/api/rules','POST',self.a,values)
+        self.assertEqual(status, 200)
+        self.assertNotIn(b'test-socket', body)
+        revision, config = repo.read('11','streamlabs')
+        self.assertEqual(config['token'], 'test-socket')
+        self.assertTrue(repo.receive('11','streamlabs',revision,'id1','0.60','USD'))
+        self.assertFalse(repo.receive('11','streamlabs',revision,'id1','0.60','USD'))
+        self.assertEqual(self.store.profile('11')['owed'], 18)
+        for patch in ({'bonuses':[{**bonus,'kind':'sub'}]}, {'bonuses':[{**bonus,'unit':'NaN'}]},
+                      {'bonuses':[bonus]*33}, {'tip_rates':{'streamlabs':{**rate,'currency':'EUR'}}}):
+            self.assertEqual(self.call('/api/rules','POST',self.a,{**values,'gift_unit':3,**patch})[0], 400)
+            self.assertEqual(self.store.rules('11')['gift_unit'], 1)
+        rate['rate_enabled'] = False
+        self.assertEqual(self.call('/api/rules','POST',self.a,values)[0], 200)
+        revision, config = repo.read('11','streamlabs')
+        self.assertTrue(config['enabled'])
+        self.assertTrue(repo.receive('11','streamlabs',revision,'id2','0.30','USD'))
+        self.assertEqual(self.store.profile('11')['owed'], 21)
+
+    def test_quick_edit_zero_pauses_only_the_selected_bits_tier(self):
+        original = self.store.rules('11')
+        response = self.call('/api/reward-rates', 'POST', self.a, {'amounts': {'bits_reps': 0}})
+        self.assertEqual(response[0], 200)
+        updated = json.loads(self.call('/api/me', token=self.a)[1])['rules']
+        self.assertEqual(updated, {**original, 'bits_enabled':False})
+        self.store.receive_event('11', 'channel.cheer', 'large', {'broadcaster_user_id':'11', 'bits':1500})
+        self.assertEqual(self.store.profile('11')['owed'], 30)
+        self.assertEqual(self.call('/api/reward-rates', 'POST', self.a, {'amounts': {'gift_reps': False}})[0], 400)
+
     def test_quick_reward_edit_preserves_bindings_and_rolls_back_together(self):
         original = self.store.save_rules('11', {
             **self.store.rules('11'), 'trigger_mode': 'paid', 'reward_id': 'squats',

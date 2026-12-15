@@ -13,6 +13,7 @@ export function OverlayPreview({url, preview}) {
     {state
       ? <CloudOverlayView embedded data={cloudOverlayData(state)} challenge={state.challenge}
           supporters={state.supporters} supporterPeriods={state.supporter_periods} interaction={state.interaction}
+          latestSupporter={state.latest_supporter}
           preview={preview} message={error}/>
       : <p role="status">{error || copy.loading}</p>}
   </div>;

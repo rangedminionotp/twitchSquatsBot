@@ -46,7 +46,7 @@ export function ViewerRewards({rewards, busy, error, onSave}) {
 
   return <section className="viewer-rewards" id={liveSettingsAnchor.slice(1)} aria-labelledby="viewer-rewards-title">
     <header className="viewer-rewards-heading"><h3 id="viewer-rewards-title">{copy.title}</h3>
-      {!editing && (rewards.length
+      {!editing && (rewards.some(rule => !rule.bonus)
         ? <button className="btn btn-text" type="button" disabled={busy} onClick={startEditing}>{copy.editRules}</button>
         : <a className="btn btn-text" href={cloudSetupLinks.rules}>{copy.editRules}</a>)}
     </header>
@@ -56,7 +56,7 @@ export function ViewerRewards({rewards, busy, error, onSave}) {
       {groupRewardRules(shown).map(group => <tbody key={group[0].id}>
         {group.map(rule => <tr key={rule.id} data-kind={rule.kind}>
           <th scope="row"><span className="reward-rule-action"><RewardIcon kind={rule.kind}/>{copy.rewardLabels[rule.kind](rule)}</span></th>
-          <td>{editing ? <input className="control reward-rate-input" type="number" required
+          <td>{rule.bonus ? copy.bonusAmount(rule.reps) : editing ? <input className="control reward-rate-input" type="number" required
             aria-label={copy.amountLabel(copy.rewardLabels[rule.kind](rule))}
             min={['sub','gift','bits'].includes(rule.kind) ? 0 : 1} max={100000} step={1} disabled={busy}
             value={draft.amounts[rule.id] ?? Math.abs(rule.reps)}

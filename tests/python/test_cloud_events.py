@@ -38,6 +38,53 @@ class CloudEventTests(unittest.TestCase):
             self.store.expect_subscription('11',kind,'https://example.test/eventsub')
             self.store.save_subscription('11',kind,'sub-'+kind,'enabled')
 
+    def test_per_event_bonuses_and_independent_switches(self):
+        from squat_capture.cloud.subscriptions import desired
+        rules = self.store.save_rules('11', {
+            **self.rules, 'trigger_mode':'paid', 'gift_reps':3, 'bits_unit':500, 'bits_reps':10,
+            'bits_bundle_enabled':False, 'bits_bundle_reps':0, 'bonuses':[
+                dict(kind='bits', unit=1000, reps=10, enabled=True),
+                dict(kind='gift', unit=5, reps=3, enabled=True),
+                dict(kind='gift', unit=10, reps=1, enabled=False)]})
+        event = {'broadcaster_user_id':'11'}
+        owed = 0
+        for i, (key, quantity, expected) in enumerate([
+            ('total',5,18), ('total',10,36), ('total',2,6), ('total',3,9),
+            ('bits',1000,30), ('bits',1500,40), ('bits',2000,60), ('bits',1200,30), ('bits',300,0)]):
+            kind = 'channel.cheer' if key == 'bits' else 'channel.subscription.gift'
+            for _ in range(2):
+                self.assertEqual(self.deliver(kind, {**event,key:quantity}, mid=str(i))[0], 204)
+            owed += expected
+            self.assertEqual(self.store.profile('11')['owed'], owed)
+        self.store.save_rules('11', {**rules, 'gift_unit':2})
+        self.deliver('channel.subscription.gift', {**event,'total':5}, mid='pairs')
+        self.assertEqual(self.store.profile('11')['owed'], owed + 9)
+        only = self.store.save_rules('11', {**rules, 'gift_enabled':False, 'bits_enabled':False})
+        self.assertTrue({'channel.cheer','channel.subscription.gift'} <= desired(only))
+        self.deliver('channel.cheer', {**event,'bits':1000}, mid='bonus-only')
+        self.assertEqual(self.store.profile('11')['owed'], owed + 19)
+        self.assertEqual(self.store.profile('22')['owed'], 0)
+
+    def test_single_event_thresholds_survive_restarts_and_ignore_replays(self):
+        from squat_capture.cloud.subscription_rules import RESUBSCRIPTION, SUBSCRIPTION
+        self.store.save_rules('11', {**self.rules, 'trigger_mode':'both', 'sub_unit':2,
+            'reward_unit':2, 'fries_unit':2, 'fries_reward_id':'feed', 'reward_daily_limit':2})
+        sub = dict(broadcaster_user_id='11', is_gift=False, tier='1000', user_id='42', cumulative_months=3)
+        self.deliver(SUBSCRIPTION, sub, mid='first')
+        self.deliver(RESUBSCRIPTION, sub, mid='paired')
+        self.assertEqual(self.store.profile('11')['owed'], 0)
+        self.store = Store(self.store.path, self.key)
+        self.deliver(SUBSCRIPTION, {**sub, 'user_id':'43'}, mid='second')
+        self.assertEqual(self.store.profile('11')['owed'], 5)
+        for i, (reward, viewer, expected) in enumerate([
+            ('reward-a','41',5), ('feed','41',5), ('reward-a','41',5),
+            ('reward-a','42',15), ('feed','42',14)]):
+            event = {**self.redemption(), 'user_id':viewer, 'id':str(i), 'reward':{'id':reward},
+                     'redeemed_at':self.now.isoformat()}
+            for retry in ('a', 'b'):
+                self.deliver('channel.channel_points_custom_reward_redemption.add', event, mid=retry+str(i))
+            self.assertEqual(self.store.profile('11')['owed'], expected)
+
     def test_new_cloud_accounts_use_stream_support_schedule(self):
         rules = self.store.rules('22')
         self.assertEqual({key:rules[key] for key in ('sub_reps','gift_reps','bits_unit','bits_reps',
@@ -95,7 +142,10 @@ class CloudEventTests(unittest.TestCase):
         self.deliver(sub, {**event, 'user_name':'PrimeViewerRenamed'}, mid='second')
         self.deliver('channel.cheer', {**event, 'is_anonymous':True, 'bits':100}, mid='anon')
         overlay = self.store.overlay(self.store.rotate_overlay('11'), include_stream=True, include_challenge=True)
-        self.assertEqual(overlay['supporters'], [{'viewer':'PrimeViewerRenamed', 'added':10}])
+        self.assertEqual(overlay['supporters'], [{'viewer':'PrimeViewerRenamed', 'added':10,
+            'contributions':[{'kind':'sub', 'currency':None, 'quantity':'2', 'partial':False}]}])
+        self.assertEqual(overlay['latest_supporter'], {'viewer':'PrimeViewerRenamed', 'added':5,
+                         'support':{'kind':'sub', 'quantity':'1', 'currency':None}})
 
         token = self.store.rotate_overlay('11')
         with self.store.connection() as db:
@@ -103,14 +153,54 @@ class CloudEventTests(unittest.TestCase):
         self.store.stream_unavailable('11')
         overlay = self.store.overlay(token, include_stream=True, include_challenge=True)
         self.assertEqual(overlay['stream']['last_completed'], 38)
-        self.assertEqual(overlay['supporters'], [{'viewer':'PrimeViewerRenamed', 'added':10}])
+        self.assertEqual(overlay['supporters'], [{'viewer':'PrimeViewerRenamed', 'added':10,
+            'contributions':[{'kind':'sub', 'currency':None, 'quantity':'2', 'partial':False}]}])
         self.store.observe_stream('11', None)
         self.deliver(sub, {**event, 'user_name':'OfflineViewer'}, mid='offline')
         with self.store.connection() as db:
             db.execute("UPDATE event_receipts SET created=(SELECT ended + 1 FROM stream_sessions WHERE user_id='11') "
                        "WHERE event_key=?", (sub + ':offline',))
         overlay = self.store.overlay(token, include_stream=True, include_challenge=True)
-        self.assertEqual(overlay['supporters'], [{'viewer':'PrimeViewerRenamed', 'added':10}])
+        self.assertEqual(overlay['supporters'], [{'viewer':'PrimeViewerRenamed', 'added':10,
+            'contributions':[{'kind':'sub', 'currency':None, 'quantity':'2', 'partial':False}]}])
+
+    def test_latest_supporter_reports_original_bits_quantity(self):
+        from squat_capture.cloud.challenges import Challenges
+
+        Challenges(self.store)
+        self.deliver('channel.cheer', {'broadcaster_user_id':'11', 'user_name':'Cheerer', 'bits':500}, mid='named-bits')
+        latest = self.store.overlay(self.store.rotate_overlay('11'), include_stream=True, include_challenge=True)
+        self.assertEqual(latest['latest_supporter']['support'], {'kind':'bits', 'quantity':'500', 'currency':None})
+
+    def test_leaderboard_totals_keep_original_units_and_currencies(self):
+        with self.store.connection() as db:
+            receipts = [
+                ('channel.subscribe', 5, None, None),
+                ('channel.subscription.message', 5, None, None),
+                ('channel.subscription.gift', 20, 4, None),
+                ('manual-prime-sub', 5, None, None),
+                ('manual-leaderboard-resub', 5, None, None),
+                ('channel.subscription.gift', 25, None, None),
+                ('channel.cheer', 10, 500, None),
+                ('channel.cheer', 30, None, None),
+                ('streamlabs', 5, '5.25', 'USD'),
+                ('streamelements', 3, '2.10', 'USD'),
+                ('streamelements', 5, '5', 'CAD'),
+                ('channel.channel_points_custom_reward_redemption.add', 1, None, None),
+            ]
+            for index, (kind, added, quantity, currency) in enumerate(receipts):
+                key = str(index)
+                self.store.insert_event_receipt(db, '11', key, kind, added, 120)
+                self.store.record_support_viewer(db, '11', key, 'Viewer')
+                if quantity is not None:
+                    self.store.record_support_quantity(db, '11', key, quantity, currency)
+            [entry] = self.store.supporters_between(db, '11', 100, 200)
+        self.assertEqual(entry['added'], 118)
+        self.assertEqual([(x['kind'], x['quantity'], x['currency'], x['partial']) for x in entry['contributions']], [
+            ('sub', '2', None, False), ('resub', '2', None, False),
+            ('gift', '5', None, True), ('bits', '500', None, True),
+            ('donation', '5', 'CAD', False), ('donation', '7.35', 'USD', False),
+        ])
 
     def test_overlay_support_and_completion_have_calendar_cutoffs(self):
         from datetime import datetime, timezone
@@ -135,8 +225,10 @@ class CloudEventTests(unittest.TestCase):
             result = self.store.overlay(token, include_stream=True, include_challenge=True)
         self.assertEqual(result['supporters'], [])
         self.assertEqual(result['supporter_periods'], {
-            'weekly': [{'viewer':'Viewer', 'added':5}],
-            'monthly': [{'viewer':'Viewer', 'added':35}],
+            'weekly': [{'viewer':'Viewer', 'added':5, 'contributions':[
+                {'kind':'sub', 'currency':None, 'quantity':'1', 'partial':False}]}],
+            'monthly': [{'viewer':'Viewer', 'added':35, 'contributions':[
+                {'kind':'sub', 'currency':None, 'quantity':'3', 'partial':False}]}],
         })
         self.assertEqual(result['completed_periods'], {'today':2, 'weekly':13, 'monthly':43})
 
@@ -257,6 +349,54 @@ class CloudEventTests(unittest.TestCase):
         restored.save_rules('11',{**restored.rules('11'),'bits_reps':0})
         restored.receive_event('11','channel.cheer','disabled',{'broadcaster_user_id':'11','bits':1000})
         self.assertEqual(restored.profile('11')['owed'],total,'Base 0 disables all Bits, including bundles')
+
+    def test_switches_persist_and_control_eventsub_and_credits(self):
+        from squat_capture.cloud.subscriptions import desired, REDEMPTION
+        rules = self.store.save_rules('11', {
+            **self.rules, 'trigger_mode':'both', 'bits_unit':250, 'bits_bundle_unit':750,
+            'bits_enabled':False, 'bits_bundle_enabled':True, 'sub_enabled':False, 'gift_enabled':False,
+            'reward_enabled':False, 'fries_enabled':False, 'fries_reward_id':'fries',
+            'reward_daily_limit':1,
+        })
+        restored = Store(self.store.path, self.key)
+        self.assertEqual(restored.rules('11'), rules)
+        self.assertEqual(desired(rules), {'channel.cheer'})
+        self.assertTrue(restored.rules('22')['sub_enabled'])
+        event = {'broadcaster_user_id':'11'}
+        for index, (kind, payload) in enumerate([
+            ('channel.subscribe', {'is_gift':False}),
+            ('channel.subscription.gift', {'total':3}),
+            (REDEMPTION, {'reward':{'id':'reward-a'}, 'id':'order'}),
+            ('channel.cheer', {'bits':500}),
+            ('channel.cheer', {'bits':1750}),
+            (REDEMPTION, {'reward':{'id':'fries'}, 'id':'meal'}),
+        ]):
+            for _ in range(2):
+                self.assertEqual(self.deliver(kind, {**event, **payload}, mid=str(index))[0], 204)
+        self.assertEqual(restored.profile('11')['owed'], 60)
+        self.assertFalse(restored.queue('11'))
+        rules = restored.save_rules('11', {**rules, 'bits_enabled':True, 'bits_bundle_enabled':False,
+                                           'gift_enabled':True, 'fries_enabled':True, 'reward_daily_limit':0})
+        self.assertEqual(desired(rules), {'channel.cheer', 'channel.subscription.gift', REDEMPTION})
+        restored.receive_event('11','channel.cheer','small',{**event,'bits':1000})
+        restored.receive_event('11','channel.subscription.gift','gift',{**event,'total':2})
+        restored.receive_event('11',REDEMPTION,'feed',{**event,'id':'other','reward':{'id':'fries'}})
+        self.assertEqual(restored.profile('11')['owed'], 60 + 8 + 14 - 1)
+        self.assertEqual(rules['reward_id'], 'reward-a')
+        self.assertEqual(rules['fries_reward_id'], 'fries')
+        self.assertEqual(rules['bits_bundle_reps'], 30)
+
+    def test_disabled_tier_does_not_constrain_active_tier(self):
+        values = {**self.rules, 'bits_unit':300, 'bits_bundle_unit':1000}
+        for switches in ({'bits_enabled':False}, {'bits_bundle_enabled':False}):
+            self.store.save_rules('11', {**values, 'bits_enabled':True, 'bits_bundle_enabled':True, **switches})
+            with self.assertRaises(ValueError):
+                self.store.save_rules('11', {**values, 'bits_enabled':True, 'bits_bundle_enabled':True})
+            for key in switches:
+                self.assertIs(self.store.rules('11')[key], False)
+        for bad in (0, 'false', None, []):
+            with self.assertRaisesRegex(ValueError, 'switch'):
+                self.store.save_rules('11',{**self.rules, 'sub_enabled':bad})
 
     def test_legacy_bits_rules_migrate_without_changing_the_rate(self):
         path=Path(self.tmp.name)/'legacy.sqlite3'

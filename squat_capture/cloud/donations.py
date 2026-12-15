@@ -2,9 +2,10 @@
 import json
 import threading
 import time
-from decimal import Decimal, InvalidOperation
+from decimal import InvalidOperation
 
 from squat_capture.cloud.debt_rules import donation_change
+from squat_capture.cloud.bonus_rules import validate_tip_unit
 from squat_capture.squat_rates import DEFAULT_SQUATS_PER_USD, number
 from squat_capture.support_events import SupportService, SUPPORT_DEFAULTS
 
@@ -63,18 +64,32 @@ class Donations:
             _,config=self.read(uid,source)
             result[source]={k:config[k] for k in ('enabled','unit','squats','currency','channel')}
             result[source]['token_configured']=bool(config['token'])
+            result[source]['rate_enabled']=config.get('rate_enabled', True)
         return result
+
+    def write_rates(self, db, uid, tips):
+        """Apply only changes to the conversion, preserving the connected account."""
+        if not isinstance(tips, dict) or tips.keys() - set(PROVIDERS):
+            raise ValueError('Invalid tip providers')
+        for source, rate in tips.items():
+            if not isinstance(rate, dict) or rate.keys() != {'unit', 'squats', 'rate_enabled', 'currency'}:
+                raise ValueError('Invalid tip fields')
+            validate_tip_unit(rate['unit'])
+            if type(rate['rate_enabled']) is not bool or type(rate['squats']) is not int or not 1 <= rate['squats'] <= 100000:
+                raise ValueError('Invalid tip rate')
+            _, config = self._read(db, uid, source)
+            if config['currency'] != rate['currency']:
+                raise ValueError('Tip currency changed. Reload the page.')
+            if any(config.get(key, True) != val for key, val in rate.items()):
+                config.update(rate)
+                self._write(db, uid, source, config)
 
     def save(self, uid, source, values):
         if source not in PROVIDERS:raise ValueError('Unknown donation provider')
         required={'enabled','unit','squats','currency','token','channel','clear_token'}
         if set(values)!=required or type(values['enabled']) is not bool or type(values['clear_token']) is not bool:raise ValueError('Invalid settings')
         if type(values['squats']) is not int or not 1<=values['squats']<=100000:raise ValueError('Invalid squat count')
-        if not isinstance(values['unit'],str) or len(values['unit'])>20:raise ValueError('Invalid unit')
-        try:
-            unit=Decimal(values['unit'])
-            if not unit.is_finite() or not Decimal('.01')<=unit<=1000000:raise ValueError('Invalid unit')
-        except InvalidOperation:raise ValueError('Invalid unit') from None
+        validate_tip_unit(values['unit'])
         currency=values['currency']
         if not isinstance(currency,str) or len(currency)!=3 or not currency.isascii() or not currency.isalpha():raise ValueError('Invalid currency')
         for key in ('token','channel'):
@@ -84,6 +99,8 @@ class Donations:
         with self.store.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             _,old=self._read(db,uid,source)
+            if 'rate_enabled' in old:
+                config['rate_enabled'] = old['rate_enabled']
             config['token']='' if values['clear_token'] else values['token'] or old['token']
             if config['enabled'] and (not config['token'] or source=='streamelements' and not config['channel']):raise ValueError('Provider credentials required')
             self._write(db, uid, source, config)
@@ -100,8 +117,9 @@ class Donations:
             row=db.execute('SELECT config FROM donation_settings WHERE user_id=? AND source=?',(uid,source)).fetchone()
             if not row or row['config']!=revision:return False  # stale worker cannot add after reconfiguration
             config=json.loads(self.store.cipher.decrypt(row['config']))
-            rules=db.execute('SELECT trigger_mode FROM rules WHERE user_id=?',(uid,)).fetchone()
-            change = donation_change(amount, currency, config, rules['trigger_mode'] if rules else None)
+            rules=self.store.read_rules(db, uid)
+            change = donation_change(amount, currency, config, rules['trigger_mode'],
+                                     source=source, bonuses=rules['bonuses'])
             if change is None:
                 return False
             delta, paid = change
@@ -113,6 +131,7 @@ class Donations:
             self.store.apply_owed_delta(db, uid, delta)
             if delta > 0:
                 self.store.record_support_viewer(db, uid, event_key, viewer)
+                self.store.record_support_quantity(db, uid, event_key, amount, currency)
             return True
 
 

@@ -25,7 +25,8 @@ export const donations = {
   currencyLabel: 'Currency',
   countLabel: 'Squats',
   ruleHelp: 'Each tip counts in whole units of the selected currency. Leftover amounts don’t carry over.',
-  summary: ({unit, currency, squats}, linked) => {
+  summary: ({unit, currency, squats, rate_enabled}, linked) => {
+    if (rate_enabled === false) return 'Base rate paused in Reward rules. Enabled bonuses still apply to connected tips.';
     const amount = amountLabel(unit, currency);
     const reps = squats === 1 ? '1 squat' : squats + ' squats';
     return linked ? amount + ' = ' + reps : 'Turn tips into squats. Every ' + amount + ' adds ' + reps + '.';

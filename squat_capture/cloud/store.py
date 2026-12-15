@@ -9,12 +9,14 @@ from datetime import datetime
 from pathlib import Path
 
 from cryptography.fernet import Fernet
-from squat_capture.cloud.debt_rules import DebtChange, event_change, validated_rules
+from squat_capture.cloud.debt_rules import (RULE_SWITCHES, UNIT_FIELDS, DebtChange, advance_batch,
+                                            batch_kind, event_change, validated_rules)
 from squat_capture.cloud.events import debt_notification
 from squat_capture.cloud.interaction_challenges import InteractionChallenges
 from squat_capture.cloud.calendar_periods import calendar_starts
 from squat_capture.cloud.rep_rules import local_day_bounds
 from squat_capture.cloud.subscription_rules import SUBSCRIPTION_PAIR_WINDOW_SECONDS, counterpart_kind
+from squat_capture.cloud.supporter_details import support_detail, total_support_details
 from squat_capture.squat_rates import MAX_OWED
 
 SESSION_SECONDS = 12 * 60 * 60
@@ -72,6 +74,10 @@ class Store:
                     PRIMARY KEY(user_id,event_key),
                     FOREIGN KEY(user_id,event_key) REFERENCES event_receipts(user_id,event_key) ON DELETE CASCADE);
                 CREATE INDEX IF NOT EXISTS event_receipts_by_time ON event_receipts(user_id,created);
+                CREATE TABLE IF NOT EXISTS support_receipt_details (
+                    user_id TEXT NOT NULL, event_key TEXT NOT NULL, quantity TEXT NOT NULL, currency TEXT,
+                    PRIMARY KEY(user_id,event_key),
+                    FOREIGN KEY(user_id,event_key) REFERENCES event_receipts(user_id,event_key) ON DELETE CASCADE);
                 CREATE TABLE IF NOT EXISTS subscription_notices (
                     user_id TEXT NOT NULL, event_key TEXT NOT NULL, kind TEXT NOT NULL,
                     viewer_id TEXT NOT NULL, tier TEXT NOT NULL, notified_at REAL NOT NULL,
@@ -89,6 +95,9 @@ class Store:
                     viewer_id TEXT NOT NULL, redeemed_at REAL NOT NULL);
                 CREATE INDEX IF NOT EXISTS point_redemption_usage_by_viewer
                     ON point_redemption_usage(user_id, viewer_id, redeemed_at);
+                CREATE TABLE IF NOT EXISTS reward_batches (
+                    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    kind TEXT NOT NULL, progress INTEGER NOT NULL, PRIMARY KEY(user_id,kind));
                 CREATE TABLE IF NOT EXISTS broadcaster_rep_limits (
                     user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
                     rep_limit INTEGER NOT NULL, timezone TEXT NOT NULL);
@@ -134,6 +143,14 @@ class Store:
                 db.execute('ALTER TABLE rules ADD COLUMN fries_reps INTEGER NOT NULL DEFAULT 1')
             if 'reward_daily_limit' not in columns:
                 db.execute('ALTER TABLE rules ADD COLUMN reward_daily_limit INTEGER NOT NULL DEFAULT 0')
+            for key in RULE_SWITCHES:
+                if key not in columns:
+                    db.execute(f'ALTER TABLE rules ADD COLUMN {key} INTEGER NOT NULL DEFAULT 1')
+            for key in UNIT_FIELDS:
+                if key not in columns:
+                    db.execute(f'ALTER TABLE rules ADD COLUMN {key} INTEGER NOT NULL DEFAULT 1')
+            if 'bonuses' not in columns:
+                db.execute("ALTER TABLE rules ADD COLUMN bonuses TEXT NOT NULL DEFAULT '[]'")
             session_columns = {row['name'] for row in db.execute('PRAGMA table_info(sessions)')}
             if 'role' not in session_columns:
                 db.execute("ALTER TABLE sessions ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'")
@@ -517,6 +534,9 @@ class Store:
                     if period and period['started']:
                         result['stream'].update(self.stream_debt_totals(db, row['id'], dict(period)))
                     result['supporters'] = self.stream_supporters(db, row['id'], dict(period)) if period else []
+                    latest = self.latest_supporter(db, row['id'])
+                    if latest:
+                        result['latest_supporter'] = latest
                     zone = db.execute('SELECT timezone FROM broadcaster_rep_limits WHERE user_id=?', (row['id'],)).fetchone()
                     now = time.time()
                     starts = calendar_starts(now, zone['timezone'] if zone else None)
@@ -561,6 +581,22 @@ class Store:
             return result
 
     @staticmethod
+    def latest_supporter(db, uid):
+        row = db.execute('''
+            SELECT v.viewer, r.amount AS added, r.kind, d.quantity, d.currency
+            FROM event_receipts r JOIN support_receipt_viewers v USING (user_id,event_key)
+            LEFT JOIN support_receipt_details d USING (user_id,event_key)
+            WHERE r.user_id=? AND r.amount>0 AND r.kind NOT LIKE 'channel.channel_points_%'
+            ORDER BY r.created DESC, r.event_key DESC LIMIT 1
+        ''', (uid,)).fetchone()
+        if not row:
+            return None
+        result = {'viewer': row['viewer'], 'added': row['added']}
+        if detail := support_detail(row):
+            result['support'] = detail
+        return result
+
+    @staticmethod
     def stream_debt_totals(db, uid, period):
         start = datetime.fromisoformat(period['started']).timestamp()
         end = period.get('ended') or time.time()
@@ -579,17 +615,27 @@ class Store:
 
     @staticmethod
     def supporters_between(db, uid, started, ended):
-        return [dict(row) for row in db.execute('''
+        rows = db.execute('''
             WITH ranked AS (
-                SELECT v.viewer_key, v.viewer, r.amount,
+                SELECT v.viewer_key, v.viewer, r.amount, r.kind, r.event_key,
                        ROW_NUMBER() OVER (PARTITION BY v.viewer_key ORDER BY r.created DESC, r.event_key DESC) AS latest
                 FROM event_receipts r JOIN support_receipt_viewers v USING (user_id,event_key)
                 WHERE r.user_id=? AND r.created BETWEEN ? AND ?
                   AND r.amount>0 AND r.kind NOT LIKE 'channel.channel_points_%'
+            ), leaders AS (
+                SELECT viewer_key, MAX(CASE WHEN latest=1 THEN viewer END) AS viewer, SUM(amount) AS added
+                FROM ranked GROUP BY viewer_key ORDER BY added DESC, viewer COLLATE NOCASE, viewer_key LIMIT 3
             )
-            SELECT MAX(CASE WHEN latest=1 THEN viewer END) AS viewer, SUM(amount) AS added
-            FROM ranked GROUP BY viewer_key ORDER BY added DESC, viewer COLLATE NOCASE, viewer_key LIMIT 3
-        ''', (uid, started, ended))]
+            SELECT l.viewer_key, l.viewer, l.added, r.kind, d.quantity, d.currency
+            FROM leaders l JOIN ranked r USING (viewer_key)
+            LEFT JOIN support_receipt_details d ON d.user_id=? AND d.event_key=r.event_key
+            ORDER BY l.added DESC, l.viewer COLLATE NOCASE, l.viewer_key
+        ''', (uid, started, ended, uid))
+        leaders = {}
+        for row in rows:
+            leader, details = leaders.setdefault(row['viewer_key'], ({'viewer': row['viewer'], 'added': row['added']}, []))
+            details.append(row)
+        return [{**leader, 'contributions': total_support_details(details)} for leader, details in leaders.values()]
 
     @staticmethod
     def record_support_viewer(db, uid, event_key, viewer, viewer_id=None):
@@ -598,30 +644,49 @@ class Store:
         identity = f'twitch:{viewer_id}' if isinstance(viewer_id, str) and viewer_id.isdecimal() else viewer.casefold()
         db.execute('INSERT INTO support_receipt_viewers VALUES(?,?,?,?)', (uid, event_key, identity, viewer))
 
+    @staticmethod
+    def record_support_quantity(db, uid, event_key, quantity, currency=None):
+        db.execute('INSERT INTO support_receipt_details VALUES(?,?,?,?)',
+                   (uid, event_key, str(quantity), currency))
+
+    @staticmethod
+    def read_rules(db, uid):
+        db.execute('INSERT OR IGNORE INTO rules(user_id) VALUES(?)', (uid,))
+        row = dict(db.execute('SELECT * FROM rules WHERE user_id=?', (uid,)).fetchone())
+        row.pop('user_id')
+        for key in RULE_SWITCHES:
+            row[key] = bool(row[key])
+        row['bonuses'] = json.loads(row['bonuses'])
+        return row
+
     def rules(self, uid):
         with self.connection() as db:
-            db.execute('INSERT OR IGNORE INTO rules(user_id) VALUES(?)', (uid,))
-            row = dict(db.execute('SELECT * FROM rules WHERE user_id=?', (uid,)).fetchone())
-            row.pop('user_id')
-            return row
+            return self.read_rules(db, uid)
 
     def save_rules(self, uid, values):
         with self.connection() as db:
-            db.execute('INSERT OR IGNORE INTO rules(user_id) VALUES(?)', (uid,))
             return self.write_rules(db, uid, values)
 
     @staticmethod
     def write_rules(db, uid, values):
-        saved = db.execute('SELECT * FROM rules WHERE user_id=?', (uid,)).fetchone()
+        saved = Store.read_rules(db, uid)
         values = validated_rules(values, saved)
         if db.execute('SELECT 1 FROM interaction_bindings WHERE user_id=? AND reward_id IN (?,?)',
                       (uid, values['reward_id'], values['fries_reward_id'])).fetchone():
             raise ValueError('This Twitch reward is already linked to another challenge.')
+        for kind, binding in [('sub', None), ('reward', 'reward_id'), ('fries', 'fries_reward_id')]:
+            unit = kind + '_unit'
+            if values[unit] != saved[unit] or (binding and values[binding] != saved[binding]):
+                db.execute('DELETE FROM reward_batches WHERE user_id=? AND kind=?', (uid, kind))
         db.execute('UPDATE rules SET reward_id=:reward_id,reward_reps=:reward_reps,sub_reps=:sub_reps,'
                        'gift_reps=:gift_reps,bits_unit=:bits_unit,bits_reps=:bits_reps,bits_bundle_unit=:bits_bundle_unit,'
                        'bits_bundle_reps=:bits_bundle_reps,trigger_mode=:trigger_mode,fries_reward_id=:fries_reward_id,'
-                       'fries_reps=:fries_reps,reward_daily_limit=:reward_daily_limit WHERE user_id=:uid',
-                       {**values, 'uid': uid})
+                       'fries_reps=:fries_reps,reward_daily_limit=:reward_daily_limit,'
+                       'sub_enabled=:sub_enabled,gift_enabled=:gift_enabled,bits_enabled=:bits_enabled,'
+                       'bits_bundle_enabled=:bits_bundle_enabled,reward_enabled=:reward_enabled,'
+                       'sub_unit=:sub_unit,gift_unit=:gift_unit,reward_unit=:reward_unit,fries_unit=:fries_unit,'
+                       'bonuses=:bonuses,fries_enabled=:fries_enabled WHERE user_id=:uid',
+                       {**values, 'bonuses':json.dumps(values['bonuses']), 'uid': uid})
         return values
 
     def queue(self, uid):
@@ -677,8 +742,7 @@ class Store:
                     if added:
                         self.interactions.enqueue(db, uid, kind, notification.queue_viewer)
                     return added
-            db.execute('INSERT OR IGNORE INTO rules(user_id) VALUES(?)', (uid,))
-            rules = db.execute('SELECT * FROM rules WHERE user_id=?', (uid,)).fetchone()
+            rules = self.read_rules(db, uid)
             change = event_change(notification.event, rules, user['owed'])
             now = time.time()
             budgeted = change.fries or change.points_order or change.queue_target > 0
@@ -705,8 +769,18 @@ class Store:
                                   (uid, subscriber, tier, opposite, notice_at-window, notice_at+window, notice_at)).fetchone()
                 if pair:
                     change = DebtChange()
+            batch = batch_kind(notification.event, change)
+            if batch and rules[batch + '_unit'] > 1:
+                progress = db.execute('SELECT progress FROM reward_batches WHERE user_id=? AND kind=?',
+                                      (uid, batch)).fetchone()
+                count, change = advance_batch(change, progress[0] if progress else 0, rules[batch + '_unit'])
+            else:
+                batch = None
             if not self.insert_event_receipt(db, uid, notification.key, notification.receipt_kind, change.amount, now):
                 return False
+            if batch:
+                db.execute('INSERT INTO reward_batches VALUES(?,?,?) ON CONFLICT(user_id,kind) '
+                           'DO UPDATE SET progress=excluded.progress', (uid, batch, count))
             if matchable:
                 db.execute('INSERT INTO subscription_notices VALUES(?,?,?,?,?,?,?)',
                            (uid, notification.key, notification.receipt_kind, subscriber, tier, notice_at, int(pair is not None)))
@@ -717,6 +791,8 @@ class Store:
                 self.record_support_viewer(db, uid, notification.key, notification.queue_viewer, notification.viewer_id)
             elif notification.event.kind != 'reward' and change.amount > 0:
                 self.record_support_viewer(db, uid, notification.key, notification.support_viewer, notification.support_viewer_id)
+                if notification.event.kind in ('gift', 'bits'):
+                    self.record_support_quantity(db, uid, notification.key, notification.event.quantity)
             if budgeted and has_identity:
                 db.execute('INSERT INTO point_redemption_usage VALUES(?,?,?)', (uid, viewer_id, redeemed_at))
             self.apply_owed_delta(db, uid, change.amount)

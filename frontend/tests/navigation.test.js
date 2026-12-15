@@ -1,11 +1,90 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {consoleSection, resolveRoute} from '../src/navigation.js';
+import {accountSettingsHref, consoleSection, resolveRoute} from '../src/navigation.js';
 import {cloudOverlayData, localOverlayData} from '../src/overlay/data.js';
 import {broadcastData, hasNewRep, newSupport, showSupporters} from '../src/overlay/broadcastData.js';
 import {progressPayload, viewerData} from '../src/viewer/data.js';
 import {sessionSupportData} from '../src/console/data.js';
 import {channelRewardRules, cloudConsoleData} from '../src/console/cloudConsoleData.js';
+
+import {editableRules, bonusDraft, bonusPreview, rulePreview} from '../../static/cloud/rewardMath.mjs';
+import {homeDemo} from '../../static/cloud/resourceProvider/homeDemo.js';
+
+test('hidden tip bonuses survive edits and still count toward the saved rule limit', () => {
+  const gift = {kind:'gift', unit:5, reps:3, enabled:true};
+  const tip = {kind:'streamlabs', unit:'0.30', reps:2, enabled:true};
+  const other = {...tip, kind:'streamelements', enabled:false};
+  const draft = bonusDraft([tip, gift, other], new Set(['gift', 'bits']));
+  assert.deepEqual(draft.visible, [gift]);
+  assert.equal(draft.capacity, 30);
+  const edited = {...gift, reps:7};
+  assert.deepEqual(draft.merge([edited]), [tip, edited, other]);
+  assert.deepEqual(draft.merge([]), [tip, other]);
+  assert.deepEqual(channelRewardRules({bonuses:[tip, other]}), []);
+  assert.ok(!homeDemo.events.some(event => event.id === 'tip'));
+});
+
+test('account navigation retains the entry point when switching sections', () => {
+  const settings = path => accountSettingsHref(new URL(path, 'https://example.com'));
+  assert.equal(settings('/camera'), '/account?from=camera');
+  assert.equal(settings('/dashboard#integrations'), '/account?from=integrations');
+  assert.equal(settings('/dashboard'), '/account');
+  assert.equal(settings('/account?from=viewer-rewards#reward-rules'), '/account?from=viewer-rewards#overview');
+});
+
+test('rule preview reads edits without consuming the draft or creating events', () => {
+  const rules = {gift_enabled:true, gift_unit:1, gift_reps:3,
+    bonuses:[{kind:'gift', unit:5, reps:3, enabled:true}]};
+  const simulate = () => rulePreview('gift', 5, rules, {});
+  assert.deepEqual(simulate(), {base:15, bonus:3, total:18, limited:false, off:false});
+  rules.bonuses[0].reps = 5;
+  assert.equal(simulate().total, 20);
+  rules.gift_enabled = false;
+  assert.equal(simulate().total, 5);
+  rules.bonuses[0].enabled = false;
+  assert.equal(simulate().off, true);
+  assert.equal(simulate().total, 0);
+});
+
+test('rule preview handles signed points, shared limits, Bits tiers and decimal tips', () => {
+  const rules = {fries_enabled:true, fries_unit:1, fries_reps:1, reward_daily_limit:5,
+    reward_enabled:true, reward_unit:2, reward_reps:10, bits_enabled:true, bits_unit:500,
+    bits_reps:10, bits_bundle_unit:1000, bits_bundle_enabled:true, bits_bundle_reps:30, bonuses:[]};
+  assert.equal(rulePreview('fries', 1, rules, {}).total, -1);
+  assert.equal(rulePreview('fries', 10, rules, {}).total, -5);
+  assert.equal(rulePreview('reward', 8, rules, {}).total, 20);
+  assert.equal(rulePreview('reward', 8, rules, {}).limited, true);
+  assert.equal(rulePreview('bits', 1500, rules, {}).total, 40);
+  const tips = {streamlabs:{unit:'0.1', squats:2, rate_enabled:true}};
+  assert.equal(rulePreview('streamlabs', 0.3, rules, tips).total, 6);
+});
+
+test('the old large Cheer becomes a bonus exactly once, without changing the event total', () => {
+  const legacy = {bits_unit:500, bits_reps:10, bits_enabled:true, bits_bundle_unit:1000,
+    bits_bundle_reps:30, bits_bundle_enabled:true};
+  const rules = editableRules(legacy);
+  assert.equal(rules.bits_bundle_reps, 0);
+  assert.deepEqual(rules.bonuses, [{kind:'bits', unit:1000, reps:10, enabled:true}]);
+  assert.deepEqual(editableRules(rules), rules);
+  assert.deepEqual(bonusPreview('bits', 1000, rules, {}), {base:20, bonus:10, total:30});
+  assert.equal(bonusPreview('bits', 2000, rules, {}).total, 60);
+  assert.equal(editableRules({...legacy, bits_bundle_reps:15}).bits_bundle_reps, 15);
+  assert.equal(editableRules({...legacy, bits_bundle_enabled:false}).bonuses[0].enabled, false);
+});
+
+test('bonus previews stack per batch and paused rules disappear from Live control', () => {
+  const rules = {gift_unit:1, gift_reps:3, gift_enabled:true, bonuses:[
+    {kind:'gift', unit:5, reps:3, enabled:true}, {kind:'gift', unit:5, reps:5, enabled:false},
+    {kind:'streamlabs', unit:'0.30', reps:3, enabled:true}]};
+  const tips = {streamlabs:{enabled:true, rate_enabled:true, currency:'USD', unit:'0.1', squats:2}};
+  assert.deepEqual(bonusPreview('gift', 5, rules, tips), {base:15, bonus:3, total:18});
+  assert.deepEqual(bonusPreview('streamlabs', '0.30', rules, tips), {base:6, bonus:3, total:9});
+  rules.gift_unit = 2;
+  tips.streamlabs.rate_enabled = false;
+  assert.equal(bonusPreview('gift', 5, rules, tips).total, 9);
+  assert.deepEqual(channelRewardRules(rules, tips).map(r => [r.kind, r.unit, r.reps]),
+    [['gift',2,3], ['gift',5,3], ['donation','0.30',3]]);
+});
 
 test('channel setup lists configured reward amounts and respects paid and points modes', () => {
   const rules = {sub_reps:5, bits_unit:500, bits_reps:10, reward_id:'squats', reward_reps:2,
@@ -14,6 +93,17 @@ test('channel setup lists configured reward amounts and respects paid and points
     [['sub',5], ['bits',10], ['points',2], ['fries',-1]]);
   assert.deepEqual(channelRewardRules({...rules, trigger_mode:'paid'}).map(rule => rule.kind), ['sub', 'bits', 'fries']);
   assert.deepEqual(channelRewardRules({...rules, trigger_mode:'points'}).map(rule => rule.kind), ['points', 'fries']);
+});
+
+test('reward switches hide paused rules and allow a standalone larger Bits tier', () => {
+  const rules = {trigger_mode:'both', sub_reps:5, gift_reps:7, bits_unit:250, bits_reps:2,
+    bits_bundle_unit:750, bits_bundle_reps:9, reward_id:'order', reward_reps:3, fries_reward_id:'feed',
+    fries_reps:1, sub_enabled:false, gift_enabled:false, bits_enabled:false,
+    reward_enabled:false, fries_enabled:false};
+  assert.deepEqual(channelRewardRules(rules), [{id:'bits-bundle', kind:'bits', unit:750, reps:9}]);
+  assert.deepEqual(channelRewardRules({...rules, bits_bundle_enabled:false, fries_enabled:true}),
+    [{id:'fries', kind:'fries', reps:-1}]);
+  assert.deepEqual(channelRewardRules({...rules, bits_enabled:true, bits_reps:0}), []);
 });
 
 test('uses broadcaster sets instead of pending reward entries in cloud live control', () => {

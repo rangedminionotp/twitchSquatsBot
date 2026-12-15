@@ -1,14 +1,14 @@
 import {useEffect, useRef, useState} from 'react';
 import {mascot, playSprite, spriteStyle} from '../../../static/cloud/mascot.js';
 
-export function CloudRewardMascot({animation, eventId, standby}) {
+export function CloudRewardMascot({animation, eventId, paused}) {
   const [finishedId, setFinishedId] = useState(null);
   const idle = useRef(null);
   const fries = useRef(null);
   const active = !!animation && !!eventId && finishedId !== eventId;
 
   useEffect(() => {
-    if (!standby || active) return;
+    if (paused || active) return;
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     let playback;
     function sync() {
@@ -21,7 +21,7 @@ export function CloudRewardMascot({animation, eventId, standby}) {
       playback?.cancel();
       motion.removeEventListener('change', sync);
     };
-  }, [active, standby]);
+  }, [active, paused]);
 
   useEffect(() => {
     if (!active) return;
@@ -38,9 +38,7 @@ export function CloudRewardMascot({animation, eventId, standby}) {
   }, [active, animation, eventId]);
 
   return <div className="cloud-reward-mascot" data-reacting={active} aria-hidden="true">
-    {standby
-      ? <span className="cloud-cat-base cloud-cat-standby" ref={idle} style={spriteStyle(mascot.standby)}/>
-      : <img className="cloud-cat-base" src={mascot.lifting} alt=""/>}
+    <span className="cloud-cat-base cloud-cat-standby" ref={idle} style={spriteStyle(mascot.standby)}/>
     {active && animation === 'surprise' && <img key={eventId} className="cloud-reward-surprise" src={mascot.surprise.src} alt=""/>}
     <span className="cloud-reward-fries" key={active && animation === 'fries' ? eventId : 'idle'}
       ref={fries} style={spriteStyle(mascot.fries)} data-playing={active && animation === 'fries'}/>

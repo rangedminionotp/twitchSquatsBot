@@ -32,19 +32,31 @@ export function cloudQueueAction(challenge, {action, target, autoContinue}, requ
 }
 export function channelRewardRules(rules = {}, donations = {}) {
   const entries = [];
+  const threshold = key => rules[key] > 1 ? {unit:rules[key]} : {};
   if (rules.trigger_mode !== 'points') {
-    if (rules.sub_reps > 0) entries.push({id:'sub', kind:'sub', reps:rules.sub_reps});
-    if (rules.gift_reps > 0) entries.push({id:'gift', kind:'gift', reps:rules.gift_reps});
-    if (rules.bits_reps > 0) entries.push({id:'bits', kind:'bits', unit:rules.bits_unit, reps:rules.bits_reps});
-    if (rules.bits_reps > 0 && rules.bits_bundle_reps > 0) entries.push({id:'bits-bundle', kind:'bits', unit:rules.bits_bundle_unit, reps:rules.bits_bundle_reps});
-    for (const [provider, settings] of Object.entries(donations)) {
-      if (settings.enabled && settings.squats > 0) entries.push({id:provider, kind:'donation', unit:settings.unit, currency:settings.currency, reps:settings.squats});
+    if (rules.sub_enabled !== false && rules.sub_reps > 0) entries.push({id:'sub', kind:'sub', ...threshold('sub_unit'), reps:rules.sub_reps});
+    if (rules.gift_enabled !== false && rules.gift_reps > 0) entries.push({id:'gift', kind:'gift', ...threshold('gift_unit'), reps:rules.gift_reps});
+    if (rules.bits_enabled !== false && rules.bits_reps > 0) entries.push({id:'bits', kind:'bits', unit:rules.bits_unit, reps:rules.bits_reps});
+    const legacyBitsOff = rules.bits_enabled !== false && !rules.bits_reps;
+    if (!legacyBitsOff && rules.bits_bundle_enabled !== false && rules.bits_bundle_reps > 0) {
+      entries.push({id:'bits-bundle', kind:'bits', unit:rules.bits_bundle_unit, reps:rules.bits_bundle_reps});
     }
+    for (const [provider, settings] of Object.entries(donations)) {
+      if (settings.enabled && settings.rate_enabled !== false && settings.squats > 0) entries.push({id:provider, kind:'donation', unit:settings.unit, currency:settings.currency, reps:settings.squats});
+    }
+    (rules.bonuses || []).forEach(({kind, unit, reps, enabled}, index) => {
+      if (!enabled) return;
+      const tip = donations[kind];
+      if (tip && !tip.enabled) return;
+      if (!tip && kind !== 'bits' && kind !== 'gift') return;
+      entries.push({id:'bonus-' + index, kind:tip ? 'donation' : kind, unit, reps, bonus:true,
+        ...(tip ? {currency:tip.currency, provider:kind} : {})});
+    });
   }
-  if (rules.trigger_mode !== 'paid' && rules.reward_id && rules.reward_reps > 0) {
-    entries.push({id:'points', kind:rules.trigger_mode === 'legacy' ? 'pointsQueue' : 'points', reps:rules.reward_reps});
+  if (rules.trigger_mode !== 'paid' && rules.reward_enabled !== false && rules.reward_id && rules.reward_reps > 0) {
+    entries.push({id:'points', kind:rules.trigger_mode === 'legacy' ? 'pointsQueue' : 'points', ...threshold('reward_unit'), reps:rules.reward_reps});
   }
-  if (rules.fries_reward_id && rules.fries_reps > 0) entries.push({id:'fries', kind:'fries', reps:-rules.fries_reps});
+  if (rules.fries_enabled !== false && rules.fries_reward_id && rules.fries_reps > 0) entries.push({id:'fries', kind:'fries', ...threshold('fries_unit'), reps:-rules.fries_reps});
   return entries;
 }
 

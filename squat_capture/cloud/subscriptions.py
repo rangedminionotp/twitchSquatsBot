@@ -6,6 +6,8 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from squat_capture.cloud.bonus_rules import has_bonus
+from squat_capture.cloud.debt_rules import active_rates
 from squat_capture.cloud.oauth import json_request
 from squat_capture.cloud.subscription_rules import RESUBSCRIPTION, SUBSCRIPTION
 
@@ -17,12 +19,14 @@ SCOPES = {REDEMPTION:'channel:read:redemptions',SUBSCRIPTION:'channel:read:subsc
 
 def desired(rules, interaction_rewards=False):
     mode = rules.get('trigger_mode')
-    wants_redemptions = rules.get('fries_reward_id') or (mode != 'paid' and rules['reward_id'])
+    rates = active_rates(rules)
+    wants_redemptions = (rates['fries'] and rules.get('fries_reward_id')) or (
+        mode != 'paid' and rates['reward'] and rules['reward_id'])
     kinds = {REDEMPTION} if wants_redemptions or interaction_rewards else set()
     if mode != 'points':
-        kinds.update(kind for kind,on in [(SUBSCRIPTION,rules['sub_reps']), (RESUBSCRIPTION,rules['sub_reps']),
-                     ('channel.subscription.gift',rules['gift_reps']),
-                     ('channel.cheer',rules['bits_reps'] or rules.get('bits_bundle_reps'))] if on)
+        kinds.update(kind for kind,on in [(SUBSCRIPTION,rates['sub']), (RESUBSCRIPTION,rates['sub']),
+                     ('channel.subscription.gift',rates['gift'] or has_bonus(rules, 'gift')),
+                     ('channel.cheer',rates['bits'] or rates['bits_bundle'] or has_bonus(rules, 'bits'))] if on)
     return kinds
 
 

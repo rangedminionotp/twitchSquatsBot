@@ -27,7 +27,7 @@ function providerCard(root, source, request) {
   const card = node(isLabs ? 'div' : 'details', '', 'account-block');
   const header = node(isLabs ? 'div' : 'summary', isLabs ? '' : copy.elementsTitle, isLabs ? 'account-row' : '');
   const state = node('span', '', 'tip-state');
-  if (isLabs) header.append(node('h3', copy.streamlabsTitle));
+  if (isLabs) header.append(node('h2', copy.streamlabsTitle));
   header.append(state);
   const rule = node('p', '', 'tip-rule');
   const actions = node('div', '', 'account-controls');
@@ -110,6 +110,7 @@ function providerCard(root, source, request) {
         return;
       }
       closeEditor();
+      card.dispatchEvent(new CustomEvent('ratesChanged', {bubbles:true, detail:data.donations}));
       const next = data.donations[source];
       if (!isLabs && !next.token_configured) card.open = false;
       update(next, '', available);

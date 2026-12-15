@@ -1,7 +1,7 @@
 """Built-in cloud command routes and domain error mappings."""
 from squat_capture.cloud.community import CommunityConflict
 from squat_capture.cloud.rep_rules import ChallengeConflict, DailyLimitReached
-from squat_capture.cloud.reward_rates import save_reward_rates
+from squat_capture.cloud.reward_rates import save_reward_rates, save_reward_rules
 from squat_capture.cloud.subscriptions import SCOPES, desired
 
 
@@ -64,8 +64,8 @@ def register_core_actions(actions, settings, store, challenges, donations, commu
        fields=('limit', 'timezone'))
     ok('/api/onboarding/finish', finish_onboarding)
     actions.add('/api/rules', lambda session, payload, _token: (
-        200, {'rules': store.save_rules(session['user_id'], payload)}, False
-    ), accepts=lambda _payload: True)
+        200, save_reward_rules(store, donations, session['user_id'], payload), False
+    ), accepts=lambda _payload: True, max_body=16384)
     ok('/api/reward-rates', lambda uid, amounts: save_reward_rates(store, uid, amounts), fields=('amounts',))
     ok('/api/challenge/start', lambda uid, request_id: {'challenge': challenges.start(uid, request_id)},
        fields=('request_id',))

@@ -1,4 +1,4 @@
-"""Save quick edits to reward amounts in one transaction."""
+"""Save reward settings and quick edits in one transaction."""
 import json
 
 from squat_capture.cloud.donations import PROVIDERS
@@ -9,15 +9,29 @@ RULE_AMOUNTS = frozenset({
 })
 
 
+def save_reward_rules(store, donations, uid, payload):
+    values = dict(payload)
+    tips = values.pop('tip_rates', {})
+    with store.connection() as db:
+        db.execute('BEGIN IMMEDIATE')
+        rules = store.write_rules(db, uid, values)
+        donations.write_rates(db, uid, tips)
+    return {'rules': rules, 'donations': donations.public(uid)}
+
+
 def save_reward_rates(store, uid, amounts):
     if not isinstance(amounts, dict) or not amounts or amounts.keys() - (RULE_AMOUNTS | set(PROVIDERS)):
         raise ValueError('Unexpected reward amounts')
     with store.connection() as db:
         db.execute('BEGIN IMMEDIATE')
-        db.execute('INSERT OR IGNORE INTO rules(user_id) VALUES(?)', (uid,))
-        rules = dict(db.execute('SELECT * FROM rules WHERE user_id=?', (uid,)).fetchone())
-        rules.pop('user_id')
-        rules.update({key: amounts[key] for key in amounts.keys() & RULE_AMOUNTS})
+        rules = store.read_rules(db, uid)
+        for key in amounts.keys() & RULE_AMOUNTS:
+            value = amounts[key]
+            # A quick edit to zero pauses only this row, keeping its saved rate.
+            if key in ('sub_reps', 'gift_reps', 'bits_reps', 'bits_bundle_reps') and type(value) is int and value == 0:
+                rules[key.removesuffix('_reps') + '_enabled'] = False
+            else:
+                rules[key] = value
         store.write_rules(db, uid, rules)
         for source in amounts.keys() & set(PROVIDERS):
             rate = amounts[source]

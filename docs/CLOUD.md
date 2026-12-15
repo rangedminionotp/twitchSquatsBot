@@ -172,7 +172,22 @@ For persistent pending/revoked status, inspect Twitch permissions; stop and wait
 until cleanup completes before enabling again. Keep the callback secret stable:
 rotating it requires deleting/recreating the remote subscriptions.
 
-Bits use whole units per event (250 Bits / 100 = 2 units), without fractional carry.
+In Account settings → Reward rules, pause each event type without losing
+its saved amount or reward binding. The switches control Exerfries counting
+only. Pause the reward in Twitch as well to stop viewers spending points.
+Each gift batch, Cheer or tip pays its base rate for each complete unit,
+plus each enabled bonus for every full bonus threshold in that event.
+Remainders never carry between events. A 500 Bits base worth 10 squats and
+a 1,000 Bits bonus worth 10 yield 30 for 1,000 Bits and 60 for 2,000 Bits.
+Saving Reward rules converts a compatible old bundle total to its extra
+amount. Discounted bundles keep their original total and priority.
+Tip bonuses use the selected provider's currency. Pausing the base rate
+leaves independent bonuses active. The provider must be connected.
+
+Single subscriptions, add-squats redemptions and fries redemptions each
+advance their own channel-wide counter. A threshold change or reward rebind
+starts that counter over. Replays and over-limit redemptions never advance
+it. Each eligible redemption uses one slot in the viewer's daily allowance.
 New subscription events exclude gifts. Twitch resubscription notices use the same
 subscription rate and retain the viewer's name for the live leaderboard. Twitch
 does not include a common purchase ID across both notification types, so the app

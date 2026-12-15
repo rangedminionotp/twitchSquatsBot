@@ -4,6 +4,31 @@ from decimal import Decimal
 from typing import Literal
 
 from squat_capture.squat_rates import MAX_OWED, bits_squats
+from squat_capture.cloud.bonus_rules import bonus_amount, validate_bonuses
+
+RULE_SWITCHES = ('sub_enabled', 'gift_enabled', 'bits_enabled', 'bits_bundle_enabled',
+                 'reward_enabled', 'fries_enabled')
+UNIT_FIELDS = ('sub_unit', 'gift_unit', 'reward_unit', 'fries_unit')
+
+
+def active_rates(rules):
+    """Keep stored amounts intact while sharing effective rates with EventSub."""
+    rates = {}
+    for key in RULE_SWITCHES:
+        name = key.removesuffix('_enabled')
+        rates[name] = rules.get(name + '_reps', 0) if rules.get(key, True) else 0
+    # Legacy zero base rates disabled all Cheers. An explicit switch can now
+    # turn off the base tier alone, leaving bundles active.
+    if rules.get('bits_enabled', True) and not rates['bits']:
+        rates['bits_bundle'] = 0
+    return rates
+
+
+def cheer_amount(quantity, rules, rates):
+    if not rates['bits']:
+        return bits_squats(quantity, rules['bits_bundle_unit'], rates['bits_bundle'])
+    return bits_squats(quantity, rules['bits_unit'], rates['bits'],
+                       rules['bits_bundle_unit'], rates['bits_bundle'])
 
 
 @dataclass(frozen=True)
@@ -20,6 +45,23 @@ class DebtChange:
     queue_target: int = 0
     fries: bool = False
     points_order: bool = False
+
+
+def batch_kind(event, change):
+    if event.kind == 'subscription' and change.amount:
+        return 'sub'
+    if change.fries:
+        return 'fries'
+    if change.points_order or change.queue_target:
+        return 'reward'
+    return None
+
+
+def advance_batch(change, previous, unit):
+    """Advance only accepted, unpaired single events, with no retroactive credit."""
+    if previous + 1 < unit:
+        return previous + 1, DebtChange()
+    return 0, change
 
 
 @dataclass(frozen=True)
@@ -43,11 +85,12 @@ def paid_support_enabled(mode):
 
 def event_change(event, rules, owed):
     mode = rules['trigger_mode']
+    rates = active_rates(rules)
     if event.kind == 'reward':
-        if rules['fries_reward_id'] and event.reward_id == rules['fries_reward_id']:
-            return DebtChange(amount=-min(owed, rules['fries_reps']), fries=True)
-        if mode != 'paid' and rules['reward_id'] and event.reward_id == rules['reward_id']:
-            target = rules['reward_reps']
+        if rates['fries'] and rules['fries_reward_id'] and event.reward_id == rules['fries_reward_id']:
+            return DebtChange(amount=-min(owed, rates['fries']), fries=True)
+        if mode != 'paid' and rates['reward'] and rules['reward_id'] and event.reward_id == rules['reward_id']:
+            target = rates['reward']
             if mode == 'legacy':
                 return DebtChange(queue_target=target)
             return DebtChange(amount=target, points_order=True)
@@ -55,12 +98,13 @@ def event_change(event, rules, owed):
 
     if event.kind == 'subscription':
         # Twitch sends a separate gift event for subscriptions paid by a gifter.
-        amount = 0 if event.is_gift else rules['sub_reps']
+        amount = 0 if event.is_gift else rates['sub']
     elif event.kind == 'gift':
-        amount = event.quantity * rules['gift_reps']
+        amount = (event.quantity // rules.get('gift_unit', 1)) * rates['gift']
+        amount += bonus_amount(rules.get('bonuses', ()), 'gift', event.quantity)
     elif event.kind == 'bits':
-        amount = bits_squats(event.quantity, rules['bits_unit'], rules['bits_reps'],
-                             rules['bits_bundle_unit'], rules['bits_bundle_reps'])
+        amount = cheer_amount(event.quantity, rules, rates)
+        amount += bonus_amount(rules.get('bonuses', ()), 'bits', event.quantity)
     else:
         raise ValueError('Unsupported event')
     if not paid_support_enabled(mode):
@@ -70,34 +114,43 @@ def event_change(event, rules, owed):
     return DebtChange(amount=amount)
 
 
-def donation_change(amount, currency, config, mode):
+def donation_change(amount, currency, config, mode, *, source=None, bonuses=()):
     """Return no receipt for ineligible donations, or a delta plus handling status."""
     if not config['enabled'] or currency != config['currency']:
         return None
     paid = paid_support_enabled(mode)
-    delta = int(amount // Decimal(config['unit'])) * config['squats'] if paid else 0
+    delta = 0
+    if paid:
+        if config.get('rate_enabled', True):
+            delta = int(amount // Decimal(config['unit'])) * config['squats']
+        delta += bonus_amount(bonuses, source, amount)
     return (delta, paid) if delta <= MAX_OWED else None
 
 
 def validated_rules(values, saved):
     required = {'reward_id', 'reward_reps', 'sub_reps', 'gift_reps', 'bits_unit', 'bits_reps'}
     optional = {'bits_bundle_unit', 'bits_bundle_reps', 'fries_reward_id', 'fries_reps', 'reward_daily_limit'}
-    if not required <= values.keys() or values.keys() - required - optional - {'trigger_mode'}:
+    if not required <= values.keys() or values.keys() - required - optional - set(RULE_SWITCHES) - set(UNIT_FIELDS) - {'trigger_mode', 'bonuses'}:
         raise ValueError('Unexpected rule fields')
+    for key in RULE_SWITCHES:
+        if key in values and type(values[key]) is not bool:
+            raise ValueError('Invalid rule switch')
     mode = values.get('trigger_mode', saved['trigger_mode'])
     if mode not in ('paid', 'points', 'both', saved['trigger_mode']):
         raise ValueError('Invalid trigger mode')
     # Older clients can omit the newer settings.
-    values = {**{key: saved[key] for key in optional if key != 'reward_daily_limit'},
+    values = {**{key: saved[key] for key in (*RULE_SWITCHES, *UNIT_FIELDS, 'bonuses') if key in saved},
+              **{key: saved[key] for key in optional if key != 'reward_daily_limit'},
               'reward_daily_limit': dict(saved).get('reward_daily_limit', 0), **values, 'trigger_mode': mode}
     reward_fields = {'reward_id', 'fries_reward_id'}
     if any(not isinstance(values[key], str) or len(values[key]) > 100 for key in reward_fields):
         raise ValueError('Invalid reward ID')
     if values['fries_reward_id'] and values['fries_reward_id'] == values['reward_id']:
         raise ValueError('Choose a different Channel Points reward for feeding the cat')
-    for key in (required | optional) - reward_fields:
-        minimum = 1 if key in ('reward_reps', 'bits_unit', 'bits_bundle_unit', 'fries_reps') else 0
+    validate_bonuses(values.get('bonuses', []))
+    for key in (required | optional | (values.keys() & set(UNIT_FIELDS))) - reward_fields:
+        minimum = 1 if key.endswith('_unit') or key in ('reward_reps', 'fries_reps') else 0
         if type(values[key]) is not int or not minimum <= values[key] <= 100000:
             raise ValueError('Invalid rule value')
-    bits_squats(0, values['bits_unit'], values['bits_reps'], values['bits_bundle_unit'], values['bits_bundle_reps'])
+    cheer_amount(0, values, active_rates(values))
     return values

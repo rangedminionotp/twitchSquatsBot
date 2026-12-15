@@ -1,6 +1,6 @@
 import copy from '../resourceProvider/ConsoleTopbar.js';
 import {useEffect, useRef, useState} from 'react';
-import {cloudEventLogin, cloudLinks, consoleLinks, consoleSectionHref, consoleSections} from '../navigation.js';
+import {accountSettingsHref, cloudEventLogin, cloudLinks, consoleLinks, consoleSectionHref, consoleSections} from '../navigation.js';
 
 function CatLogo({cloud}) {
   if (cloud) return <img className="brand-mascot exerfries-brand-mascot" src="/assets/exerfries-logo.png?v=glow" alt=""/>;
@@ -78,7 +78,7 @@ export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, o
               {avatar?.startsWith('https://') && <TwitchAvatar key={avatar} src={avatar}/>}
               <div><strong>{accountName || copy.accountFallback}</strong><small>{connectionStatus}</small></div>
             </div>
-            <div className="account-dropdown-actions"><button type="button" aria-current={!signOut && page === 'settings' ? 'page' : undefined} onClick={() => { menu.current.open = false; if (signOut) location.assign(cloudLinks.settings); else onNavigate('settings'); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l1-2h4l1 2 2 1 2-.2 2 3.5-1.5 2v3.4l1.5 2-2 3.5-2-.2-2 1-1 2h-4l-1-2-2-1-2 .2-2-3.5 1.5-2v-3.4L3 8.3l2-3.5 2 .2z"/><circle cx="12" cy="12" r="3"/></svg>{copy.settingsButton}</button>
+            <div className="account-dropdown-actions"><button type="button" aria-current={!signOut && page === 'settings' ? 'page' : undefined} onClick={() => { menu.current.open = false; if (signOut) location.assign(accountSettingsHref(location)); else onNavigate('settings'); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l1-2h4l1 2 2 1 2-.2 2 3.5-1.5 2v3.4l1.5 2-2 3.5-2-.2-2 1-1 2h-4l-1-2-2-1-2 .2-2-3.5 1.5-2v-3.4L3 8.3l2-3.5 2 .2z"/><circle cx="12" cy="12" r="3"/></svg>{copy.settingsButton}</button>
               {account.canDisconnect && <button type="button" className="disconnect-action" disabled={busy} onClick={disconnect}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H5v14h5m3-12 5 5-5 5m-4-5h9"/></svg>{signOut ? copy.signOutButton : copy.disconnectButton}</button>}
             </div><p className="hint" role="status">{error}</p>
           </div>

@@ -12,6 +12,13 @@ export const cloudEventLogin = `${cloudLinks.login}?events=1`;
 export const liveSettingsAnchor = '#live-settings';
 export const dailyLimitAnchor = '#daily-reps';
 
+export function accountSettingsHref({pathname, hash, search}) {
+  if (pathname === cloudLinks.camera) return `${cloudLinks.settings}?from=camera`;
+  if (pathname === cloudLinks.console && hash === '#integrations') return `${cloudLinks.settings}?from=integrations`;
+  if (pathname === cloudLinks.settings) return cloudLinks.settings + search + '#overview';
+  return cloudLinks.settings;
+}
+
 export function revealCloudSettings(anchor) {
   const target = document.getElementById(anchor.slice(1));
   if (!target) return;

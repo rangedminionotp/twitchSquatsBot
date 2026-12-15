@@ -1,4 +1,5 @@
 import copy from '../resourceProvider/CloudConsole.js';
+import {showDonations} from '../../../static/cloud/resourceProvider/rewardRules.js';
 import {useEffect, useState} from 'react';
 import {cloudLinks, consoleSectionHref, liveSettingsAnchor, dailyLimitAnchor, revealCloudSettings} from '../navigation.js';
 import {ConsoleView} from './ConsoleView.jsx';
@@ -143,7 +144,7 @@ export function CloudConsole() {
     {page !== 'integrations' ? <ConsoleView data={data} error={error} busy={busy} cloud focus={focus} setFocus={setFocus}
       cameraLink={cloudLinks.camera} settingsLink={integrations} overlayLink={integrations}
       onCopyOverlay={snapshot.overlay_link?.url ? copyOverlay : undefined} overlayCopyStatus={overlayCopyStatus}
-      viewerRewards={<ViewerRewards key={accountId} rewards={channelRewardRules(snapshot.rules, snapshot.donations)}
+      viewerRewards={<ViewerRewards key={accountId} rewards={channelRewardRules(snapshot.rules, showDonations ? snapshot.donations : undefined)}
         busy={busy} error={error} onSave={amounts => mutate('/api/reward-rates', {amounts})}/>}
       interactions={showInteractiveChallenges && snapshot.interactions && <InteractionChallenges key={accountId} data={snapshot.interactions}
         listening={snapshot.event_listener?.enabled} busy={busy} error={error} mutate={mutate} loadRewards={loadRewards}/>}

@@ -14,6 +14,7 @@
 }
 .cloud-studio :is(#status, #recovery p, dialog p) { margin-block:1em; }
 .cloud-studio .stage > video { position:absolute; inset:0; width:100%; height:100%; }
+.cloud-studio .studio-guide { inset:8% 28%; }
 .cloud-studio .studio-empty button { background:#281e39; color:white; border-color:transparent; }
 .cloud-studio:not(.clean) .camera-tracking-status { min-height:46px; }
 .cloud-studio #recovery { border:1px solid #f2b55f; padding:16px; border-radius:8px; }

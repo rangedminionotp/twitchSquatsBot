@@ -34,7 +34,7 @@ export function RefreshOverlayView({data}) {
   </main>;
 }
 
-export function CloudOverlayView({data, challenge, fries, support, animation = 'both', preview, message, supporters = [], supporterPeriods, interaction, embedded = false}) {
+export function CloudOverlayView({data, challenge, fries, support, animation = 'both', preview, message, supporters = [], supporterPeriods, latestSupporter, interaction, embedded = false}) {
   const completedPeriods = [
     [copy.todayLabel, data.completedPeriods?.today],
     [periodCopy.weeklyPeriodLabel, data.completedPeriods?.weekly],
@@ -47,7 +47,7 @@ export function CloudOverlayView({data, challenge, fries, support, animation = '
   const Container = embedded ? 'div' : 'main';
   return <Container className="cloud-counter">
     <CloudRewardMascot animation={preview?.animation ?? (animation === 'both' || animation === latestKind ? latestKind : null)}
-      eventId={preview ? `preview-${preview.id}` : event?.id} standby={!challenge}/>
+      eventId={preview ? `preview-${preview.id}` : event?.id} paused={challenge?.status === 'paused'}/>
     <div><h1>{copy.squatsOwed}</h1><strong className="cloud-debt">{data.owed}</strong>
       {challenge && <div className="cloud-set"><p>{challenge.status === 'paused' ? copy.paused : copy.thisSet}{copy.symbol3}{challenge.done}{copy.symbol4}{challenge.target}</p>
         <progress value={challenge.done} max={challenge.target} aria-label={copy.currentSetProgress}/></div>}
@@ -75,6 +75,6 @@ export function CloudOverlayView({data, challenge, fries, support, animation = '
           {(interaction.completion === 'counted' || interaction.completion === 'manual' && interaction.goal?.default > 1) &&
             <span>{copy.symbol3}{interactionCopy.progress(interaction.progress, interaction.goal.default)}</span>}</>}
     </p>}
-    <RotatingSupporters supporters={supporters} periods={supporterPeriods} live={data.live}/>
+    <RotatingSupporters supporters={supporters} periods={supporterPeriods} latest={latestSupporter} live={data.live}/>
   </Container>;
 }

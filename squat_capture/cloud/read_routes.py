@@ -200,6 +200,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             page = react_page(render_view(STATIC / (path.removeprefix('/') + '.html')))
             self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8')
         elif path in ('/assets/camera.js', '/assets/capture-core.mjs', '/assets/pose.mjs', '/assets/camera.css',
+                      '/assets/rewardRules.js', '/assets/rewardMath.mjs', '/assets/resourceProvider/rewardRules.js',
                       '/assets/donations.js', '/assets/viewer.js', '/assets/viewer-core.mjs', '/assets/viewer.css',
                       '/assets/legal.css'):
             name = path.removeprefix('/assets/')
