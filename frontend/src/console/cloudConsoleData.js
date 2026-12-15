@@ -1,3 +1,5 @@
+import {bonusPreview} from '../../../static/cloud/rewardMath.mjs';
+
 export function cloudConsoleData(snapshot) {
   const {user, challenge, queue, stream} = snapshot;
   const active = challenge?.status === 'active';
@@ -65,7 +67,25 @@ export function dailyTimeZoneLabel(timeZone) {
   return (timeZone || 'UTC').split('/').at(-1).replaceAll('_', ' ');
 }
 
-export function groupRewardRules(rewards) {
+// In read mode show the actual payout of one Cheer at each distinct threshold.
+// The editor still uses the individual rates, never the computed total.
+export function bitsSummary(entries) {
+  const base = entries.find(rule => rule.id === 'bits');
+  const bundle = entries.find(rule => rule.id === 'bits-bundle');
+  const rules = {
+    bits_unit:base?.unit, bits_reps:base?.reps,
+    bits_bundle_unit:bundle?.unit, bits_bundle_reps:bundle?.reps,
+    bonuses:entries.filter(rule => rule.bonus).map(rule => ({...rule, enabled:true})),
+  };
+  const units = [...new Set(entries.map(rule => rule.unit))].sort((a,b) => a-b);
+  return units.map((unit,index) => {
+    const {total,bonus} = bonusPreview('bits', unit, rules, {});
+    return {id:'cheer-' + unit, kind:'bits', unit, reps:total, total:index > 0 || bonus > 0, nested:index > 0};
+  });
+}
+
+export function groupRewardRules(rewards, editing = false) {
   const kinds = [ ['sub', 'gift'], ['bits'], ['donation'], ['points', 'pointsQueue', 'fries'] ];
-  return kinds.map(group => rewards.filter(rule => group.includes(rule.kind))).filter(group => group.length);
+  return kinds.map(group => rewards.filter(rule => group.includes(rule.kind))).filter(group => group.length)
+    .map(group => !editing && group[0].kind === 'bits' ? bitsSummary(group) : group);
 }

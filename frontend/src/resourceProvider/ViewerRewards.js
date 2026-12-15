@@ -17,6 +17,8 @@ export default {
     pointsQueue: ({unit = 1}) => unit === 1 ? 'Channel Points redemption' : `${unit} Channel Points redemptions`,
     fries: ({unit = 1}) => unit === 1 ? 'Feed the cat' : `Feed the cat × ${unit}`,
   },
+  atOnce: label => `${label} at once`,
+  totalAmount: reps => `→ +${reps.toLocaleString('en-US')} total`,
   bonusAmount: reps => `+${reps.toLocaleString('en-US')} bonus`,
   rewardAmount: reps => `${reps < 0 ? '−' : '+'}${Math.abs(reps).toLocaleString('en-US')}`,
   queueAmount: reps => `${reps.toLocaleString('en-US')} queued`,

@@ -33,7 +33,10 @@ export default {
   targetSuffix: " squats",
   setSize: "Set size",
   setTargetLabel: "Max reps this set",
-  saveTargetButton: "Save limit",
+  saveTargetButton: "Save",
+  cancelTargetButton: "Cancel",
+  editTarget: target => `Edit set target, ${target} reps`,
+  statistics: "Stats",
   addSet: "Add set",
   copyOverlayUrl: "Copy Overlay URL",
   openObsOverlay: "Open OBS overlay ↗",
@@ -45,5 +48,5 @@ export default {
   autoSetOption: 'Auto-start next set',
   autoSetStops: 'Stops at your daily limit',
   autoSetCount: count => `${count} ${count === 1 ? 'set' : 'sets'} left today`,
-  autoSetActive: 'Automatic sets are on until you end the set or reach your daily limit.',
+  autoSetActive: 'Auto-start next set · On',
 };

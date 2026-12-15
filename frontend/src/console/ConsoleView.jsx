@@ -7,21 +7,27 @@ import {useMascot} from './useMascot.js';
 import {LiftCat} from './SetupCats.jsx';
 import {mascot} from '../../../static/cloud/mascot.js';
 import {CloudCameraPreview} from './CloudCameraPreview.jsx';
+import {EditPencil} from './EditPencil.jsx';
 
 function Mascot({item, paused}) {
   const {still, sprite} = useMascot(item, paused);
   return <span className="live-mascot" aria-hidden="true"><img ref={still} className="cat-original" src={mascot.lifting} alt=""/><img ref={sprite} className="cat-sprite" src={mascot.tracking} alt="" hidden/></span>;
 }
 
-export function ConsoleView({data, busy, error, change, focus, setFocus, cloud = false, cameraLink = consoleLinks.camera, settingsLink = consoleSectionHref('settings'), overlayLink = consoleLinks.overlay, onCopyOverlay, overlayCopyStatus, demo, dailyLimit, viewerRewards, interactions, guide}) {
+export function ConsoleView({data, busy, error, change, focus, setFocus, cloud = false, cameraLink = consoleLinks.camera, settingsLink = consoleSectionHref('settings'), overlayLink = consoleLinks.overlay, onCopyOverlay, overlayCopyStatus, demo, dailyLimit, viewerRewards, interactions, guide, history}) {
   const {current, upcoming, mode, active, connected, cameraMode, cameraStatus, stats} = data;
   const {added, viewers} = sessionSupportData(stats);
   const setGoal = data.setGoal ?? {default:10, min:1, max:500};
   const [nextTarget, setNextTarget] = useState(null);
-  const targetDraft = nextTarget ?? String(setGoal.default);
+  const readyTarget = nextTarget ?? setGoal.default;
   const [autoContinue, setAutoContinue] = useState(false);
-  const draftTarget = Number(targetDraft);
-  const readyTarget = Number.isInteger(draftTarget) && draftTarget >= setGoal.min && draftTarget <= setGoal.max ? draftTarget : null;
+  const [editingTarget, setEditingTarget] = useState(false);
+  const [showStats, setShowStats] = useState(false);
+  const targetButton = useRef(null);
+  useEffect(() => setEditingTarget(false), [current?.id, current?.target]);
+  const canEdit = cloud && (!current || (data.canEditSetTarget && current.mode));
+  const waitingForCamera = cloud && active && !current.camera_connected;
+  const liveCompleted = stats?.stream_status === 'live' ? stats.completed_squats : null;
   const remaining = stats?.daily_reps?.remaining;
   const autoStart = autoContinue && remaining != null;
   let setsLeft = null;
@@ -61,10 +67,22 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
   const [demoOpen, setDemoOpen] = useState(false);
   const queue = (action, fields) => change('queue', {action, ...fields});
   const adjust = delta => queue('rep', {item_id:current.id, delta});
-  function submitTarget(event, action) {
+  function closeEditor() {
+    setEditingTarget(false);
+    targetButton.current?.focus({preventScroll:true});
+  }
+  async function saveTarget(event) {
+    event.preventDefault();
+    if (busy) return;
+    const target = event.currentTarget.elements.target.valueAsNumber;
+    if (!current) setNextTarget(target);
+    else if (!(await queue('target', {target}))) return;
+    closeEditor();
+  }
+  function addQueuedSet(event) {
     event.preventDefault();
     const target = Number(new FormData(event.currentTarget).get('target'));
-    queue(action, {target, ...(action === 'add' && autoStart && {autoContinue:true})});
+    queue('add', {target});
   }
   return <div className="workspace" data-page="live" data-focus={focus}>
     <div className="workspace-heading"><h1>{copy.title}</h1><button className="btn btn-text" id="focusMode" aria-pressed={focus} onClick={() => setFocus(value => !value)}>{focus ? copy.exitFocusButton : copy.focusButton}</button></div>
@@ -73,21 +91,39 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
       <div className="stack">
         {demo && demoOpen && !focus ? demo : <section className="card live-console" id="liveConsole" aria-labelledby="liveTitle">
           <header className="live-heading"><h2 id="liveTitle">{copy.setTitle}</h2><span id="queueState" className="badge" data-mode={mode} role="status">{mode}</span></header>
-          <div className="current-set"><div id="setScore" aria-label={score?.target != null ? copy.scoreLabel(score.done, score.target) : copy.noCurrentSet}><strong id="setDone">{score?.done ?? copy.emptyValue}</strong>{score && <><span id="setSeparator" aria-hidden="true">{copy.scoreSeparator}</span><span id="setTarget">{score.target ?? copy.emptyValue}</span></>}</div>
+          <div className="current-set">
+            <div id="setScore" role="group" aria-label={score?.target != null ? copy.scoreLabel(score.done, score.target) : copy.noCurrentSet}>
+              <strong id="setDone">{score?.done ?? copy.emptyValue}</strong>
+              {score && <>
+                <span id="setSeparator" aria-hidden="true">{copy.scoreSeparator}</span>
+                {canEdit ? <button id="setTarget" type="button" ref={targetButton} title={copy.setTargetLabel}
+                  aria-label={copy.editTarget(score.target)} aria-expanded={editingTarget}
+                  onClick={()=>setEditingTarget(!editingTarget)}>
+                  {score.target}<EditPencil/>
+                </button> : <span id="setTarget">{score.target ?? copy.emptyValue}</span>}
+              </>}
+            </div>
             {cloud ? <LiftCat key={data.username} {...data.liftProgress}/> : <Mascot item={current} paused={mode === 'Paused'}/>}
           </div>
           <div className="queue-progress"><progress max={score?.target || 1} value={score?.done || 0} aria-label={copy.progressLabel}/></div>
-          {cloud && data.canEditSetTarget && current?.mode && <form key={`${current.id}:${current.target}`} className="url-row set-target-form" onSubmit={event => submitTarget(event, 'target')}>
+          {cloud && current?.auto_target && <p className="hint auto-set-active">{copy.autoSetActive}</p>}
+          {canEdit && editingTarget && <form className="url-row set-target-form" onSubmit={saveTarget}
+            onKeyDown={event => {if (event.key === 'Escape' && !busy) closeEditor();}}>
             <label htmlFor="setTargetInput">{copy.setTargetLabel}</label>
-            <input id="setTargetInput" className="control" name="target" type="number" min={Math.max(setGoal.min, current.done + 1)} max={setGoal.max} defaultValue={current.auto_target ?? current.target} required/>
-            <button className="btn btn-secondary" disabled={busy}>{copy.saveTargetButton}</button>
+            <input id="setTargetInput" className="control" name="target" type="number" autoFocus onFocus={event=>event.target.select()}
+              min={Math.max(setGoal.min, (current?.done ?? 0) + 1)} max={setGoal.max}
+              defaultValue={current?.auto_target ?? current?.target ?? readyTarget} required disabled={busy}/>
+            <button className="btn btn-primary" disabled={busy}>{copy.saveTargetButton}</button>
+            <button type="button" className="btn btn-text" disabled={busy} onClick={closeEditor}>{copy.cancelTargetButton}</button>
           </form>}
           <div id="liveActions" className="live-actions">
-            {cloud && !current ? <form className="url-row set-target-form" onSubmit={event => submitTarget(event, 'add')}>
-              <label htmlFor="setTargetInput">{copy.setTargetLabel}</label>
-              <input id="setTargetInput" className="control" name="target" type="number" min={setGoal.min} max={setGoal.max} value={targetDraft} onChange={event => setNextTarget(event.target.value)} required/>
-              <button ref={startPause} className="btn btn-primary" disabled={busy || remaining === 0}>{copy.startSet}</button>
-            </form> : <button ref={startPause} id={active ? 'queuePause' : 'queueStart'} className="btn btn-primary" disabled={busy || !current || (!active && !connected)} onClick={() => active ? queue('pause') : queue('start', {manual:true})}>{active ? copy.pauseSet : current?.mode === 'free' || current?.started || current?.done ? copy.resumeSet : copy.startSet}</button>}
+            {waitingForCamera ? <a ref={startPause} className="btn btn-primary set-open-camera" href={cameraLink} target="_blank" rel="noopener">{copy.openCamera}</a>
+              : cloud && !current ? <button ref={startPause} id="queueStart" className="btn btn-primary" disabled={busy || editingTarget || remaining === 0}
+                onClick={()=>queue('add', {target:readyTarget, autoContinue:autoStart})}>{copy.startSet}</button>
+              : <button ref={startPause} id={active ? 'queuePause' : 'queueStart'} className="btn btn-primary"
+                disabled={busy || !current || (!active && !connected)} onClick={() => active ? queue('pause') : queue('start', {manual:true})}>
+                {active ? copy.pauseSet : mode === 'Paused' || current?.mode === 'free' || current?.started || current?.done ? copy.resumeSet : copy.startSet}
+              </button>}
             {!cloud && <><span className="rep-control" data-tooltip={copy.undoTooltip}><button ref={minus} id="repMinus" className="btn btn-secondary" disabled={busy || !current?.can_undo_rep} aria-label={copy.undoOneRep} onClick={() => adjust(-1)}>{copy.decrementButtonGlyph}</button></span>
             <span className="rep-control" data-tooltip={copy.addTooltip}><button ref={plus} id="repPlus" className="btn btn-secondary" disabled={busy || !active || !current} aria-label={copy.addOneRep} onClick={() => adjust(1)}>{copy.incrementButtonGlyph}</button></span></>}
             {cloud && current?.mode === 'free' && <button className="btn btn-secondary" disabled={busy} onClick={() => queue('end')}>{copy.endFreeSet}</button>}
@@ -97,17 +133,27 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
             <span>{copy.autoSetOption}</span>
             {autoStart && <small>{copy.autoSetStops}</small>}
           </label>}
-          {cloud && current?.auto_target && <p className="hint">{copy.autoSetActive}</p>}
           <p role="status" className="hint">{error}</p>
         </section>}
         {cloud && !focus && <div className="live-today">
           <div className="live-owed-inline"><strong>{stats?.owed_squats ?? copy.emptyValue}</strong> {copy.squatsOwed}</div>
           {dailyLimit}
-          {setsLeft != null && <p className="hint">{copy.autoSetCount(setsLeft)}</p>}
-          {(stats?.stream_status === 'live' && stats.completed_squats != null || stats?.last_stream_completed != null) && <dl className="live-stream-summary">
-            {stats?.stream_status === 'live' && stats.completed_squats != null && <div><dt>{copy.completed}</dt><dd>{stats.completed_squats}</dd></div>}
-            {stats?.last_stream_completed != null && <div><dt>{copy.lastStream}</dt><dd>{stats.last_stream_completed}</dd></div>}
-          </dl>}
+          {(history || setsLeft != null || liveCompleted != null || stats?.last_stream_completed != null) &&
+            <>
+              <button type="button" className="live-stats" aria-expanded={showStats} aria-controls="live-stream-summary"
+                onClick={()=>setShowStats(value=>!value)}>
+                {copy.statistics}
+                <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/>
+                </svg>
+              </button>
+              <div className="live-stream-summary" id="live-stream-summary" hidden={!showStats}>
+                {showStats && history}
+                {setsLeft != null && <span>{copy.autoSetCount(setsLeft)}</span>}
+                {liveCompleted != null && <span>{copy.completed} <strong>{liveCompleted}</strong></span>}
+                {stats?.last_stream_completed != null && <span>{copy.lastStream} <strong>{stats.last_stream_completed}</strong></span>}
+              </div>
+            </>}
         </div>}
         {!focus && demo && <button className="btn btn-text" onClick={()=>setDemoOpen(!demoOpen)}>
           {demoOpen ? 'Back to current set' : 'Try a demo set'}
@@ -128,7 +174,7 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
         {interactions}
         {!data.streamerSets && <section className="queue-sidebar"><h3>{copy.queueTitle}{upcoming.length > 0 && <span className="badge">{upcoming.length}</span>}</h3>
           <div id="queueItems">{upcoming.length ? upcoming.map(item => <div className="queue-row" key={item.id}><div>{item.viewer}<small>{item.title}</small></div><strong>{item.target}{copy.targetSuffix}</strong></div>) : copy.queueEmpty}</div>
-          {(!cloud || (current && !current.mode)) && <form className="url-row" onSubmit={event => submitTarget(event, 'add')}><input className="control" name="target" aria-label={copy.setSize} type="number" min="1" max={cloud ? 500 : 100} defaultValue="10" required/><button className="btn btn-secondary" disabled={busy}>{cloud ? copy.startSet : copy.addSet}</button></form>}
+          {(!cloud || (current && !current.mode)) && <form className="url-row" onSubmit={addQueuedSet}><input className="control" name="target" aria-label={copy.setSize} type="number" min="1" max={cloud ? 500 : 100} defaultValue="10" required/><button className="btn btn-secondary" disabled={busy}>{cloud ? copy.startSet : copy.addSet}</button></form>}
         </section>}
         {!cloud && <a href={overlayLink} target="_blank" rel="noopener">{copy.openObsOverlay}</a>}
       </aside>

@@ -6,6 +6,7 @@ import threading
 import unittest
 from contextlib import closing
 from dataclasses import replace
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import Mock, patch
@@ -106,6 +107,32 @@ class CloudTests(unittest.TestCase):
             return
         self.assertEqual(len(cookies), 1)
         return cookies[0].split(';')[0].split('=', 1)[1]
+
+    def test_history_years_are_channel_local_and_match_month_activity(self):
+        def history(year, account=None):
+            status, data, _ = self.call('/api/studio/history', 'POST', account or self.a, {'year':year})
+            self.assertEqual(status, 200)
+            return json.loads(data)
+
+        self.assertEqual(history(2026)['years'], [])
+        self.assertEqual(self.call('/api/studio/history', 'POST', self.a, {'year':0})[0], 400)
+        midnight = datetime(2027, 1, 1, 8, tzinfo=timezone.utc).timestamp()
+        with self.store.connection() as db:
+            db.execute("INSERT OR REPLACE INTO broadcaster_rep_limits VALUES ('11',100,'America/Los_Angeles')")
+            db.execute("INSERT INTO broadcaster_rep_log VALUES ('11',?,1)", (midnight - .5,))
+            db.execute("INSERT INTO broadcaster_rep_log VALUES ('11',?,128)", (midnight,))
+            db.execute("INSERT INTO event_receipts VALUES ('11','fries','fries',-1,?)",
+                       (datetime(2024, 3, 1, 1, tzinfo=timezone.utc).timestamp(),))
+            db.execute("INSERT INTO event_receipts VALUES ('11','noop','noop',0,?)",
+                       (datetime(2025, 4, 1, tzinfo=timezone.utc).timestamp(),))
+            db.execute("INSERT INTO stream_sessions(user_id,stream_id,started) VALUES ('11','s','2024-01-01T00:00:00Z')")
+        a = history(2026)
+        self.assertEqual(a['years'], [2027,2026,2024,2023])
+        self.assertEqual(a['months'][11]['completed'], 1)
+        self.assertEqual(history(2027)['months'][0]['completed'], 128)
+        self.assertEqual(history(2024)['months'][1]['forgiven'], 1)
+        self.assertEqual(history(2023)['months'][11]['streams'], 1)
+        self.assertEqual(history(2026, account=self.b)['years'], [])
 
     def test_public_signup_isolates_channels(self):
         self.production()

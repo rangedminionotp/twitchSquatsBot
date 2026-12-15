@@ -8,7 +8,7 @@ export default {
   timezoneButton: 'Use my local time zone',
   saveButton: 'Save',
   savedStatus: 'Daily rep limit saved.',
-  completedStatus: count => `${count} done today · No limit`,
-  limitedStatus: (count, limit) => `${count} / ${limit} done today`,
+  completedStatus: count => `Today · ${count} · No limit`,
+  limitedStatus: (count, limit) => `Today · ${count}/${limit}`,
   reachedStatus: 'Daily limit reached.',
 };

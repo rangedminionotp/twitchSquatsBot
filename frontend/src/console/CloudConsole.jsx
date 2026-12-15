@@ -14,14 +14,15 @@ import {StreamlabsSetup} from './StreamlabsSetup.jsx';
 import {InteractionChallenges} from './InteractionChallenges.jsx';
 import {SetupGuide} from './SetupGuide.jsx';
 import {setupProgress} from './setupProgress.js';
-const showInteractiveChallenges = false;
+import {Wrapped} from './Wrapped.jsx';
 
 const {sections} = copy;
+const showInteractiveChallenges = false;
 
 export function CloudConsole() {
   const {page, navigate} = useConsoleNavigation(cloudLinks.console, sections);
   const [previewing, setPreviewing] = useState(false);
-  const {snapshot, error, busy, mutate, refresh, loadRewards} = useCloudConsole(page === 'integrations' || previewing);
+  const {snapshot, error, busy, mutate, refresh, loadRewards, loadHistory} = useCloudConsole(page === 'integrations' || previewing);
   const [focus, setFocus] = useState(false);
   const [completedDemo, setCompletedDemo] = useState(null);
   const [overlayCopyStatus, setOverlayCopyStatus] = useState('');
@@ -92,6 +93,7 @@ export function CloudConsole() {
       guide={snapshot.studio && <SetupGuide key={accountId} snapshot={snapshot} busy={busy} mutate={mutate} saveDaily={saveDaily} error={error}
         rewardEditor={rewardEditor} setPreviewing={setPreviewing}
         navigate={navigateFromDemo} onCopy={copyOverlay} copyStatus={overlayCopyStatus}/>}
+      history={snapshot.studio && <Wrapped key={accountId} login={snapshot.user.login} loadHistory={loadHistory}/>}
       interactions={showInteractiveChallenges && snapshot.interactions && <InteractionChallenges key={accountId} data={snapshot.interactions}
         listening={snapshot.event_listener?.enabled} busy={busy} error={error} mutate={mutate} loadRewards={loadRewards}/>}
       dailyLimit={snapshot.daily_reps && <DailyRepLimit key={accountId} daily={snapshot.daily_reps} busy={busy} error={error}

@@ -5,7 +5,7 @@ import {cloudOverlayData, localOverlayData} from '../src/overlay/data.js';
 import {broadcastData, hasNewRep, newSupport, showSupporters} from '../src/overlay/broadcastData.js';
 import {progressPayload, viewerData} from '../src/viewer/data.js';
 import {sessionSupportData} from '../src/console/data.js';
-import {channelRewardRules, cloudConsoleData} from '../src/console/cloudConsoleData.js';
+import {channelRewardRules, cloudConsoleData, groupRewardRules} from '../src/console/cloudConsoleData.js';
 
 import {editableRules, bonusDraft, bonusPreview, rulePreview} from '../../static/cloud/rewardMath.mjs';
 import {homeDemo} from '../../static/cloud/resourceProvider/homeDemo.js';
@@ -93,6 +93,22 @@ test('channel setup lists configured reward amounts and respects paid and points
     [['sub',5], ['bits',10], ['points',2], ['fries',-1]]);
   assert.deepEqual(channelRewardRules({...rules, trigger_mode:'paid'}).map(rule => rule.kind), ['sub', 'bits', 'fries']);
   assert.deepEqual(channelRewardRules({...rules, trigger_mode:'points'}).map(rule => rule.kind), ['points', 'fries']);
+});
+
+test('viewer summary shows one total per Cheer while editing keeps the original rates', () => {
+  const rules = {bits_unit:500, bits_reps:10, bits_bundle_unit:1000, bits_bundle_reps:30};
+  const summary = values => groupRewardRules(channelRewardRules(values))[0]
+    .map(({unit,reps,nested}) => [unit,reps,nested]);
+  const expected = [[500,10,false],[1000,30,true]];
+  assert.deepEqual(summary(rules),expected);
+  const additive = editableRules(rules);
+  assert.deepEqual(summary(additive),expected);
+  assert.deepEqual(groupRewardRules(channelRewardRules(additive),true)[0].map(r=>r.reps),[10,10]);
+  const extras = [{kind:'bits',unit:1000,reps:2,enabled:true},
+    {kind:'bits',unit:1500,reps:4,enabled:true},{kind:'bits',unit:500,reps:9,enabled:false}];
+  assert.deepEqual(summary({...rules,bonuses:extras}),[[500,10,false],[1000,32,true],[1500,46,true]]);
+  assert.deepEqual(summary({...rules,bits_enabled:false}),[[1000,30,false]]);
+  assert.deepEqual(summary({...additive,bits_enabled:false}),[[1000,10,false]]);
 });
 
 test('reward switches hide paused rules and allow a standalone larger Bits tier', () => {

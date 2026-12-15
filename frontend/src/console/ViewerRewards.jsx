@@ -67,10 +67,13 @@ export function ViewerRewards({editor, onClose}) {
     <form onSubmit={save}>
     {rewards.length ? <table className="channel-reward-rules" aria-label={copy.title}>
       <thead><tr><th scope="col">{copy.viewerAction}</th><th scope="col">{copy.squats}</th></tr></thead>
-      {groupRewardRules(rewards).map(group => <tbody key={group[0].id}>
-        {group.map(rule => <tr key={rule.id} data-kind={rule.kind}>
-          <th scope="row"><span className="reward-rule-action"><RewardIcon kind={rule.kind}/>{copy.rewardLabels[rule.kind](rule)}</span></th>
-          <td>{rule.bonus ? copy.bonusAmount(rule.reps) : editing ? <><span aria-hidden="true">{rule.reps < 0 ? '−' : '+'} </span><input className="control reward-rate-input" type="number" required
+      {groupRewardRules(rewards, editing).map(group => <tbody key={group[0].id}>
+        {group.map(rule => <tr key={rule.id} data-kind={rule.kind} className={rule.nested ? 'cheer-tier' : undefined}>
+          <th scope="row"><span className="reward-rule-action">
+            {!rule.nested && <RewardIcon kind={rule.kind}/>}
+            {rule.total ? copy.atOnce(copy.rewardLabels.bits(rule)) : copy.rewardLabels[rule.kind](rule)}
+          </span></th>
+          <td>{rule.total ? copy.totalAmount(rule.reps) : rule.bonus ? copy.bonusAmount(rule.reps) : editing ? <><span aria-hidden="true">{rule.reps < 0 ? '−' : '+'} </span><input className="control reward-rate-input" type="number" required
             aria-label={copy.amountLabel(copy.rewardLabels[rule.kind](rule))}
             min={['sub','gift','bits'].includes(rule.kind) ? 0 : 1} max={100000} step={1} disabled={busy}
             value={amounts[rule.id] ?? Math.abs(rule.reps)}

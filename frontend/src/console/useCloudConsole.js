@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 
 async function request(path, payload, csrf) {
   const controller = new AbortController();
@@ -64,5 +64,8 @@ export function useCloudConsole(includeOverlay = false) {
       setBusy(false);
     }
   }
-  return {snapshot, error, busy, mutate, refresh, loadRewards: () => request('/api/rewards')};
+  // Reading a report shouldn't lock live controls or trigger another console refresh.
+  const csrf = snapshot?.csrf;
+  const loadHistory = useCallback(year => request('/api/studio/history', {year}, csrf), [csrf]);
+  return {snapshot, error, busy, mutate, refresh, loadHistory, loadRewards: () => request('/api/rewards')};
 }

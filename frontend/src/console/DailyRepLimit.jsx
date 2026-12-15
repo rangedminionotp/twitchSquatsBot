@@ -2,6 +2,7 @@ import {useEffect, useState} from 'react';
 import copy from '../resourceProvider/DailyRepLimit.js';
 import {dailyTimeZoneLabel} from './cloudConsoleData.js';
 import {dailyLimitAnchor} from '../navigation.js';
+import {EditPencil} from './EditPencil.jsx';
 
 export function DailyRepLimit({daily, busy, onSave, error}) {
   const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -28,8 +29,10 @@ export function DailyRepLimit({daily, busy, onSave, error}) {
 
   return <div className="daily-limit-inline" id={dailyLimitAnchor.slice(1)}>
     <div className="daily-limit-summary">
-      <span>{count}</span>
-      <button type="button" className="btn btn-secondary" aria-expanded={editing} aria-controls="daily-limit-form" onClick={() => setEditing(value => !value)}>{copy.editButton}</button>
+      <button type="button" className="edit-daily-limit" aria-label={`${count}, ${copy.editButton}`}
+        aria-expanded={editing} aria-controls="daily-limit-form" onClick={() => setEditing(value => !value)}>
+        {count} <EditPencil/>
+      </button>
     </div>
     {daily.remaining === 0 && <p className="hint" role="status">{copy.reachedStatus}</p>}
     <form id="daily-limit-form" hidden={!editing} onSubmit={save} className="stack daily-limit-form">
