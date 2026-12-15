@@ -64,6 +64,19 @@ class Challenges:
         return db.execute('INSERT INTO challenges(user_id,event_key,viewer,target) VALUES(?,?,?,?)',
                           (uid,'free:'+secrets.token_urlsafe(32),'Free capture',target)).lastrowid
 
+    def _create_run(self, db, uid, free_target, auto_continue):
+        challenge = db.execute("SELECT seq FROM challenges WHERE user_id=? AND done<target AND event_key NOT LIKE 'free:%' ORDER BY seq LIMIT 1",
+                               (uid,)).fetchone()
+        if free_target is not None:
+            target = daily_set_target(free_target, self.daily.snapshot(db, uid, self.clock())['remaining']) if auto_continue else free_target
+            challenge = {'seq':self.insert_free(db, uid, target)}
+        if not challenge:
+            raise ChallengeConflict('No queued challenge. Wait for a matching redemption.')
+        run_id = secrets.token_urlsafe(32)
+        db.execute("INSERT INTO capture_runs(id,user_id,challenge_seq,status,auto_target) VALUES(?,?,?,'active',?)",
+                   (run_id,uid,challenge['seq'],free_target if auto_continue else None))
+        return run_id
+
     def start(self, uid, request_id, free_target=None, auto_continue=False):
         self.identifier(request_id)
         if type(auto_continue) is not bool or (auto_continue and free_target is None):
@@ -85,16 +98,7 @@ class Challenges:
                 run_id = run['id']
                 db.execute("UPDATE capture_runs SET status='active' WHERE id=?",(run_id,))
             else:
-                challenge = db.execute("SELECT seq FROM challenges WHERE user_id=? AND done<target AND event_key NOT LIKE 'free:%' ORDER BY seq LIMIT 1",
-                                       (uid,)).fetchone()
-                if free_target is not None:
-                    target = daily_set_target(free_target, self.daily.snapshot(db, uid, self.clock())['remaining']) if auto_continue else free_target
-                    challenge = {'seq':self.insert_free(db, uid, target)}
-                if not challenge:
-                    raise ChallengeConflict('No queued challenge. Wait for a matching redemption.')
-                run_id = secrets.token_urlsafe(32)
-                db.execute("INSERT INTO capture_runs(id,user_id,challenge_seq,status,auto_target) VALUES(?,?,?,'active',?)",
-                           (run_id,uid,challenge['seq'],free_target if auto_continue else None))
+                run_id = self._create_run(db, uid, free_target, auto_continue)
             db.execute('INSERT INTO capture_commands VALUES(?,?,?)',(uid,request_id,run_id))
             return self.snapshot(db,uid,run_id)
 
@@ -139,18 +143,57 @@ class Challenges:
         self.identifier(run_id); self.identifier(page_id)
         with self.store.connection() as db:
             db.execute('BEGIN IMMEDIATE')
-            run = db.execute('SELECT * FROM capture_runs WHERE user_id=? AND id=?',(uid,run_id)).fetchone()
-            if not run or run['status'] != 'active':
-                raise ChallengeConflict('Start or resume this challenge first.')
-            now = self.clock()
-            if self.daily.snapshot(db, uid, now)['remaining'] == 0:
-                raise DailyLimitReached('Daily rep limit reached. Try again after local midnight.')
-            if run['lease_until'] > now and run['page_id'] != page_id:
-                raise ChallengeConflict('Another camera page owns this challenge. Close it and wait 15 seconds.')
-            lease = run['lease'] if run['page_id'] == page_id and run['lease_until'] > now else secrets.token_urlsafe(32)
-            db.execute('UPDATE capture_runs SET page_id=?,lease=?,lease_until=? WHERE id=?',
-                       (page_id,lease,now+15,run_id))
-            return {'run':self.snapshot(db,uid,run_id),'lease':lease,'lease_seconds':15}
+            return self._claim(db, uid, run_id, page_id)
+
+    def begin_capture(self, uid, request_id, page_id, run_id, target, auto_continue, queue_seq):
+        """Start the selected set or resume exactly the paused set shown by Camera."""
+        self.identifier(request_id)
+        self.identifier(page_id)
+        if sum(value is not None for value in (run_id, target, queue_seq)) != 1:
+            raise ValueError('Select one set to capture.')
+        if type(auto_continue) is not bool or (auto_continue and target is None):
+            raise ValueError('Invalid automatic set mode.')
+        if run_id is not None:
+            self.identifier(run_id)
+        if target is not None:
+            validate_free_target(target)
+        if queue_seq is not None and (type(queue_seq) is not int or queue_seq < 1):
+            raise ValueError('Invalid queued set.')
+
+        # Serialize against Live control. A failed lease must also roll back the start.
+        with self.store.connection(notify_uid=uid) as db:
+            db.execute('BEGIN IMMEDIATE')
+            prior = db.execute('SELECT run_id FROM capture_commands WHERE user_id=? AND request_id=?',
+                               (uid, request_id)).fetchone()
+            if prior:
+                return self._claim(db, uid, prior['run_id'], page_id)
+            current = self.snapshot(db, uid)
+            if run_id is not None:
+                if not current or current['id'] != run_id or current['status'] != 'paused':
+                    raise ChallengeConflict('The paused set changed. Check the current set and try again.')
+                db.execute("UPDATE capture_runs SET status='active' WHERE id=?", (run_id,))
+            else:
+                if current:
+                    raise ChallengeConflict('A set already started. Check the current set and try again.')
+                run_id = self._create_run(db, uid, target, auto_continue)
+                if queue_seq is not None and self.snapshot(db, uid, run_id)['seq'] != queue_seq:
+                    raise ChallengeConflict('The queued set changed. Check the current set and try again.')
+            db.execute('INSERT INTO capture_commands VALUES(?,?,?)', (uid, request_id, run_id))
+            return self._claim(db, uid, run_id, page_id)
+
+    def _claim(self, db, uid, run_id, page_id):
+        run = db.execute('SELECT * FROM capture_runs WHERE user_id=? AND id=?',(uid,run_id)).fetchone()
+        if not run or run['status'] != 'active':
+            raise ChallengeConflict('Start or resume this challenge first.')
+        now = self.clock()
+        if self.daily.snapshot(db, uid, now)['remaining'] == 0:
+            raise DailyLimitReached('Daily rep limit reached. Try again after local midnight.')
+        if run['lease_until'] > now and run['page_id'] != page_id:
+            raise ChallengeConflict('Another camera page owns this challenge. Close it and wait 15 seconds.')
+        lease = run['lease'] if run['page_id'] == page_id and run['lease_until'] > now else secrets.token_urlsafe(32)
+        db.execute('UPDATE capture_runs SET page_id=?,lease=?,lease_until=? WHERE id=?',
+                   (page_id,lease,now+15,run_id))
+        return {'run':self.snapshot(db,uid,run_id),'lease':lease,'lease_seconds':15}
 
     def progress(self, uid, run_id, lease, count):
         self.identifier(run_id); self.identifier(lease)

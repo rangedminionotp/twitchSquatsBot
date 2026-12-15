@@ -15,8 +15,12 @@
 .cloud-studio :is(#status, #recovery p, dialog p) { margin-block:1em; }
 .cloud-studio .stage > video { position:absolute; inset:0; width:100%; height:100%; }
 .cloud-studio .studio-guide { inset:8% 28%; }
-.cloud-studio .studio-empty button { background:#281e39; color:white; border-color:transparent; }
-.cloud-studio:not(.clean) .camera-tracking-status { min-height:46px; }
+.cloud-studio #setOptions { display:flex; gap:10px 18px; margin-inline-end:6px; font-size:14px; }
+.cloud-studio #setOptions label { display:flex; align-items:center; gap:8px; }
+.cloud-studio #setTarget {
+  width:76px; min-height:40px; padding:6px 10px; color:inherit;
+  background:#19181e; border:1px solid #49454f; border-radius:7px;
+}
 .cloud-studio #recovery { border:1px solid #f2b55f; padding:16px; border-radius:8px; }
 .cloud-studio #pending { overflow-wrap:anywhere; }
 .cloud-studio #show {
@@ -29,4 +33,54 @@
 }
 @media (hover:hover) {
   .cloud-studio .stage.studio-active ~ #show.idle:hover { opacity:1; pointer-events:auto; }
+}
+
+.stage .sky,.sky>*{position:absolute;inset:0;pointer-events:none}
+.stage .sky{background:linear-gradient(#8173a3,#c5a5c5 64%,#dfbcc4)}
+.sky .sun{inset:9% 8% auto auto;aspect-ratio:1;width:9%;border-radius:50%;background:#ffdeab}
+.sky .ridge{background:#786b91;clip-path:polygon(0 38%,14% 58%,32% 25%,45% 61%,60% 45%,76% 54%,87% 37%,100% 58%,100% 100%,0 100%)}
+.sky .near{background:#4c4667;clip-path:polygon(0 61%,14% 81%,26% 60%,45% 79%,74% 72%,85% 57%,100% 78%,100% 100%,0 100%)}
+.count-row,#progress,.settings-actions{display:flex;align-items:center}
+.count-row{gap:16px;flex-wrap:wrap;padding:20px 2px}
+#progress{gap:12px;flex-wrap:wrap;row-gap:3px}
+#count{font-size:clamp(1.25rem,2.3vw,1.625rem);line-height:1.25;font-weight:700;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+#state{color:#c3bbd2;font-size:1rem}
+#state:before{content:"\00b7"}
+#state:empty{display:none}
+#state.tracking{color:#85debe}
+#capture{margin-left:auto}
+#capture{min-height:46px;padding:10px 20px;border-radius:9px}
+#capture:hover{background:#ddcaff}
+#capture:active{background:#c1a0ef}
+.settings-actions{margin-top:22px;padding-top:18px;border-top:1px solid #423d4b;gap:12px;flex-wrap:wrap}
+.settings-actions #stop{color:#ffaeb8}
+#hide,#hideTip,#returnHint{background:#221b34db;color:#fff}
+#hide{position:absolute;top:14px;right:16px;display:grid;place-items:center;width:40px;padding:0;border:1px solid #f5efff36;border-radius:9px}
+#hide:focus-visible{outline-color:white}
+#hide:hover{background:#292039}
+#hideTip{position:absolute;top:62px;right:16px;opacity:0;pointer-events:none;padding:6px 10px;font-size:.875rem;border-radius:6px}
+#hide:is(:hover,:focus-visible)+#hideTip{opacity:1}
+body.clean #hide,body.clean #hideTip{display:none}
+body.clean .camera-studio .stage{height:100%;border-radius:0}
+#returnHint{position:fixed;bottom:8%;left:50%;transform:translateX(-50%);padding:9px 15px;border-radius:8px;white-space:nowrap}
+
+.cloud-studio #status:empty, .stage:not(.studio-active) #hide, .stage:not(.studio-active) #hideTip { display:none; }
+.cloud-studio #hint { color:#ffc77b; font-size:14px; }
+.cloud-studio #state { display:flex; gap:10px; align-items:center; }
+.cloud-studio #state:empty { display:none; }
+.cloud-studio #state::before { margin-right:0; }
+.cloud-studio .studio-empty { flex-direction:column; gap:16px; }
+.studio-empty .sky { z-index:-1; }
+.cloud-studio .studio-empty img { height:62%; width:auto; max-width:80%; object-fit:contain; }
+.camera-label { position:absolute; left:16px; top:16px; background:#221b34cf; color:white; padding:6px 10px; border-radius:6px; font-size:14px; }
+.cloud-studio .studio-empty #start { color:white; background:#281e39; border-color:transparent; }
+@media(max-width:620px) {
+  #hide { top:8px; right:8px; }
+  #hideTip { top:56px; right:8px; }
+  .count-row { padding:16px 0; gap:12px 6px; }
+  #capture { min-height:44px; padding:9px 12px; font-size:.875rem; }
+  #count { font-size:1.125rem; }
+  .cloud-studio #state { font-size:.875rem; gap:6px; }
+  #progress { gap:6px; }
+  .settings-actions button { width:100%; }
 }

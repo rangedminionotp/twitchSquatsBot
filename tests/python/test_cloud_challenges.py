@@ -39,6 +39,23 @@ class ChallengeTests(unittest.TestCase):
     def progress(self, count):
         return self.service.progress('11',self.run,self.lease,count)
 
+    def test_camera_begin_checks_queue_and_does_not_replace_a_changed_set(self):
+        self.progress(3)
+        seq = self.store.queue('11')[0]['seq']
+        with self.assertRaises(ChallengeConflict):
+            self.service.begin_capture('11', 'queue', 'cam', None, None, False, seq + 1)
+        self.assertIsNone(self.service.state('11'))
+        run = self.service.begin_capture('11', 'queue', 'cam', None, None, False, seq)['run']
+        self.assertEqual(run['seq'], seq)
+        self.service.pause('11', run['id'])
+        with self.assertRaises(ChallengeConflict):
+            self.service.begin_capture('11', 'resume-old', 'cam', self.run, None, False, None)
+        self.assertEqual(self.service.state('11')['status'], 'paused')
+        self.service.daily.save('11', 3, 'UTC')
+        with self.assertRaises(DailyLimitReached):
+            self.service.begin_capture('11', 'resume', 'cam', run['id'], None, False, None)
+        self.assertEqual(self.service.state('11')['status'], 'paused')
+
     def test_resize_free_set_preserves_progress_and_active_camera_lease(self):
         run = self.service.start('22', 'free-set', 10)
         lease = self.service.claim('22', run['id'], 'camera')['lease']

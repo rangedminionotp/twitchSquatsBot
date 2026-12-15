@@ -506,6 +506,33 @@ class CloudTests(unittest.TestCase):
                     repo.receive('11', source, revision, key, amount, 'USD')
         self.assertEqual(self.store.profile('11')['owed'], 20 + 2 * (2 + 0 + 10))
 
+    def test_camera_start_pause_and_resume_http(self):
+        self.store.set_owed('11', 20)
+        def post(path, body, status=200):
+            code, raw, _ = self.call('/api/' + path, 'POST', self.a, body)
+            self.assertEqual(code, status, raw)
+            return json.loads(raw)
+
+        post('daily-reps', dict(limit=100, timezone='UTC'))
+        start = dict(request_id='new', page_id='cam', target=10, auto_continue=True, run_id=None, queue_seq=None)
+        first = post('capture/begin', start)
+        run_id = first['run']['id']
+        self.assertEqual(post('capture/begin', start)['lease'], first['lease'])
+        post('capture/begin', dict(start, request_id='second'), 409)
+        report = dict(run_id=run_id, lease=first['lease'], count=6)
+        post('capture/progress', report)
+        post('challenge/pause', dict(run_id=run_id))
+        post('capture/begin', start, 409)
+        resume = dict(start, request_id='resume', target=None, auto_continue=False, run_id=run_id)
+        self.assertEqual(self.call('/api/capture/begin', 'POST', self.b, resume)[0], 409)
+        resumed = post('capture/begin', resume)
+        self.assertEqual([resumed['run'][k] for k in ('id','done','accepted','target','auto_target','status')],
+                         [run_id, 6, 6, 10, 10, 'active'])
+        self.assertEqual(self.store.profile('11')['owed'], 14)
+        post('capture/progress', dict(report, count=7), 409)
+        post('capture/progress', dict(report, count=7, lease=resumed['lease']))
+        self.assertEqual(self.store.profile('11')['owed'], 13)
+
     def test_free_capture_donation_and_delete_http(self):
         status,raw,_=self.call('/api/capture/free','POST',self.a,{'request_id':'free','target':2})
         self.assertEqual(status,200);run=json.loads(raw)['challenge']['id']
@@ -552,7 +579,11 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.call('/camera')[0],303)
         status, body, headers = self.call('/camera',token=self.a)
         self.assertEqual(status,200)
-        self.assertIn(b'Capture challenge',body)
+        self.assertIn(b'Start counting',body)
+        self.assertIn(b'Hide controls (H)',body)
+        self.assertIn(b'Preview without counting',body.split(b'<dialog id="cameraSettings"')[1])
+        self.assertNotIn(b'Stream output',body)
+        self.assertNotIn(b'Simulate 1 rep',body)
         self.assertIn(b'Camera Studio',body)
         self.assertIn(b'id="account-topbar-root" class="shell react-console"',body)
         self.assertIn(b'src="/assets/react/app.js"',body)

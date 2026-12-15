@@ -78,6 +78,8 @@ def register_core_actions(actions, settings, store, challenges, donations, commu
     ok('/api/donations', lambda uid, source, settings: {'donations': donations.save(uid, source, settings)},
        accepts=lambda payload: payload.keys() == {'source', 'settings'} and isinstance(payload['settings'], dict))
     ok('/api/challenge/pause', lambda uid, run_id: {'challenge': challenges.pause(uid, run_id)}, fields=('run_id',))
+    ok('/api/capture/begin', challenges.begin_capture,
+       fields=('request_id', 'page_id', 'run_id', 'target', 'auto_continue', 'queue_seq'))
     ok('/api/capture/claim', challenges.claim, fields=('run_id', 'page_id'))
     ok('/api/capture/progress', challenges.progress, fields=('run_id', 'lease', 'count'))
     actions.add('/api/listener', listener, fields=('enabled',))

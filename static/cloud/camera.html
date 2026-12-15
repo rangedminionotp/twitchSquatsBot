@@ -25,24 +25,37 @@
     <div class="stage">
       <video id="video" autoplay muted playsinline></video>
       <div class="studio-guide" aria-hidden="true"></div>
+      <button id="hide" aria-label="{{hideLabel}}" aria-keyshortcuts="H" aria-describedby="hideTip">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 9V5a1 1 0 0 1 1-1h4m6 0h4a1 1 0 0 1 1 1v4m0 6v4a1 1 0 0 1-1 1h-4m-6 0H5a1 1 0 0 1-1-1v-4"/>
+        </svg>
+      </button>
+      <span id="hideTip" role="tooltip">{{hideTip}}</span>
       <div class="studio-empty" id="cameraEmpty">
+        <div class="sky" aria-hidden="true"><div class="sun"></div><div class="ridge"></div><div class="ridge near"></div></div>
         <img src="/static/control/squat-cat-original.svg" alt="">
-        <div><h2>{{emptyTitle}}</h2><p>{{emptyDescription}}</p><button id="start" disabled>{{startButton}}</button></div>
+        <span class="camera-label">{{emptyTitle}}</span>
+        <button id="start" class="studio-primary" disabled>{{startButton}}</button>
       </div>
     </div>
     <div id="controls">
-      <div class="studio-row studio-toolbar"><span id="account">{{accountPlaceholder}}</span><button id="stop" disabled>{{stopButton}}</button></div>
-      <div class="camera-tracking-status"><strong id="hint">{{emptyTitle}}</strong><span id="progress"></span></div>
-      <div class="studio-row studio-toolbar"><button id="capture" disabled>{{captureButton}}</button><button id="webcam" disabled>{{webcamButton}}</button></div>
+      <div class="count-row">
+        <div id="progress" role="status" aria-atomic="true"><strong id="count"></strong><span id="state"></span></div>
+        <div id="setOptions" hidden>
+          <label>{{targetLabel}} <input id="setTarget" type="number" step="1" required></label>
+          <label id="autoOption" hidden><input id="autoContinue" type="checkbox"> {{autoLabel}}</label>
+        </div>
+        <button id="capture" class="studio-primary" disabled>{{captureButton}}</button>
+      </div>
+      <div id="hint" hidden></div>
       <p id="status" role="status">{{sessionPlaceholder}}</p>
       <section id="recovery" hidden>
         <h2>{{recoveryTitle}}</h2><p id="pending"></p>
         <button id="retry">{{retryButton}}</button><button id="apply">{{applyButton}}</button>
         <button id="discard">{{discardButton}}</button>
       </section>
-      <div class="studio-row studio-output"><div><strong>{{outputTitle}}</strong><small>{{outputDescription}}</small></div>
-        <button type="button" class="studio-primary" id="streamlabs">{{outputButton}}</button></div>
     </div>
+    <div id="returnHint" role="status" hidden>{{returnHint}}</div>
     <button id="show" type="button" aria-keyshortcuts="Escape H" hidden>{{showControlsButton}}</button>
   </main>
   <dialog id="cameraSettings" aria-labelledby="cameraSettingsTitle">
@@ -50,11 +63,10 @@
     <label for="devices">{{deviceLabel}}</label><select id="devices"><option value="">{{devicePlaceholder}}</option></select>
     <label><input type="checkbox" id="mirror" checked> {{mirrorLabel}}</label>
     <label><input type="checkbox" id="guide" checked> {{guideLabel}}</label>
-  </dialog>
-  <dialog id="studioOutput" aria-labelledby="studioOutputTitle">
-    <div class="studio-row"><h2 id="studioOutputTitle">{{outputDialogTitle}}</h2><form method="dialog"><button aria-label="{{closeOutputLabel}}">{{closeGlyph}}</button></form></div>
-    <p>{{outputInstructions}}</p>
-    <button id="hide" type="button">{{cleanViewButton}}</button>
+    <div class="settings-actions">
+      <button id="webcam" disabled>{{webcamButton}}</button>
+      <button id="stop" disabled>{{stopButton}}</button>
+    </div>
     <p><a href="/dashboard#integrations">{{overlayLink}}</a></p>
   </dialog>
 </div>

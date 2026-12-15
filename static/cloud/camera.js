@@ -9,6 +9,7 @@ const pageId = crypto.randomUUID();
 let uid = '', csrf = '', outbox, stream, model, run, lease = '', until = 0;
 let mode = 'webcam', busy = false, generation = 0, lastFrame = -1, lastInference = 0;
 let storageOk = true, dailyRemaining = null;
+let queued, goal, completed;
 let feedKey = '', stopFeed;
 
 function syncCameraFeed(url) {
@@ -29,15 +30,16 @@ function syncCameraFeed(url) {
 function message(text) { $('status').textContent = text; }
 function halt(text) {
   generation++; mode='webcam'; lease=''; until=0; detector.reset();
-  $('hint').textContent = stream ? 'Webcam · not counting' : 'Camera off';
-  if (text) message(text);
+  $('hint').hidden=true;
+  if (text!==undefined) message(text);
 }
 function stop() {
   stopFeed?.();
   stopFeed = undefined;
-  halt('Camera off. Saved progress is retained.');
+  halt('');
+  if ($('controls').hidden) setVideoOnly(false);
   stream?.getTracks().forEach(track=>track.stop()); stream=null; video.srcObject=null;
-  $('hint').textContent='Camera off'; updateButtons();
+  updateButtons();
 }
 async function request(path, body) {
   const response = await fetch(path, {cache:'no-store',signal:AbortSignal.timeout(5000),
@@ -53,12 +55,30 @@ async function identity() {
   if (!uid && outbox) throw Error('Session ended. Sign in in the control panel, then reload this page.');
   uid=data.user.id; csrf=data.csrf;
   if (!outbox) outbox=new Outbox(localStorage,uid);
-  $('account').textContent=`${data.user.login} · Cloud camera preview`;
   run=data.challenge;
+  if (run) completed=null;
+  const streamerSets=data.can_edit_set_target && data.rules?.trigger_mode!=='legacy';
+  queued=streamerSets ? null : data.queue?.[0];
+  if (!goal) {
+    goal=data.challenge_templates?.squats?.goal ?? {default:10,min:1,max:500};
+    $('setTarget').min=goal.min;
+    $('setTarget').max=goal.max;
+    $('setTarget').value=goal.default;
+  }
   dailyRemaining=data.daily_reps?.remaining ?? null;
   syncCameraFeed(data.camera_feed_url);
-  $('progress').textContent=run ? `${run.viewer}: ${run.done} / ${run.target} · ${run.status}` : 'No active challenge. Start one from the control panel.';
   return data;
+}
+function showProgress() {
+  const current=run || completed || queued;
+  $('progress').hidden=!current;
+  if (!current) return;
+  const count=`${current.done} / ${current.target} ${current.target===1 ? 'rep' : 'reps'}`;
+  const state=completed ? 'Complete' : mode==='capture' ? 'Counting' :
+    run?.status==='paused' ? 'Paused' : !stream ? 'Camera off' : run ? 'Preview' : 'Ready';
+  if ($('count').textContent!==count) $('count').textContent=count;
+  if ($('state').textContent!==state) $('state').textContent=state;
+  $('state').classList.toggle('tracking',mode==='capture');
 }
 function pending() {
   try { return outbox?.entries() || []; }
@@ -72,7 +92,12 @@ function updateButtons() {
   $('stop').disabled=!stream;
   $('cameraEmpty').hidden=!!stream;
   video.closest('.stage').classList.toggle('studio-active', !!stream);
-  $('capture').disabled=busy || !uid || !stream || !storageOk || !!items.length || mode==='capture' || dailyRemaining === 0;
+  showProgress();
+  $('setOptions').hidden=!uid || !!run || !!completed || !!queued || dailyRemaining===0 || !!items.length;
+  $('autoOption').hidden=dailyRemaining===null;
+  $('capture').textContent=mode==='capture' ? copy.pause : dailyRemaining===0 ? copy.limit :
+    completed ? copy.newSet : run ? copy.resume : copy.start;
+  $('capture').disabled=busy || !uid || !stream || !storageOk || !!items.length || dailyRemaining===0;
   $('webcam').disabled=!stream;
   $('recovery').hidden=!items.length;
   $('pending').textContent=items.length ? `Saved cumulative total: ${items[0].count}. ${items.length} report(s) need reconciliation. Capture is paused until resolved.` : '';
@@ -110,12 +135,13 @@ async function sendSaved(report) {
   if (run?.id===report.run_id) {
     const next = mode === 'capture' && lease === report.lease ? data.next_run : null;
     run=next || data.run;
-    $('progress').textContent=`${run.viewer}: ${run.done} / ${run.target} · ${run.status}`;
-    if (next) {
-      detector.reset();
-      message(copy.nextSetStarted);
+    if (next) detector.reset();
+    if (run.status==='completed') {
+      completed=run;
+      if (queued?.seq===run.seq) queued=null;
+      run=null;
+      halt('');
     }
-    if (run.status==='completed') halt('Challenge complete. Start the next one manually in the control panel.');
   }
   if (data.daily_limit_reached) halt(copy.dailyLimitReached);
   return data;
@@ -147,38 +173,74 @@ $('start').onclick=()=>action(async()=>{
   try { await video.play(); }
   catch (error) { stop(); throw error; }
   syncCameraFeed(feedKey ? '#'+feedKey : null);
+  message('');
   await devices().catch(error => message(error.message));
-  $('hint').textContent='Webcam · not counting'; message('Camera ready. Webcam mode does not change counters.');
 });
-$('stop').onclick=stop;
-$('webcam').onclick=()=>{ halt('Webcam only. Challenge remains prepared; pause it from the control panel if needed.'); updateButtons(); };
+$('stop').onclick=()=>{ $('cameraSettings').close(); stop(); $('start').focus(); };
+$('webcam').onclick=()=>{ $('cameraSettings').close(); halt(''); updateButtons(); $('capture').focus(); };
+function beginCapture(runId, target=null, autoContinue=false, queueSeq=null) {
+  return request('/api/capture/begin', {
+    request_id:crypto.randomUUID(), page_id:pageId, run_id:runId,
+    target, auto_continue:autoContinue, queue_seq:queueSeq,
+  });
+}
 $('capture').onclick=()=>action(async()=>{
-  await identity();
-  if (!run || run.status!=='active') throw Error('Start or resume a queued challenge in the control panel first.');
-  if (pending().length) throw Error('Resolve saved progress first.');
+  if (!stream || !storageOk || pending().length) throw Error('Start the camera and resolve any saved progress first.');
+  if (completed) {
+    completed=null;
+    message('');
+    updateButtons();
+    if (!$('setOptions').hidden) $('setTarget').focus();
+    return;
+  }
+  if (mode==='capture') {
+    const result=await request('/api/challenge/pause',{run_id:run.id});
+    run=result.challenge;
+    halt('');
+    return;
+  }
+  const previous=run, seq=run ? null : queued?.seq ?? null;
+  const target=previous || seq ? null : Number($('setTarget').value);
+  const auto=target!==null && dailyRemaining!==null && $('autoContinue').checked;
+  if (target!==null && (!Number.isInteger(target) || target<goal.min || target>goal.max)) {
+    $('setTarget').focus();
+    throw Error(`Enter a whole number from ${goal.min} to ${goal.max}.`);
+  }
   const mark=++generation;
+  const cancelled=()=>mark!==generation || !stream || document.hidden;
+  await identity();
+  if (cancelled()) return;
+  if (dailyRemaining===0) throw Error(copy.dailyLimitReached);
+  if (previous?.id!==run?.id || previous?.status!==run?.status || (!run && seq!==(queued?.seq ?? null))) {
+    throw Error('The current set changed. Check the progress above and try again.');
+  }
   message('Loading pose model… First download may take a moment.');
   try { model ||= await loadPose(); }
-  catch { throw Error('Pose model failed to load. Check network/CDN access and retry Capture. Webcam still works.'); }
-  if (mark!==generation || !stream) return;
+  catch { throw Error('Pose model failed to load. Check network/CDN access and retry counting. Webcam still works.'); }
+  if (cancelled()) return;
+  if (pending().length) throw Error('Resolve saved progress first.');
   const started=performance.now();
-  const result=await request('/api/capture/claim',{run_id:run.id,page_id:pageId});
-  if (mark!==generation || !stream) return;
+  const result=run?.status==='active'
+    ? await request('/api/capture/claim',{run_id:run.id,page_id:pageId})
+    : await beginCapture(run?.id ?? null, target, auto, seq);
+  if (cancelled()) return;
   run=result.run; lease=result.lease; until=started+result.lease_seconds*1000-2000;
   mode='capture'; detector.reset(); lastFrame=-1;
-  message('Pose model ready. Stand with both shoulders and a full leg visible, then squat and stand.');
+  message('');
 });
-$('retry').onclick=()=>action(async()=>{ halt(); await identity(); await reconcile(); message('Saved report acknowledged. Select Capture to continue.'); });
+$('retry').onclick=()=>action(async()=>{ halt(); await identity(); await reconcile(); message('Saved report acknowledged. Resume counting when ready.'); });
 $('apply').onclick=()=>action(async()=>{
   halt(); await identity();
   const item=pending()[0]; if (!item) return;
   const current=(await request('/api/capture/run?id='+encodeURIComponent(item.run_id))).run;
   if (item.count<=current.accepted) { await sendSaved(item); message('Server already accepted this total.'); return; }
-  if (current.status!=='active') throw Error('Resume this saved challenge in the control panel before recovery.');
-  if (!confirm(`This report may have missed its lease. Server total: ${current.accepted}. Saved total: ${item.count}. Apply the saved TOTAL to this same challenge? Other camera work may overlap; this is not an extra increment.`)) return;
-  const claim=await request('/api/capture/claim',{run_id:item.run_id,page_id:pageId});
+  if (!['active','paused'].includes(current.status)) throw Error('This saved set has already ended.');
+  const recoveryAction=current.status==='paused' ? 'Resume this set and apply' : 'Apply';
+  if (!confirm(`Server total: ${current.accepted}. Saved total: ${item.count}. ${recoveryAction} the saved total to this same set? Other camera work may overlap. Only missing reps will count.`)) return;
+  const claim=current.status==='paused' ? await beginCapture(item.run_id)
+    : await request('/api/capture/claim',{run_id:item.run_id,page_id:pageId});
   const report=outbox.save({...item,lease:claim.lease});
-  await sendSaved(report); message('Saved total reconciled. Select Capture to continue.');
+  await sendSaved(report); message('Saved total reconciled. Resume counting when ready.');
 });
 $('discard').onclick=()=>action(async()=>{
   halt(); await identity(); const item=pending()[0]; if (!item) return;
@@ -186,7 +248,7 @@ $('discard').onclick=()=>action(async()=>{
   outbox.discard(item); message('Unconfirmed report discarded. Server totals are unchanged.');
 });
 const restoreButton = $('show');
-let restoreTimer;
+let restoreTimer, hintTimer;
 function revealControlsButton() {
   if (!$('controls').hidden) return;
   clearTimeout(restoreTimer);
@@ -194,19 +256,21 @@ function revealControlsButton() {
   restoreTimer = setTimeout(() => restoreButton.classList.add('idle'), 3000);
 }
 function setVideoOnly(enabled) {
-  if ($('studioOutput').open) $('studioOutput').close();
+  if (enabled && !stream) return;
+  clearTimeout(hintTimer);
+  $('returnHint').hidden=!enabled;
   $('controls').hidden = enabled;
   restoreButton.hidden = !enabled;
   document.body.classList.toggle('clean', enabled);
   if (enabled) {
     revealControlsButton();
+    hintTimer=setTimeout(()=>$('returnHint').hidden=true,2200);
   } else {
     clearTimeout(restoreTimer);
-    $('streamlabs').focus({preventScroll:true});
+    $('hide').focus({preventScroll:true});
   }
 }
 $('settings').onclick=()=>$('cameraSettings').showModal();
-$('streamlabs').onclick=()=>$('studioOutput').showModal();
 $('mirror').onchange=event=>{document.body.dataset.mirrorPreview=String(event.target.checked);};
 $('guide').onchange=event=>{document.querySelector('.studio-guide').hidden=!event.target.checked;};
 $('hide').onclick = () => setVideoOnly(true);
@@ -222,7 +286,7 @@ document.addEventListener('keydown', event => {
     setVideoOnly(!$('controls').hidden);
   }
 });
-document.addEventListener('visibilitychange',()=>{ if (document.hidden) { halt('Capture paused because the camera window became hidden. Keep it visible and select Capture to resume.'); updateButtons(); } });
+document.addEventListener('visibilitychange',()=>{ if (document.hidden) { halt('Capture paused because the camera window became hidden. Keep it visible and resume counting.'); updateButtons(); } });
 window.addEventListener('pagehide',stop);
 
 async function poll() {
@@ -233,11 +297,11 @@ async function poll() {
     if (dailyRemaining === 0 && mode === 'capture' && !pending().length) { halt(copy.dailyLimitReached); return; }
     if (pending().length) { halt(); await reconcile(); return; }
     if (mode==='capture') {
-      if (!run || run.id!==previous || run.status!=='active') { halt('Challenge changed or paused. Select Capture when ready.'); return; }
+      if (!run || run.id!==previous || run.status!=='active') { halt('Challenge changed or paused. Check the current set.'); return; }
       const started=performance.now();
       const result=await request('/api/capture/claim',{run_id:run.id,page_id:pageId});
       // Never silently acquire a new generation after our old lease expires.
-      if (result.lease!==lease) { halt('Camera lease changed. Select Capture to resume.'); return; }
+      if (result.lease!==lease) { halt('Camera lease changed. Resume counting when ready.'); return; }
       until=started+result.lease_seconds*1000-2000;
     }
   });
@@ -245,14 +309,15 @@ async function poll() {
 function frame(now) {
   requestAnimationFrame(frame);
   if (mode!=='capture' || !model || !stream) return;
-  if (now>=until) { halt('Connection expired. Capture paused; reconnect and select Capture.'); updateButtons(); return; }
+  if (now>=until) { halt('Connection expired. Capture paused; reconnect and resume counting.'); updateButtons(); return; }
   if (busy || document.hidden || video.readyState<2 || now-lastInference<80 || video.currentTime===lastFrame) return;
   try {
     if (pending().length) return;
     lastInference=now; lastFrame=video.currentTime;
     const points=model.detectForVideo(video,now).landmarks[0];
     const angle=kneeAngle(points,video.videoWidth,video.videoHeight);
-    $('hint').textContent=angle===null ? 'Keep your shoulders and one full leg in frame' : 'Ready to count';
+    $('hint').hidden=angle!==null;
+    if (angle===null) $('hint').textContent='Keep your shoulders and one full leg in frame';
     if (!detector.update(angle,now)) return;
     if (performance.now()>=until) { halt('Lease expired during detection. This rep was not recorded.'); return; }
     const report={run_id:run.id,lease,count:run.accepted+1};
@@ -261,6 +326,6 @@ function frame(now) {
     void action(async()=>{ await sendSaved(report); });
   } catch (error) { halt('Capture stopped: '+error.message); updateButtons(); }
 }
-await action(async()=>{ await identity(); if (navigator.mediaDevices) await devices(); if (pending().length) await reconcile(); message('Start camera for webcam mode, or prepare a challenge in the control panel.'); });
+await action(async()=>{ await identity(); if (navigator.mediaDevices) await devices(); if (pending().length) await reconcile(); message(''); });
 requestAnimationFrame(frame);
 setInterval(poll,3000);
