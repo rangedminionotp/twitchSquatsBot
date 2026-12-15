@@ -1,4 +1,6 @@
 import copy from '../resourceProvider/OverlayView.js';
+import {connecting} from '../resourceProvider/main.js';
+import {cloudOverlayData} from './data.js';
 import {RotatingSupporters} from './RotatingSupporters.jsx';
 import {CloudRewardMascot} from './CloudRewardMascot.jsx';
 import periodCopy from '../resourceProvider/SupporterLeaderboard.js';
@@ -34,7 +36,12 @@ export function RefreshOverlayView({data}) {
   </main>;
 }
 
-export function CloudOverlayView({data, challenge, fries, support, animation = 'both', preview, message, supporters = [], supporterPeriods, latestSupporter, interaction, embedded = false}) {
+export function CloudOverlayView({state, error, embedded = false, localPreview}) {
+  const data = cloudOverlayData(state);
+  const {challenge, animation = 'both', supporters = [], supporter_periods: supporterPeriods,
+    latest_supporter: latestSupporter, interaction} = state ?? {};
+  const {fries, support, preview = localPreview} = error ? {} : state ?? {};
+  const message = error || (!state ? connecting : '');
   const completedPeriods = [
     [copy.todayLabel, data.completedPeriods?.today],
     [periodCopy.weeklyPeriodLabel, data.completedPeriods?.weekly],

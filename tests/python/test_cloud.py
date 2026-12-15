@@ -630,6 +630,33 @@ class CloudTests(unittest.TestCase):
         for value in (-1,1.2,True,'42',1000000001):
             self.assertEqual(self.call('/api/owed','POST',self.a,{'owed':value})[0],400)
 
+    def test_setup_preview_matches_real_overlay_without_issuing_or_resetting_links(self):
+        path = '/api/me?overlay=1'
+        self.assertEqual(self.call(path)[0], 401)
+        viewer = self.store.login({'user_id':'33','login':'viewer'}, {'access_token':'TEST'}, role='viewer')
+        self.assertEqual(self.call(path, token=viewer)[0], 403)
+        self.store.set_owed('11', 47)
+        self.store.set_owed('22', 103)
+        self.assertNotIn('overlay_preview', json.loads(self.call('/api/me', token=self.a)[1]))
+        before = json.loads(self.call(path, token=self.a)[1])
+        self.assertEqual(before['overlay_preview']['owed'], 47)
+        self.assertEqual(json.loads(self.call(path, token=self.b)[1])['overlay_preview']['owed'], 103)
+        self.assertIsNone(self.store.overlay_hash('11'))
+
+        token = self.store.rotate_overlay('11')
+        source = '/api/overlay/' + token
+        self.assertEqual(json.loads(self.call(source)[1]), before['overlay_preview'])
+        linked = json.loads(self.call(path, token=self.a)[1])
+        self.assertNotIn('overlay_preview', linked)
+        self.assertTrue(linked['overlay_link']['url'].endswith('/overlay/' + token))
+        with self.store.connection() as db:
+            db.execute("UPDATE overlays SET encrypted_token=NULL WHERE user_id='11'")
+        self.store.set_owed('11', 0)
+        legacy = json.loads(self.call(path, token=self.a)[1])
+        self.assertTrue(legacy['overlay_link']['legacy'])
+        self.assertEqual(legacy['overlay_preview']['owed'], 0)
+        self.assertEqual(legacy['overlay_preview'], json.loads(self.call(source)[1]))
+
     def test_overlay_read_only_rotatable_and_minimal(self):
         self.store.set_owed('11',37)
         token = self.store.rotate_overlay('11')

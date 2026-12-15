@@ -1,5 +1,6 @@
 .cloud-counter { display:grid; grid-template-columns:minmax(64px,100px) minmax(0,1fr); align-items:center; gap:12px; width:min(360px,100%); }
-.cloud-counter { margin:0; padding:12px; border:1px solid #423b4e; border-radius:16px; color:#edf4f7; background:radial-gradient(ellipse at top left,#2a223b,transparent 70%),#17151e; }
+.cloud-counter { margin:0; padding:12px; border:1px solid #263847; border-radius:16px; color:#edf4f7; background:#0f1922; font:15px/1.6 system-ui,sans-serif; }
+.cloud-counter .broadcast-support-prompt strong { color:#59dec7; }
 .cloud-counter img { width:100%; }
 .cloud-reward-mascot { position:relative; }
 .cloud-reward-mascot img { display:block; image-rendering:pixelated; }
@@ -26,6 +27,7 @@
 .cloud-counter .cloud-fries-alert { color:#ffdc90; overflow-wrap:anywhere; }
 .cloud-session-stats { grid-column:1/-1; border-top:1px solid #423b4e; padding-top:8px; }
 .cloud-counter .cloud-session-stats h2 { margin:0; color:#f8f5ff; font-size:14px; line-height:1.35; }
+.cloud-counter .cloud-session-stats h2,.cloud-counter .broadcast-leaders h2 { font-weight:700; letter-spacing:normal; }
 .cloud-counter .cloud-session-debt { display:flex; flex-wrap:wrap; gap:2px 12px; margin:3px 0 0; }
 .cloud-session-added { color:#c5abff; }
 .cloud-session-forgiven { color:#ffdc90; }

@@ -16,7 +16,7 @@ async function request(path, payload, csrf) {
   }
 }
 
-export function useCloudConsole() {
+export function useCloudConsole(includeOverlay = false) {
   const [snapshot, setSnapshot] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -27,7 +27,7 @@ export function useCloudConsole() {
   async function refresh() {
     const version = ++revision.current;
     try {
-      const next = await request('/api/me');
+      const next = await request(includeOverlay ? '/api/me?overlay=1' : '/api/me');
       if (version !== revision.current) return;
       if (identity.current && identity.current !== next.user.id) { location.reload(); return; }
       identity.current = next.user.id;
@@ -43,7 +43,7 @@ export function useCloudConsole() {
     void refresh();
     const interval = setInterval(() => { if (!pending.current) void refresh(); }, 2500);
     return () => { clearInterval(interval); revision.current++; };
-  }, []);
+  }, [includeOverlay]);
 
   async function mutate(path, payload) {
     if (pending.current || !snapshot) return;

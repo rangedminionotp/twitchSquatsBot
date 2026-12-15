@@ -106,12 +106,16 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                 scopes = credentials.get('scopes')
             except ValueError:
                 scopes = None
+            link = store.overlay_link(session['user_id'], settings.origin)
+            preview = {}
+            if not link['url'] and parse_qs(parsed.query).get('overlay') == ['1']:
+                preview['overlay_preview'] = store.broadcaster_overlay(session['user_id'])
             self.reply(200, {'user': store.profile(session['user_id']), 'csrf': session['csrf'],
                              **registration.controls(session['user_id']),
                              'event_permissions': None if scopes is None else sorted(set(scopes) & set(SCOPES.values())),
                              'authorization': store.auth_health(session['user_id']),
                              'onboarding_pending': store.onboarding_pending(session['user_id']),
-                             'overlay_link': store.overlay_link(session['user_id'], settings.origin),
+                             'overlay_link': link, **preview,
                              'overlay_animation': store.overlay_animation(session['user_id']),
                              'camera_feed_url': camera_feed.link(session['user_id']),
                              'rules': store.rules(session['user_id']), 'queue': store.queue(session['user_id']),

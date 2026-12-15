@@ -529,11 +529,19 @@ class Store:
         return animation
 
     def overlay(self, token, include_stream=False, include_challenge=False):
+        return self._overlay_snapshot('SELECT users.id,owed,lifetime FROM users JOIN overlays ON users.id=overlays.user_id '
+                                      'WHERE overlays.hash=?', digest(token), include_stream, include_challenge)
+
+    def broadcaster_overlay(self, uid):
+        """Read the signed-in broadcaster's overlay without issuing a Browser Source token."""
+        return self._overlay_snapshot('SELECT id,owed,lifetime FROM users WHERE id=?', uid,
+                                      include_stream=True, include_challenge=True)
+
+    def _overlay_snapshot(self, query, key, include_stream, include_challenge):
         with self.connection() as db:
             # Read totals, progress and rankings from one committed snapshot.
             db.execute('BEGIN')
-            row = db.execute('SELECT users.id,owed,lifetime FROM users JOIN overlays ON users.id=overlays.user_id '
-                             'WHERE overlays.hash=?', (digest(token),)).fetchone()
+            row = db.execute(query, (key,)).fetchone()
             if not row:
                 return None
             result = {'owed':row['owed'],'lifetime':row['lifetime']}

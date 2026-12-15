@@ -1,20 +1,18 @@
 import {useMemo} from 'react';
 import {resolveRoute} from '../navigation.js';
 import {CloudOverlayView} from '../overlay/OverlayView.jsx';
-import {cloudOverlayData} from '../overlay/data.js';
 import {useOverlay} from '../overlay/useOverlay.js';
 import copy from '../resourceProvider/OverlayPreview.js';
 
-export function OverlayPreview({url, preview}) {
-  const route = useMemo(() => resolveRoute(new URL(url).pathname), [url]);
+function LinkedOverlay({url}) {
+  const route = useMemo(() => resolveRoute(new URL(url, location.origin).pathname), [url]);
   const {state, error} = useOverlay(route);
+  return <CloudOverlayView embedded state={state} error={error}/>;
+}
 
-  return <div className="inline-overlay-preview" aria-label={copy.label}>
-    {state
-      ? <CloudOverlayView embedded data={cloudOverlayData(state)} challenge={state.challenge}
-          supporters={state.supporters} supporterPeriods={state.supporter_periods} interaction={state.interaction}
-          latestSupporter={state.latest_supporter}
-          preview={preview} message={error}/>
-      : <p role="status">{error || copy.loading}</p>}
+export function OverlayPreview({url, snapshot, preview}) {
+  return <div className="inline-overlay-preview" role="group" aria-label={copy.label}>
+    {url ? <LinkedOverlay key={url} url={url}/>
+      : <CloudOverlayView embedded state={snapshot} localPreview={preview}/>}
   </div>;
 }

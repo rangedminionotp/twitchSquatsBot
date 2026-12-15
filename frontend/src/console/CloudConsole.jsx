@@ -10,88 +10,15 @@ import {cloudConsoleData, cloudQueueAction, channelRewardRules} from './cloudCon
 import {DailyRepLimit} from './DailyRepLimit.jsx';
 import {ViewerRewards} from './ViewerRewards.jsx';
 import {FirstSquatDemo} from './FirstSquatDemo.jsx';
-import {OverlayPreview} from './OverlayPreview.jsx';
+import {StreamlabsSetup} from './StreamlabsSetup.jsx';
 import {InteractionChallenges} from './InteractionChallenges.jsx';
 
 const {sections} = copy;
 const showInteractiveChallenges = false;
 
-function OverlaySetup({busy, mutate, error, link, animation}) {
-  const {url, legacy} = link || {};
-  const [copied, setCopied] = useState(false);
-  const [copyError, setCopyError] = useState(false);
-  const [previewSent, setPreviewSent] = useState(false);
-  const [preview, setPreview] = useState(null);
-  async function generate() {
-    if ((url || legacy) && !confirm(copy.resetOverlayConfirmation)) return;
-    const result = await mutate('/api/overlay/rotate', {});
-    if (result?.url) { setCopied(false); setCopyError(false); }
-  }
-
-  return <section className="card stack">
-    <h1>{copy.integrationTitle}</h1>
-    <p>{copy.integrationDescription}</p>
-    {legacy && <p className="hint">{copy.legacyOverlayHelp}</p>}
-    {!url && <div><button type="button" className="btn btn-primary" disabled={busy} onClick={generate}>{legacy ? copy.resetLinkButton : copy.generateLinkButton}</button></div>}
-    {url && <><input className="control" aria-label={copy.overlayUrlLabel} value={url} readOnly onFocus={e => e.target.select()}/>
-      <div><button type="button" className="btn btn-primary" onClick={async () => {
-        try { await navigator.clipboard.writeText(url); setCopied(true); setCopyError(false); }
-        catch { setCopied(false); setCopyError(true); }
-      }}>{copy.copyLinkButton}</button>
-      <button type="button" className="btn btn-text" disabled={busy} onClick={generate}>{copy.resetLinkButton}</button></div>
-      {copied && <p role="status">{copy.copySuccess}</p>}
-      {copyError && <p role="status">{copy.copyFallback}</p>}
-    </>}
-    <p>{copy.integrationHelp}</p>
-    <div className="field">
-      <label htmlFor="overlay-animation">{copy.animationLabel}</label>
-      <select className="control" id="overlay-animation" value={animation} disabled={busy}
-        onChange={event => void mutate('/api/overlay/animation', {animation:event.target.value})}>
-        {Object.entries(copy.animationOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select>
-      <p className="hint">{copy.animationHelp}</p>
-      {(url || legacy) && <div className="actions overlay-preview-actions">
-        {Object.entries(copy.animationPreviews).map(([kind, label]) =>
-          <button className="btn btn-secondary" type="button" key={kind} disabled={busy}
-            onClick={async () => {
-              setPreviewSent(false);
-              setPreview({id:crypto.randomUUID(), animation:kind});
-              const result = await mutate('/api/overlay/preview', {animation:kind});
-              setPreviewSent(result?.queued === true);
-            }}>{label}</button>)}
-      </div>}
-      {previewSent && <p className="hint" role="status">{copy.animationPreviewSent}</p>}
-      {url && preview && <OverlayPreview key={url} url={url} preview={preview}/>}
-    </div>
-    <p className="hint" role="status">{error}</p>
-  </section>;
-}
-
-function CameraFeedSetup({url, busy, mutate}) {
-  const [status, setStatus] = useState('');
-  return <section className="card stack">
-    <h2>{copy.cameraFeedTitle}</h2>
-    <p>{copy.cameraFeedHelp}</p>
-    {url ? <>
-      <input className="control" aria-label={copy.cameraFeedLabel} value={url} readOnly onFocus={e => e.target.select()}/>
-      <div>
-        <button type="button" className="btn btn-primary" onClick={async () => {
-          try { await navigator.clipboard.writeText(url); setStatus(copy.cameraFeedCopied); }
-          catch { setStatus(copy.copyFallback); }
-        }}>{copy.cameraFeedCopy}</button>
-        <button type="button" className="btn btn-text" disabled={busy} onClick={() => {
-          if (confirm(copy.cameraFeedConfirm)) { setStatus(''); void mutate('/api/camera-feed/reset', {}); }
-        }}>{copy.cameraFeedReset}</button>
-      </div>
-    </> : <div><button type="button" className="btn btn-primary" disabled={busy}
-      onClick={() => mutate('/api/camera-feed/link', {})}>{copy.cameraFeedCreate}</button></div>}
-    {status && <p role="status">{status}</p>}
-  </section>;
-}
-
 export function CloudConsole() {
-  const {snapshot, error, busy, mutate, refresh, loadRewards} = useCloudConsole();
   const {page, navigate} = useConsoleNavigation(cloudLinks.console, sections);
+  const {snapshot, error, busy, mutate, refresh, loadRewards} = useCloudConsole(page === 'integrations');
   const [focus, setFocus] = useState(false);
   const [completedDemo, setCompletedDemo] = useState(null);
   const [overlayCopyStatus, setOverlayCopyStatus] = useState('');
@@ -153,9 +80,6 @@ export function CloudConsole() {
       demo={showDemo && <FirstSquatDemo key={snapshot.user.id} busy={busy} error={error}
         completed={demoCompleted} onComplete={finishDemo} onSetup={startSetup}/>}
       change={(_kind, fields) => mutate(...cloudQueueAction(snapshot.challenge, fields, crypto.randomUUID()))}/>
-      : <main className="workspace"><div className="stack">
-          <CameraFeedSetup {...{busy, mutate}} url={snapshot.camera_feed_url}/>
-          <OverlaySetup {...{busy, mutate, error}} link={snapshot.overlay_link} animation={snapshot.overlay_animation ?? 'both'}/>
-        </div></main>}
+      : <StreamlabsSetup key={accountId} snapshot={snapshot} busy={busy} mutate={mutate} error={error}/>}
   </div>;
 }
