@@ -73,10 +73,27 @@ class ActivityTests(unittest.TestCase):
         first = leaderboard(self.store,'11','added','all','',0)
         second = leaderboard(self.store,'11','added','all','',len(first['leaders']))
         self.assertEqual((first['total'],len(second['leaders'])),(27,2))
-        self.assertEqual([r['rank'] for r in second['leaders']],[26,27])
+        self.assertEqual(first['leaders'][-1]['rank'],2)
+        self.assertEqual([(r['viewer'],r['rank']) for r in second['leaders']],[('Cat25',2),('Cat26',2)])
         self.assertEqual(leaderboard(self.store,'11','added','all','@cat26',0)['leaders'],second['leaders'][1:])
         renamed, = leaderboard(self.store,'11','added','all','Cat00',0)['leaders']
         self.assertEqual((renamed['viewer'],renamed['added']),('Renamed',6))
+
+    def test_ties_share_rank_and_sort_by_display_name_on_both_boards(self):
+        with self.store.connection() as db:
+            for i, (name, amount) in enumerate([('Zoe',5),('Beta',5),('alpha',5),('Ace',4)]):
+                for sign in (1,-1):
+                    key = f'{sign}:{i}'
+                    self.store.insert_event_receipt(db,'11',key,GIFT if sign==1 else REDEMPTION,sign*amount,i+1)
+                    self.store.record_support_viewer(db,'11',key,name,str(100+i))
+        for metric in ('added','forgiven'):
+            for public in (True,False):
+                with self.subTest(metric=metric,public=public):
+                    board = leaderboard(self.store,'11',metric,'all','',0,public=public)
+                    self.assertEqual([(p['viewer'],p['rank']) for p in board['leaders']],
+                                     [('alpha',1),('Beta',1),('Zoe',1),('Ace',4)])
+                    filtered = leaderboard(self.store,'11',metric,'all','Ace',0,public=public)
+                    self.assertEqual(filtered['leaders'],board['leaders'][3:])
 
     def test_sets_group_resumed_reps_and_split_automatic_sets(self):
         now = datetime.fromisoformat('2026-12-15T12:00:00+00:00').timestamp()

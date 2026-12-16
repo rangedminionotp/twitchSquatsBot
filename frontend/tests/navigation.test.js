@@ -145,6 +145,10 @@ test('bonus previews stack per batch and paused rules disappear from Live contro
   const tips = {streamlabs:{enabled:true, rate_enabled:true, currency:'USD', unit:'0.1', squats:2}};
   assert.deepEqual(bonusPreview('gift', 5, rules, tips), {base:15, bonus:3, total:18});
   assert.deepEqual(bonusPreview('streamlabs', '0.30', rules, tips), {base:6, bonus:3, total:9});
+  const [giftRows, tipRows] = groupRewardRules(channelRewardRules(rules, tips));
+  assert.deepEqual(giftRows.map(row=>row.reps), [3,18]);
+  assert.deepEqual(giftRows[1].payout,{base:15,bonus:3,total:18});
+  assert.deepEqual(tipRows[1].payout,{base:6,bonus:3,total:9});
   rules.gift_unit = 2;
   tips.streamlabs.rate_enabled = false;
   assert.equal(bonusPreview('gift', 5, rules, tips).total, 9);
@@ -164,17 +168,18 @@ test('channel setup lists configured reward amounts and respects paid and points
 test('viewer summary shows one total per Cheer while editing keeps the original rates', () => {
   const rules = {bits_unit:500, bits_reps:10, bits_bundle_unit:1000, bits_bundle_reps:30};
   const summary = values => groupRewardRules(channelRewardRules(values))[0]
-    .map(({unit,reps,nested}) => [unit,reps,nested]);
-  const expected = [[500,10,false],[1000,30,true]];
+    .map(({unit,reps,payout}) => [unit,reps,payout.base,payout.bonus]);
+  const expected = [[500,10,10,0],[1000,30,20,10]];
   assert.deepEqual(summary(rules),expected);
   const additive = editableRules(rules);
   assert.deepEqual(summary(additive),expected);
   assert.deepEqual(groupRewardRules(channelRewardRules(additive),true)[0].map(r=>r.reps),[10,10]);
   const extras = [{kind:'bits',unit:1000,reps:2,enabled:true},
     {kind:'bits',unit:1500,reps:4,enabled:true},{kind:'bits',unit:500,reps:9,enabled:false}];
-  assert.deepEqual(summary({...rules,bonuses:extras}),[[500,10,false],[1000,32,true],[1500,46,true]]);
-  assert.deepEqual(summary({...rules,bits_enabled:false}),[[1000,30,false]]);
-  assert.deepEqual(summary({...additive,bits_enabled:false}),[[1000,10,false]]);
+  assert.deepEqual(summary({...rules,bonuses:extras}),[[500,10,10,0],[1000,32,20,12],[1500,46,30,16]]);
+  assert.deepEqual(summary({...rules,bits_enabled:false}),[[1000,30,30,0]]);
+  assert.deepEqual(summary({...additive,bits_enabled:false}),[[1000,10,0,10]]);
+  assert.deepEqual(summary({...rules,bits_bundle_reps:15}),[[500,10,10,0],[1000,15,15,0]]);
 });
 
 test('reward switches hide paused rules and allow a standalone larger Bits tier', () => {

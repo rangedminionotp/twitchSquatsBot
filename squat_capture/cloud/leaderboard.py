@@ -46,10 +46,15 @@ def ranking(db, uid, bounds, metric='added', search='', offset=0, limit=PAGE_SIZ
         totals[ref][metric] += abs(row['amount'])
         if query and not public and query in (name or 'Twitch viewer').casefold():
             matches.add(ref)
-    ordered = sorted(totals.values(), key=lambda p: (-p[metric], (p['viewer'] or '').casefold(), p['viewer_ref']))
-    for rank, person in enumerate(ordered, 1):
-        person['rank'] = rank
+    for person in totals.values():
         person['viewer'] = person['viewer'] or 'Twitch viewer'
+    ordered = sorted(totals.values(), key=lambda p: (-p[metric], p['viewer'].casefold(), p['viewer_ref']))
+    # Rank the full board before filtering or paging. Ties share the first position (1, 2, 2, 4).
+    rank = 1
+    for i, person in enumerate(ordered):
+        if i and person[metric] != ordered[i-1][metric]:
+            rank = i + 1
+        person['rank'] = rank
     if query and public:
         ordered = [person for person in ordered if query in person['viewer'].casefold()]
     elif query:

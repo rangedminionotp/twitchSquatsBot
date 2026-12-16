@@ -192,7 +192,7 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
       </p> : !page ? <p role="status">Loading supporters…</p> :
       !page.total ? <p role="status">{search ? 'No matching supporters.' :
         rescued ? 'No squats forgiven in this period.' : 'No squats added in this period.'}</p> :
-      <ol start={offset+1}>{page.leaders.map(p=><li key={p.viewer_ref ?? p.rank} value={p.rank}>
+      <ol start={offset+1}>{page.leaders.map((p,i)=><li key={p.viewer_ref ?? `${offset+i}:${p.viewer}`} value={p.rank}>
         <Entry className="ranking-entry" data-place={p.rank}
           {...(!shared && {type:'button',onClick:()=>view(p),title:'View activity for '+p.viewer})}>
           <span className="ranking-number">{p.rank===1 && <Crown/>}{p.rank}</span>

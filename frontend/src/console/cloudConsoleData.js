@@ -1,4 +1,4 @@
-import {bonusPreview} from '../../../static/cloud/rewardMath.mjs';
+import {bonusPreview, editableRules} from '../../../static/cloud/rewardMath.mjs';
 
 export function cloudConsoleData(snapshot) {
   const {user, challenge, queue, stream} = snapshot;
@@ -67,25 +67,38 @@ export function dailyTimeZoneLabel(timeZone) {
   return (timeZone || 'UTC').split('/').at(-1).replaceAll('_', ' ');
 }
 
-// In read mode show the actual payout of one Cheer at each distinct threshold.
-// The editor still uses the individual rates, never the computed total.
-export function bitsSummary(entries) {
-  const base = entries.find(rule => rule.id === 'bits');
+// Display one payout per threshold. The editor always gets the original rates.
+function rewardSummary(entries) {
+  const {kind, currency} = entries[0];
+  const source = kind === 'donation' ? entries[0].provider ?? entries[0].id : kind;
+  const base = entries.find(rule => rule.id === source);
   const bundle = entries.find(rule => rule.id === 'bits-bundle');
-  const rules = {
-    bits_unit:base?.unit, bits_reps:base?.reps,
+  const tips = kind === 'donation' ? {[source]:{unit:base?.unit, squats:base?.reps, rate_enabled:!!base}} : {};
+  const rates = {
+    [source+'_unit']:base?.unit ?? 1, [source+'_reps']:base?.reps, [source+'_enabled']:!!base,
     bits_bundle_unit:bundle?.unit, bits_bundle_reps:bundle?.reps,
-    bonuses:entries.filter(rule => rule.bonus).map(rule => ({...rule, enabled:true})),
+    bonuses:entries.filter(rule => rule.bonus).map(rule => ({...rule, kind:source, enabled:true})),
   };
-  const units = [...new Set(entries.map(rule => rule.unit))].sort((a,b) => a-b);
-  return units.map((unit,index) => {
-    const {total,bonus} = bonusPreview('bits', unit, rules, {});
-    return {id:'cheer-' + unit, kind:'bits', unit, reps:total, total:index > 0 || bonus > 0, nested:index > 0};
+  const rules = base && bundle ? editableRules(rates) : rates;
+  const units = [...new Set(entries.map(rule => Number(rule.unit ?? 1)))].sort((a,b) => a-b);
+  return units.map(unit => {
+    const payout = bonusPreview(source, unit, rules, tips);
+    return {id:source+'-'+unit, kind, unit, currency, reps:payout.total, payout};
   });
 }
 
 export function groupRewardRules(rewards, editing = false) {
   const kinds = [ ['sub', 'gift'], ['bits'], ['donation'], ['points', 'pointsQueue', 'fries'] ];
-  return kinds.map(group => rewards.filter(rule => group.includes(rule.kind))).filter(group => group.length)
-    .map(group => !editing && group[0].kind === 'bits' ? bitsSummary(group) : group);
+  const groups = kinds.map(group => rewards.filter(rule => group.includes(rule.kind))).filter(group => group.length);
+  if (editing) return groups;
+  return groups.map(group => {
+    const sources = new Map();
+    for (const rule of group) {
+      const key = rule.kind === 'donation' ? rule.provider ?? rule.id : rule.kind;
+      if (!sources.has(key)) sources.set(key, []);
+      sources.get(key).push(rule);
+    }
+    return [...sources.values()].flatMap(entries =>
+      entries.some(rule => rule.bonus || rule.kind === 'bits') ? rewardSummary(entries) : entries);
+  });
 }

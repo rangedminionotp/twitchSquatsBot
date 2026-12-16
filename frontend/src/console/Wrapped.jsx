@@ -155,9 +155,9 @@ function Supporters({report,onLeaderboard,onViewer}) {
       </svg>Top supporters</h3>
       <span>Squats added</span>
     </header>
-    {leaders.length ? <ol>{leaders.map((p,i)=><li key={p.viewer_ref || i}>
-      <span className="wrapped-rank">{i+1}
-        {i===0 && <svg aria-hidden="true" viewBox="0 0 20 16" fill="currentColor">
+    {leaders.length ? <ol>{leaders.map(p=><li key={p.viewer_ref} value={p.rank}>
+      <span className="wrapped-rank">{p.rank}
+        {p.rank===1 && <svg aria-hidden="true" viewBox="0 0 20 16" fill="currentColor">
           <path d="M1 3l5 3 4-6 4 6 5-3-2 9H3zM3 14h14v2H3z"/>
         </svg>}
       </span>
