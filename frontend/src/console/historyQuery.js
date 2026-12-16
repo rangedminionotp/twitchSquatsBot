@@ -15,7 +15,7 @@ export function rankingFilters(search) {
   const period = params.get('period');
   return {
     period: reviewYear(search) ?? (['today','week','month','all'].includes(period) ? period : 'year'),
-    metric: params.get('type') === 'rescuers' ? 'forgiven' : 'added',
+    metric: ['feeders','rescuers'].includes(params.get('type')) ? 'forgiven' : 'added',
     search: (params.get('viewer') || '').slice(0,100),
     offset: pageOffset(params),
   };
@@ -24,7 +24,7 @@ export function rankingFilters(search) {
 export function rankingQuery({period,metric,search,offset}) {
   const params = new URLSearchParams();
   params.set(typeof period === 'number' ? 'year' : 'period',period);
-  params.set('type',metric === 'forgiven' ? 'rescuers' : 'challengers');
+  params.set('type',metric === 'forgiven' ? 'feeders' : 'challengers');
   if (search) params.set('viewer',search);
   if (offset) params.set('page',offset / pageSize + 1);
   return query(params);

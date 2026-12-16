@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from cryptography.fernet import Fernet
+from squat_capture.cloud import activity_audit
 from squat_capture.cloud.activity import record_twitch
 from squat_capture.cloud.challenges import install_capture
 from squat_capture.cloud.debt_rules import (RULE_SWITCHES, UNIT_FIELDS, DebtChange, advance_batch,
@@ -143,7 +144,7 @@ class Store:
                 db.execute('ALTER TABLE overlays ADD COLUMN encrypted_token BLOB')
             # Additive migration: existing tenants retain their single-rate rule.
             activity_columns = {row['name'] for row in db.execute('PRAGMA table_info(event_activity)')}
-            for field in ('twitch_id', 'reward_kind'):
+            for field in ('twitch_id', 'reward_kind', 'restored_from'):
                 if field not in activity_columns:
                     db.execute(f'ALTER TABLE event_activity ADD COLUMN {field} TEXT')
             columns = {row['name'] for row in db.execute('PRAGMA table_info(rules)')}
@@ -187,6 +188,7 @@ class Store:
                 user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
                 confirmed_overlay TEXT, deferred INTEGER NOT NULL DEFAULT 0, setup INTEGER NOT NULL DEFAULT 0)""")
             install_capture(db)
+            activity_audit.install(db)
         self.interactions = InteractionChallenges(self.connection)
 
     @contextmanager
@@ -275,6 +277,7 @@ class Store:
                 db.execute('INSERT INTO users(id,login,credentials,has_credentials) VALUES(?,?,?,0) '
                            'ON CONFLICT(id) DO UPDATE SET login=excluded.login',
                            (uid, name, encrypted))
+            activity_audit.opening(db, uid)
             db.execute('DELETE FROM sessions WHERE expires <= ?', (time.time(),))
             if role == 'admin':
                 db.execute('INSERT INTO auth_health VALUES(?,?,?) ON CONFLICT(user_id) '
@@ -531,6 +534,8 @@ class Store:
         if type(value) is not int or not 0 <= value <= 1000000000:
             raise ValueError('Owed must be a whole number between 0 and 1000000000')
         with self.connection(notify_uid=uid) as db:
+            db.execute('BEGIN IMMEDIATE')
+            activity_audit.adjustment(db, uid, value)
             db.execute('UPDATE users SET owed=? WHERE id=?', (value, uid))
         return self.profile(uid)
 
@@ -802,6 +807,7 @@ class Store:
             key = f'feature:{source}:{event_id}'
             if not self.insert_event_receipt(db, uid, key, source, amount, time.time()):
                 return False
+            activity_audit.event(db, uid, key)
             self.apply_owed_delta(db, uid, amount)
             return True
 

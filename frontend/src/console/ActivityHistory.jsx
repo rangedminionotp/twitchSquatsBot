@@ -12,6 +12,7 @@ import {activityReason, eventIcon} from './activityReason.js';
 import {ViewerAvatar} from '../ViewerAvatar.jsx';
 import {Icon} from './HistoryIcon.jsx';
 import {Pagination, usePageTarget} from './Pagination.jsx';
+import {EventDetails, ActivityCheck} from './ActivityCheck.jsx';
 
 const dateStyle = {year:'numeric', month:'short', day:'numeric'};
 
@@ -85,25 +86,29 @@ function DateFilter({value, onChange, timezone, loadDays}) {
   </div>;
 }
 
-function EventRow({item, date, clock, onViewer}) {
+function EventRow({item, date, clock, timezone, onViewer}) {
+  const [open,setOpen] = useState(false);
   const type = item.amount > 0 ? 'added' : item.amount < 0 ? 'forgiven' : 'skipped';
   const {note,bonus} = activityReason(item);
-  const name = item.viewer || 'Not recorded';
+  const name = item.source==='manual-adjustment' ? 'You' : item.viewer || 'Unknown';
   const profile = <><ViewerAvatar avatar={item.avatar} viewerRef={item.viewer_ref} anonymous={item.anonymous}/>
     <strong className="event-viewer">{name}</strong></>;
-  return <div className="event-row">
+  return <div className="event-record" data-open={open}><div className="event-row">
     <time dateTime={date.toISOString()}>{clock.format(date)}</time>
     {item.viewer_ref && item.viewer ? <button type="button" className="event-profile"
       aria-label={'View activity for '+name} onClick={()=>onViewer(item)}>{profile}</button>
       : <span className="event-profile">{profile}</span>}
-    <span className="event-action"><Icon name={eventIcon(item)}/>
+    <button type="button" className="event-action" aria-expanded={open}
+      onClick={()=>setOpen(!open)}><Icon name={eventIcon(item)}/>
       <span className="event-caption">
         <span>{item.event}</span>
         {bonus > 0 && <span className="event-bonus"><Icon name="sparkle"/>{signedCount(bonus)} bonus</span>}
         {note && <small>{note}</small>}
       </span>
-    </span>
-    <b data-change={type}>{signedCount(Math.abs(item.amount), item.amount < 0)}</b>
+    </button>
+    <b data-change={type}>{signedCount(Math.abs(item.amount), item.amount < 0)}<Icon name="down"/></b>
+  </div>
+    {open && <EventDetails item={item} timezone={timezone}/>}
   </div>;
 }
 
@@ -153,7 +158,7 @@ function EventList({entries, timezone, onViewer, avatar, workout, setsOnly, onTo
         </div>
       </>}
       {item.source==='sets' ? <SetRow item={item} date={date} clock={clock} avatar={avatar}/>
-        : <EventRow item={item} date={date} clock={clock} onViewer={onViewer}/>}
+        : <EventRow item={item} date={date} clock={clock} timezone={timezone} onViewer={onViewer}/>}
     </div>;
   });
 }
@@ -229,6 +234,7 @@ function ActivityFeed({load,avatar}) {
       </button>
     </div>
     {filtered && <button type="button" className="btn btn-text clear-events" onClick={()=>selectViewer(null)}>Clear filters</button>}
+    {page?.audit && <ActivityCheck audit={page.audit} timezone={page.timezone}/>}
     {page && <EventList entries={page.entries}
       timezone={page.timezone} onViewer={selectViewer} avatar={avatar}
       workout={page.workout} setsOnly={setsOnly}

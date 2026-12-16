@@ -14,6 +14,7 @@ export const mascot = {
   },
   setupComplete: '/assets/setup-complete-cat.png',
   rankingTrophy: '/assets/ranking-trophy-cat.png',
+  rankingFeeder: '/assets/ranking-feeder-cat.png',
   lifting: '/static/control/squat-cat-original.svg',
   tracking: '/static/control/squat-cat.png',
   surprise: {src:'/assets/home-cat-surprised.png', overlayMs:1250},

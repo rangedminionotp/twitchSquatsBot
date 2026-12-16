@@ -27,14 +27,21 @@ def ranking(db, uid, bounds, metric='added', search='', offset=0, limit=PAGE_SIZ
         sql += ' AND r.created>=? AND r.created<?'
     # Newest display name wins. Keep historical aliases searchable without splitting ranks.
     totals = {}
+    unattributed = 0
     identities = {}
     matches = set()
     query = search.strip().lstrip('@').casefold()
-    for row in db.execute(sql + ' ORDER BY r.created DESC, r.rowid DESC', (uid, *bounds)):
+    totals_only = not limit and not query and not public
+    order = '' if totals_only else ' ORDER BY r.created DESC, r.rowid DESC'
+    for row in db.execute(sql + order, (uid, *bounds)):
         kind, name, identity = row['kind'], row['name'], row['twitch_id']
         ref = contribution_reference(uid, kind, name, identity)
         if not ref:
+            unattributed += abs(row['amount'])
             continue  # Older receipts without attribution cannot identify a supporter.
+        if totals_only:
+            totals[ref] = totals.get(ref, 0) + abs(row['amount'])
+            continue
         if ref not in totals:
             key = avatar_key(kind, name, identity)
             if key:
@@ -46,6 +53,8 @@ def ranking(db, uid, bounds, metric='added', search='', offset=0, limit=PAGE_SIZ
         totals[ref][metric] += abs(row['amount'])
         if query and not public and query in (name or 'Twitch viewer').casefold():
             matches.add(ref)
+    if totals_only:
+        return dict(leaders=[], total=len(totals), ranked=sum(totals.values()), unattributed=unattributed), {}
     for person in totals.values():
         person['viewer'] = person['viewer'] or 'Twitch viewer'
     ordered = sorted(totals.values(), key=lambda p: (-p[metric], p['viewer'].casefold(), p['viewer_ref']))
@@ -65,7 +74,10 @@ def ranking(db, uid, bounds, metric='added', search='', offset=0, limit=PAGE_SIZ
         key = identities.get(person['viewer_ref'])
         if key:
             profiles.setdefault(key, []).append(person)
-    return dict(leaders=page, total=len(ordered)), profiles
+    result = dict(leaders=page, total=len(ordered))
+    if not public and not query:
+        result.update(unattributed=unattributed, ranked=sum(p[metric] for p in ordered))
+    return result, profiles
 
 
 def resolve_profiles(avatars, uid, profiles):

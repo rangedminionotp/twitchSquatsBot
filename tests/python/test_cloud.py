@@ -1418,7 +1418,8 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(dict(headers)['Referrer-Policy'],'no-referrer')
 
     def test_static_routes_are_allowlisted(self):
-        for path,mime in [('/', 'text/html'),('/assets/cloud.js','text/javascript'),('/assets/cloud.css','text/css')]:
+        for path,mime in [('/', 'text/html'),('/assets/cloud.js','text/javascript'),('/assets/cloud.css','text/css'),
+                          ('/assets/ranking-feeder-cat.png','image/png')]:
             status,body,headers = self.call(path)
             self.assertEqual(status,200)
             self.assertTrue(body)

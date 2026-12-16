@@ -4,6 +4,7 @@ Camera frames stay in the browser. A lease is coordination, not proof of exercis
 """
 import secrets
 import time
+from squat_capture.cloud import activity_audit
 from squat_capture.cloud.daily_reps import DailyReps, install as install_rep_log
 from squat_capture.cloud.rep_rules import (
     ChallengeConflict, DailyLimitReached, completion_totals, daily_set_target, pending_reps,
@@ -259,6 +260,7 @@ class Challenges:
     def record_progress(db, uid, run, plan, now):
         user = db.execute('SELECT owed,lifetime FROM users WHERE id=?', (uid,)).fetchone()
         owed, lifetime = completion_totals(user['owed'], user['lifetime'], plan.delta)
+        activity_audit.workout(db, uid, now, user['owed'], owed, plan.delta)
         db.execute('UPDATE users SET owed=?,lifetime=? WHERE id=?', (owed, lifetime, uid))
         db.execute('UPDATE challenges SET done=done+? WHERE seq=?', (plan.delta, run['challenge_seq']))
         # The Twitch observation timestamp uses wall time, independent of the capture clock.

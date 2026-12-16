@@ -5,6 +5,12 @@ import {activityReason,eventIcon} from '../src/console/activityReason.js';
 const gift = {quantity:'5',amount:18,reason:'Every 1 → +3 · Every 5 → +3 bonus'};
 const plain = {note:'',bonus:0};
 
+test('recorded bonus overrides parsed rates and manual edits have their own icon', () => {
+  assert.deepEqual(activityReason({...gift,details:{bonus:0}}),plain);
+  assert.equal(activityReason({amount:30,details:{bonus:10}}).bonus,10);
+  assert.equal(eventIcon({source:'manual-adjustment'}),'manual');
+});
+
 test('only earned bonuses get a badge, even when unused rules were saved', () => {
   assert.deepEqual(activityReason({...gift,quantity:'1',amount:3}),plain);
   assert.deepEqual(activityReason(gift),{note:'',bonus:3});

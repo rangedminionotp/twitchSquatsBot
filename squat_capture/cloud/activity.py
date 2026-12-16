@@ -1,22 +1,27 @@
 """Broadcaster-only explanations attached to the original event transaction."""
 import hashlib
+import json
 import re
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from squat_capture.cloud import activity_audit
+from squat_capture.cloud.bonus_rules import bonus_amount
 from squat_capture.cloud.debt_rules import active_rates, paid_support_enabled
 from squat_capture.cloud.events import GIFT, CHEER, REDEMPTION, SUPPORTED
 from squat_capture.cloud.subscription_rules import SUBSCRIPTION, RESUBSCRIPTION
 
 PAGE_SIZE = 25
 LABELS = {
+    'manual-adjustment': 'Balance adjustment',
     SUBSCRIPTION: 'Subscription', RESUBSCRIPTION: 'Resub', GIFT: 'Gift subs', CHEER: 'Bits',
     REDEMPTION: 'Channel Points', 'manual-prime-sub': 'Prime sub · Manual',
     'manual-leaderboard-resub': 'Resub · Manual', 'streamlabs': 'Streamlabs tip',
     'streamelements': 'StreamElements tip',
 }
 RESULTS = {'added': 'r.amount>0', 'forgiven': 'r.amount<0', 'skipped': 'r.amount=0'}
-EVENT_TYPES = {'subs': (SUBSCRIPTION, RESUBSCRIPTION), 'gifts': (GIFT,), 'bits': (CHEER,),
+EVENT_TYPES = {'subs': (SUBSCRIPTION, RESUBSCRIPTION, 'manual-prime-sub', 'manual-leaderboard-resub'),
+               'gifts': (GIFT,), 'bits': (CHEER,),
                'points': (REDEMPTION,), 'tips': ('streamlabs', 'streamelements')}
 FILTER_KEYS = EVENT_TYPES.keys() | RESULTS.keys() | {'manual', 'sets'}
 AVATAR_SOURCES = SUPPORTED | {'manual-prime-sub', 'manual-leaderboard-resub'}
@@ -81,10 +86,29 @@ def _support_rule(rules, kind, unit, reps, delta, paid, currency=''):
     return ' · '.join(parts)
 
 
+def _facts(rules, kind, quantity, delta, unit, rate):
+    # Store only the rate for this event. Never serialize a provider config or payload.
+    bonuses = [dict(unit=b['unit'], reps=b['reps']) for b in rules.get('bonuses', ())
+               if b['enabled'] and b['kind'] == kind]
+    extra = bonus_amount(rules.get('bonuses', ()), kind, quantity) if delta > 0 else 0
+    rule = dict(unit=unit, reps=rate, bonuses=bonuses, mode=rules['trigger_mode'])
+    if kind == 'bits' and (bundle := active_rates(rules)['bits_bundle']):
+        size = rules['bits_bundle_unit']
+        rule['bundle'] = dict(unit=size, reps=bundle)
+        # A legacy 1000 → 30 tier includes the 2 × 10 base when it is active.
+        if rate and delta > 0:
+            extra += (quantity // size) * max(0, bundle - size // unit * rate)
+    if kind in ('fries', 'reward'):
+        rule['daily_limit'] = rules['reward_daily_limit']
+    return dict(quantity=str(quantity), rule=rule, base=delta-extra, bonus=extra)
+
+
 def record_tip(db, uid, key, viewer, amount, currency, config, source, rules, delta, paid):
     reps = config['squats'] if config.get('rate_enabled', True) else 0
     rule = _support_rule(rules, source, config['unit'], reps, delta, paid, ' ' + currency)
     _save(db, uid, key, viewer, f'{LABELS[source]} · {amount} {currency}', rule)
+    facts = _facts(rules, source, amount, delta, config['unit'], reps)
+    activity_audit.event(db, uid, key, dict(facts, currency=currency))
 
 
 def record_twitch(db, uid, notice, rules=None, change=None, reason=None):
@@ -141,6 +165,15 @@ def record_twitch(db, uid, notice, rules=None, change=None, reason=None):
                                active_rates(rules)[event.kind], change.amount,
                                paid_support_enabled(rules['trigger_mode']))
     _save(db, uid, notice.key, viewer, label, reason, None if notice.anonymous else twitch_id, reward_kind)
+    kind = reward_kind if event.kind == 'reward' else ('sub' if event.kind == 'subscription' else event.kind)
+    quantity = event.quantity if kind in ('bits', 'gift') else 1
+    facts = dict(quantity=str(quantity))
+    if kind and rules:
+        facts = _facts(rules, kind, quantity, change.amount, rules[kind + '_unit'], active_rates(rules)[kind])
+    facts['occurred'] = notice.redeemed_at if event.kind == 'reward' else notice.notified_at
+    if notice.subscription_tier in ('1000','2000','3000'):
+        facts['tier'] = notice.subscription_tier
+    activity_audit.event(db, uid, notice.key, facts)
 
 
 def viewer_reference(uid, kind, name, twitch_id):
@@ -162,7 +195,7 @@ RECEIPTS = """SELECT r.rowid AS receipt_row,r.event_key,r.created,r.kind,r.amoun
     d.quantity,d.currency,a.reward_kind,
     COALESCE(a.twitch_id,s.viewer_id,
              CASE WHEN v.viewer_key LIKE 'twitch:%' THEN substr(v.viewer_key,8) END) AS twitch_id,
-    s.paired,c.target FROM event_receipts r
+    s.paired,c.target,a.restored_from FROM event_receipts r
     LEFT JOIN event_activity a USING(user_id,event_key)
     LEFT JOIN support_receipt_viewers v USING(user_id,event_key)
     LEFT JOIN support_receipt_details d USING(user_id,event_key)
@@ -170,6 +203,50 @@ RECEIPTS = """SELECT r.rowid AS receipt_row,r.event_key,r.created,r.kind,r.amoun
     LEFT JOIN fries_alerts f USING(user_id,event_key)
     LEFT JOIN subscription_notices s USING(user_id,event_key)
     WHERE r.user_id=?"""
+
+
+def _timeline(uid, bounds, conditions, kinds):
+    # Manual edits belong only to Activity. They never count as rewards in Wrapped or rankings.
+    dates = ' AND r.created>=? AND r.created<?' if bounds else ''
+    sql = """SELECT * FROM (
+        SELECT e.*,l.owed_before,l.owed_after,l.facts FROM (""" + RECEIPTS + dates + """) e
+        LEFT JOIN activity_ledger l ON l.user_id=? AND l.event_key=e.event_key
+        UNION ALL
+        SELECT -seq,'adjustment:'||seq,created,'manual-adjustment',owed_after-owed_before,
+               NULL AS label,NULL AS explanation,NULL AS name,NULL AS quantity,NULL AS currency,
+               NULL AS reward_kind,NULL AS twitch_id,NULL AS paired,NULL AS target,NULL AS restored_from,
+               owed_before,owed_after,NULL AS facts
+        FROM activity_ledger r WHERE r.user_id=? AND r.kind='adjustment'""" + dates + """
+        ) r WHERE 1""" + conditions
+    return sql, [uid, *bounds, uid, uid, *bounds, *kinds]
+
+
+def _reconcile(db, uid, bounds, sql, args):
+    from squat_capture.cloud.leaderboard import ranking
+    # One read snapshot, all pages. Compare displayed receipts and grouped workouts
+    # with the underlying totals used by Wrapped, not the current page or top three.
+    activity = dict(db.execute("""SELECT
+        COALESCE(SUM(MAX(amount,0)),0) AS added,COALESCE(SUM(MAX(-amount,0)),0) AS forgiven,
+        COUNT(*) FILTER (WHERE owed_before IS NULL) AS legacy,
+        COUNT(*) FILTER (WHERE name IS NULL) AS missing_names,
+        COUNT(*) FILTER (WHERE amount=0 AND NOT COALESCE(paired,0) AND NOT COALESCE(target,0)
+                         AND COALESCE(explanation,'')='' AND kind NOT LIKE 'manual-%') AS unexplained
+        FROM (""" + sql + ") WHERE kind<>'manual-adjustment'", args).fetchone())
+    dates = ' AND created>=? AND created<?' if bounds else ''
+    added, forgiven = db.execute("""SELECT COALESCE(SUM(MAX(amount,0)),0),COALESCE(SUM(MAX(-amount,0)),0)
+        FROM event_receipts WHERE user_id=?""" + dates, (uid, *bounds)).fetchone()
+    completed = db.execute("SELECT COALESCE(SUM(reps),0) FROM broadcaster_rep_log WHERE user_id=?" +
+                           (' AND recorded>=? AND recorded<?' if bounds else ''), (uid, *bounds)).fetchone()[0]
+    activity['completed'] = db.execute("SELECT COALESCE(SUM(reps),0) FROM (" + _set_query(bounds) + ")",
+                                       (uid, *bounds, uid)).fetchone()[0]
+    activity['matches'] = (added, forgiven, completed) == (activity['added'],activity['forgiven'],activity['completed'])
+    for metric in ('added', 'forgiven'):
+        board, _ = ranking(db, uid, bounds, metric, limit=0)
+        activity[metric+'_ranked'] = board['ranked']
+        activity[metric+'_unknown'] = board['unattributed']
+        activity['matches'] &= activity[metric] == board['ranked'] + board['unattributed']
+    activity['balance'] = activity_audit.balance(db, uid)
+    return activity
 
 
 def contribution_reference(uid, kind, name, twitch_id):
@@ -198,6 +275,9 @@ def activity_bounds(zone, year=None, month='', day='', week=''):
 
 def _entry(uid, row):
     kind = row['kind']
+    details = json.loads(row['facts']) if row['facts'] else {}
+    if row['owed_before'] is not None:
+        details.update(before=row['owed_before'], after=row['owed_after'])
     label = row['label'] or LABELS.get(kind, 'Other event')
     reason = row['explanation']
     if not reason:
@@ -221,7 +301,8 @@ def _entry(uid, row):
                 created=row['created'], viewer=row['name'], event=label, amount=row['amount'],
                 viewer_ref=viewer_reference(uid, kind, row['name'], row['twitch_id']),
                 anonymous=kind in (GIFT, CHEER) and row['name'] == 'Anonymous' and not row['twitch_id'],
-                reason=reason, source=kind, quantity=row['quantity'], reward_kind=row['reward_kind'])
+                reason=reason, source=kind, quantity=details.get('quantity', row['quantity']),
+                reward_kind=row['reward_kind'], details=details, recovered=bool(row['restored_from']))
 
 
 def _set_query(bounds):
@@ -319,12 +400,8 @@ class ActivityHistory:
             zone = ZoneInfo((zone and zone[0]) or 'UTC')
             db.create_function('activity_day', 1,
                                lambda ts: datetime.fromtimestamp(ts, zone).date().isoformat(), deterministic=True)
-            sql = RECEIPTS + conditions
-            args = [uid, *kinds]
             bounds = activity_bounds(zone, calendar_year or year, month, day, week)
-            if bounds:
-                sql += ' AND r.created>=? AND r.created<?'
-                args.extend(bounds)
+            sql, args = _timeline(uid, bounds, conditions, kinds)
             query = viewer.strip().lstrip('@')
             if query:
                 sql += ' AND instr(lower(name),lower(?))>0'
@@ -348,6 +425,7 @@ class ActivityHistory:
                         COALESCE(SUM(reps),0) AS reps, COUNT(*)>COUNT(challenge_seq) AS ungrouped
                         FROM broadcaster_rep_log WHERE user_id=? AND recorded>=? AND recorded<? AND reps>0""",
                         (uid, *bounds)).fetchone())
+            audit = _reconcile(db, uid, bounds, sql, args) if filter_by == 'all' and include_sets else None
             page, total = _activity_page(db, uid, sql, args, bounds, include_sets, before, offset)
         entries = []
         profiles = {}
@@ -371,4 +449,4 @@ class ActivityHistory:
             end = entries[-1]['created']
             ties = sum(item['created'] == end for item in entries)
             cursor = [end, ties + (offset if before and before[0] == end else 0)]
-        return dict(entries=entries, total=total, before=cursor, timezone=str(zone), workout=workout)
+        return dict(entries=entries, total=total, before=cursor, timezone=str(zone), workout=workout, audit=audit)

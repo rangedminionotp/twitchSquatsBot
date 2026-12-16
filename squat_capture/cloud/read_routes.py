@@ -295,6 +295,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                       '/assets/home-sweat-cat.png', '/assets/home-fries.png', '/assets/home-cat-feeding.png',
                       '/assets/exerfries-standby.png', '/assets/DMSansLatin.woff2',
                       '/assets/setup-complete-cat.png', '/assets/ranking-trophy-cat.png',
+                      '/assets/ranking-feeder-cat.png',
                       '/assets/radio-idle.webp', '/assets/radio-connect.webp',
                       '/assets/radio-idle.png', '/assets/radio-connected.png', '/assets/radio-signal.png',
                       '/assets/lift-rep.webp', '/assets/lift-complete.webp',

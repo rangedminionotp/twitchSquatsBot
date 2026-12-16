@@ -1,0 +1,66 @@
+import {activityReason} from './activityReason.js';
+
+function stamp(seconds, timeZone) {
+  return new Date(seconds*1000).toLocaleString('en-US', {
+    timeZone, dateStyle:'medium', timeStyle:'medium',
+  });
+}
+
+function origin(source) {
+  if (source.startsWith('manual-')) return 'Manual';
+  if (source.startsWith('channel.')) return 'Twitch';
+  return {streamlabs:'Streamlabs', streamelements:'StreamElements'}[source] || 'Other';
+}
+
+export function EventDetails({item,timezone}) {
+  const {before,after,occurred,base,rule,currency,tier} = item.details || {};
+  const {bonus} = activityReason(item);
+  const manual = item.source==='manual-adjustment';
+  const units = rule && !currency && Math.floor(Number(item.quantity)/rule.unit);
+  const formula = units>0 && base>0 && units*rule.reps===base;
+  const explanation = item.amount===0 ? item.reason.split(' · Every ')[0] : item.reason;
+  return <dl className="receipt-details">
+    <div><dt>Source</dt><dd>{origin(item.source)}{tier && ' · Tier '+Number(tier)/1000}
+      {item.recovered && ' · Name restored'}</dd></div>
+    {occurred!=null && <div><dt>{item.source.includes('redemption') ? 'Redeemed' : 'Twitch notification'}</dt>
+      <dd>{stamp(occurred,timezone)}</dd></div>}
+    {!manual && base!=null && item.amount!==0 && <>
+      <div><dt>{base<0 ? 'Forgiven' : 'Base reward'}</dt>
+        <dd>{formula && units+' × '+rule.reps+' = '}{Math.abs(base)}</dd></div>
+      {item.amount>0 && <div><dt>Bonus</dt><dd>{bonus>0 ? '+'+bonus : '0'}</dd></div>}
+    </>}
+    <div><dt>Squats owed</dt><dd>{before==null ? 'Not recorded' : before+' → '+after}</dd></div>
+    {manual ? <div className="receipt-rule"><dt>Balance only</dt><dd>Excluded from rewards and rankings.</dd></div> :
+      <div className="receipt-rule"><dt>{item.amount===0 ? 'Reason' : 'Rule at the time'}</dt>
+        <dd>{explanation}</dd></div>}
+  </dl>;
+}
+
+export function ActivityCheck({audit,timezone}) {
+  const {balance,legacy,unexplained,added_unknown,forgiven_unknown,missing_names} = audit;
+  const mismatch = !audit.matches || balance?.matches===false;
+  const gap = added_unknown+forgiven_unknown;
+  return <details className="activity-check">
+    <summary>Activity check <span data-alert={mismatch || gap>0}>
+      {mismatch ? 'Review totals' : gap ? 'Unranked contributions' : 'View totals'}
+    </span></summary>
+    <div className="check-grid">
+      <div>Added<strong>+{audit.added}</strong>{audit.added_ranked} ranked · {added_unknown} unranked</div>
+      <div>Forgiven<strong>{audit.forgiven ? '−'+audit.forgiven : '0'}</strong>
+        {audit.forgiven_ranked} ranked · {forgiven_unknown} unranked</div>
+      <div>Completed<strong>{audit.completed}</strong>{audit.matches ? 'Totals match' : 'Check totals'}</div>
+    </div>
+    <p>All pages in this period · Compared with Wrapped records and both rankings. Manual balance edits are excluded.</p>
+    {gap>0 && <p>Unranked squats count toward totals, but the viewer is unknown.</p>}
+    {legacy>0 && <p>{legacy} older {legacy===1 ? 'event has' : 'events have'} no balance history.</p>}
+    {missing_names>0 && <p>{missing_names} {missing_names===1 ? 'event has' : 'events have'} no viewer name.</p>}
+    {unexplained>0 && <p>No reason was saved for {unexplained} zero-change {unexplained===1?'event.':'events.'}</p>}
+    {balance && <p className="balance-check">Current balance · {balance.actual} owed
+      {balance.matches && ' · Balance and lifetime count match'}
+      {balance.expected!==balance.actual && ' · Expected '+balance.expected+' owed'}
+      {balance.lifetime_actual!==balance.lifetime_expected &&
+        ' · Lifetime reps '+balance.lifetime_actual+' (expected '+balance.lifetime_expected+')'}
+      {balance.gaps>0 && ' · Inconsistent balance history'}
+      {' · Tracking since '+stamp(balance.since,timezone)}</p>}
+  </details>;
+}

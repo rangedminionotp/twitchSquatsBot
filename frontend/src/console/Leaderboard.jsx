@@ -107,7 +107,7 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
   const [error,setError] = useState(false);
   const restore = useRef(history.state?.rankingScroll);
   const {list,requestPage} = usePageTarget(page);
-  const rescued = metric==='forgiven';
+  const feeders = metric==='forgiven';
   const Entry = shared ? 'div' : 'button';
 
   // A direct link has no originating Wrapped report to supply the year list.
@@ -164,18 +164,18 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
       <ShareLeaderboard manage={share} period={period} metric={metric}/>
     </div>}
     <div className="ranking-title">
-      <h1>Leaderboard <RankingCat pose={page?.total===0 ? 'empty' : metric}/></h1>
+      <h1>Leaderboard <RankingCat pose={!feeders && page?.total===0 ? 'empty' : metric}/></h1>
       <PeriodPicker period={period} years={years} onChange={period=>change({period})}/>
     </div>
     <div className="ranking-metrics" role="group" aria-label="Leaderboard type">
-      <button type="button" aria-pressed={!rescued} onClick={()=>rescued && change({metric:'added'})}>
-        <Icon name="sets"/>Top challengers
+      <button type="button" aria-pressed={!feeders} onClick={()=>feeders && change({metric:'added'})}>
+        <Icon name="sets"/>Top Challengers
       </button>
-      <button type="button" aria-pressed={rescued} onClick={()=>!rescued && change({metric:'forgiven'})}>
-        <Icon name="fries"/>Top rescuers
+      <button type="button" aria-pressed={feeders} onClick={()=>!feeders && change({metric:'forgiven'})}>
+        <Icon name="fries"/>Top Feeders
       </button>
     </div>
-    <section className="ranking-panel" ref={list} tabIndex={-1} aria-label={rescued ? 'Top rescuers' : 'Top challengers'}>
+    <section className="ranking-panel" ref={list} tabIndex={-1} aria-label={feeders ? 'Top Feeders' : 'Top Challengers'}>
       <div className="ranking-filters">
         <label><Icon name="search"/>
           <input className="control" type="search" placeholder="Find a viewer" aria-label="Search supporters"
@@ -184,22 +184,25 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
         <span aria-live="polite">{page && (page.total===1 ? '1 supporter' : page.total.toLocaleString('en-US')+' supporters')}</span>
       </div>
       <div className="ranking-head" aria-hidden="true">
-        <span>Rank</span><span>Supporter</span><span>{rescued ? 'Squats forgiven' : 'Squats added'}</span>
+        <span>Rank</span><span>Supporter</span><span>{feeders ? 'Squats forgiven' : 'Squats added'}</span>
       </div>
       {shared && error===404 ? <p role="alert">This leaderboard link is no longer available.</p> :
       error ? <p role="alert">Couldn’t load supporters.
         <button type="button" className="btn btn-text" onClick={()=>change({offset})}>Retry</button>
       </p> : !page ? <p role="status">Loading supporters…</p> :
       !page.total ? <p role="status">{search ? 'No matching supporters.' :
-        rescued ? 'No squats forgiven in this period.' : 'No squats added in this period.'}</p> :
+        'No ranked supporters in this period.'}</p> :
       <ol start={offset+1}>{page.leaders.map((p,i)=><li key={p.viewer_ref ?? `${offset+i}:${p.viewer}`} value={p.rank}>
         <Entry className="ranking-entry" data-place={p.rank}
           {...(!shared && {type:'button',onClick:()=>view(p),title:'View activity for '+p.viewer})}>
           <span className="ranking-number">{p.rank===1 && <Crown/>}{p.rank}</span>
           <span className="ranking-person"><SupporterAvatar person={p}/><span>{p.viewer}</span></span>
-          <b>{signedCount(p[metric],rescued)}</b>
+          <b>{signedCount(p[metric],feeders)}</b>
         </Entry>
       </li>)}</ol>}
+      {!shared && !search && page?.unattributed>0 && <p className="unranked-note">
+        {signedCount(page.unattributed,feeders)} unranked · No viewer was recorded for these squats.
+      </p>}
       {page && <Pagination total={page.total} offset={offset} unit="supporters"
         onChange={offset=>{requestPage();change({offset});}}/>}
     </section>

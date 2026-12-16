@@ -18,7 +18,9 @@ test('shared rankings have a dedicated public route and omit private search stat
   assert.equal(resolveRoute(path,'cloud-console'),null);
   assert.equal(resolveRoute(path+'/activity','public-leaderboard'),null);
   const {period,metric} = rankingFilters('?viewer=Alice&period=week&type=rescuers&page=2');
-  assert.equal(rankingQuery({period,metric}),'?period=week&type=rescuers');
+  assert.equal(metric,'forgiven');
+  assert.equal(rankingQuery({period,metric}),'?period=week&type=feeders');
+  assert.equal(rankingFilters('?type=feeders').metric,'forgiven');
 });
 
 test('hidden tip bonuses survive edits and still count toward the saved rule limit', () => {
@@ -77,7 +79,7 @@ test('dashboard paths and bookmarks resolve only under the cloud console', () =>
 test('year, board, search and pagination survive copied URLs', () => {
   assert.equal(reviewYear('?year=2026'),2026);
   assert.equal(reviewYear('?year=2026oops'),null);
-  assert.equal(rankingQuery({period:2026,metric:'forgiven'}),'?year=2026&type=rescuers');
+  assert.equal(rankingQuery({period:2026,metric:'forgiven'}),'?year=2026&type=feeders');
   for (const period of [2026,'today','week','month','year','all']) {
     const choice = {period,metric:'added',search:'A+B & 猫',offset:25};
     assert.deepEqual(rankingFilters(rankingQuery(choice)),choice);

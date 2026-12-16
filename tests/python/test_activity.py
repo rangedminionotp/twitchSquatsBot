@@ -213,13 +213,116 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual((added[0]['amount'],added[0]['event']),(18,'5 gift subs'))
         self.assertIn('Every 1 → +3',added[0]['reason'])
         self.assertIn('Every 5 → +3 bonus',added[0]['reason'])
+        details = added[0]['details']
+        self.assertEqual((details['before'],details['after'],details['base'],details['bonus']), (0,18,15,3))
+        self.assertEqual(details['rule']['reps'],3)
+        self.assertEqual(details['rule']['bonuses'],[dict(unit=5,reps=3)])
         skipped = self.read(filter_by='skipped')['entries']
         self.assertEqual(skipped[0]['viewer'],'Anonymous')
+        self.assertEqual(skipped[0]['quantity'],'10')
+        self.assertEqual(skipped[0]['details']['before'],skipped[0]['details']['after'])
         self.assertIn('Below threshold',skipped[0]['reason'])
         self.assertIn('gift sender',skipped[1]['reason'])
         self.store.delete_account('11')
         with self.store.connection() as db:
             self.assertEqual(db.execute('SELECT count(*) FROM event_activity').fetchone()[0],0)
+            self.assertEqual(db.execute('SELECT count(*) FROM activity_ledger').fetchone()[0],0)
+
+    def test_balance_snapshots_survive_restart_and_detect_changes_outside_ledger(self):
+        self.store.set_owed('11',100)
+        self.store.set_owed('11',100)
+        self.store.set_owed('11',50)
+        self.event(GIFT,'gift',user_name='Cat',total=5)
+        self.store = Store(self.store.path,self.key)
+        page = self.read()
+        audit = page['audit']
+        self.assertTrue(audit['balance']['matches'])
+        self.assertEqual(audit['balance']['expected'],68)
+        self.assertEqual((audit['added'],audit['forgiven'],audit['added_ranked']),(18,0,18))
+        self.assertEqual(page['total'],3)
+        entry, = self.read(filter_by=['manual','forgiven'])['entries']
+        self.assertEqual(entry['details'],dict(before=100,after=50))
+        self.assertIsNone(entry['viewer_ref'])
+        self.assertIsNone(self.read(viewer='Cat')['audit'])
+        self.assertEqual(leaderboard(self.store,'11','forgiven','all','',0)['total'],0)
+        self.store.login(dict(user_id='12',login='other'), {})
+        self.assertEqual(ActivityHistory(self.store).page('12','','','all',None)['total'],0)
+        with self.store.connection() as db:
+            db.execute("UPDATE users SET owed=67 WHERE id='11'")
+        self.assertFalse(self.read()['audit']['balance']['matches'])
+        self.assertEqual(self.store.profile('11')['owed'],67)
+
+    def test_workout_reduces_only_available_debt(self):
+        self.store.set_owed('11',1)
+        sets = Challenges(self.store)
+        run = sets.start('11','begin',10)['id']
+        lease = sets.claim('11',run,'page')['lease']
+        for _ in range(2):
+            sets.progress('11',run,lease,4)
+        audit = self.read()['audit']
+        self.assertEqual(audit['completed'],4)
+        self.assertEqual(audit['balance']['expected'],0)
+        self.assertTrue(audit['balance']['matches'])
+
+    def test_unranked_and_legacy_subscriptions_across_pages(self):
+        with self.store.connection() as db:
+            for i in range(30):
+                self.store.insert_event_receipt(db,'11',str(i),REDEMPTION,-1,100+i)
+            self.store.insert_event_receipt(db,'11','sub','manual-prime-sub',5,140)
+            self.store.insert_event_receipt(db,'11','other','manual-leaderboard-resub',5,141)
+        self.assertEqual(self.read(filter_by='subs')['total'],2)
+        audit = self.read(offset=25)['audit']
+        self.assertTrue(audit['matches'])
+        self.assertEqual((audit['added_unknown'],audit['forgiven_unknown'],audit['legacy']),(10,30,32))
+        self.assertEqual(self.read(month='2026-01')['audit']['legacy'],0)
+        self.assertNotIn('unattributed',leaderboard(self.store,'11','added','all','',0,public=True))
+
+    def test_bits_bundle_with_bonus_preserves_rate_and_provider_time(self):
+        from squat_capture.cloud.events import debt_notification
+        self.store.save_rules('11',dict(self.rules,bits_bundle_reps=30,bits_bundle_unit=1000,
+            bonuses=[dict(kind='bits',unit=1500,reps=1,enabled=True)]))
+        event = debt_notification('11',CHEER,'notice',dict(broadcaster_user_id='11',bits=1500,
+                                  user_id='33',user_name='Kitten'),123.5)
+        self.store.record_debt_notification('11',event)
+        item, = self.read()['entries']
+        self.assertEqual(item['details']['occurred'],123.5)
+        self.assertEqual((item['amount'],item['details']['base'],item['details']['bonus']),(41,30,11))
+        self.assertEqual(item['details']['rule']['bundle'],dict(unit=1000,reps=30))
+        with self.store.connection() as db:
+            db.execute("UPDATE event_receipts SET amount=amount+1 WHERE user_id='11'")
+        self.assertFalse(self.read()['audit']['balance']['matches'])
+
+    def test_failed_change_does_not_leave_balance_or_event(self):
+        self.store.set_owed('11',1000000000)
+        with self.assertRaises(ValueError):
+            self.event(GIFT,'full',user_name='Cat',total=5)
+        self.assertEqual(self.read()['total'],1)
+        self.assertTrue(self.read()['audit']['balance']['matches'])
+
+    def test_restoration_requires_exact_reference_and_never_replays(self):
+        from squat_capture.cloud.activity_recovery import recover
+        from squat_capture.cloud.backup import backup
+        original = self.store.path.with_name('source.db')
+        snapshot = self.store.path.with_name('backup.db')
+        with self.store.connection() as db:
+            self.store.insert_event_receipt(db,'11','first',REDEMPTION,-1,100)
+            self.store.insert_event_receipt(db,'11','same-time',REDEMPTION,-1,100)
+            db.execute("INSERT INTO fries_alerts VALUES('11','first','Kitten',1,100)")
+        backup(self.store.path,original)
+        with self.store.connection() as db:
+            db.execute('DELETE FROM fries_alerts')
+            db.execute("UPDATE event_receipts SET created=101 WHERE event_key='first'")
+        self.assertEqual(recover(original,self.store.path,'11'),{})
+        with self.store.connection() as db:
+            db.execute("UPDATE event_receipts SET created=100 WHERE event_key='first'")
+        self.assertEqual(recover(original,self.store.path,'11'),{'fries_alert':1})
+        self.assertEqual(self.read()['audit']['forgiven_unknown'],2)
+        recover(original,self.store.path,'11',apply=True,destination=snapshot)
+        self.assertEqual(recover(original,self.store.path,'11'),{})
+        self.assertEqual(self.read()['audit']['forgiven_unknown'],1)
+        self.assertEqual(self.read()['total'],2)
+        self.assertTrue(self.read(viewer='Kitten')['entries'][0]['recovered'])
+        self.assertEqual(self.store.profile('11')['owed'],0)
 
     def test_avatar_lookup_uses_receipt_ids_and_skips_anonymous_events(self):
         self.event(GIFT,'gift',user_id='55',user_name='Cat',total=5)
@@ -324,6 +427,9 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual([(r['event'],r['amount']) for r in rows],[('Squats',0),('Fries',-2)])
         self.assertIn('daily limit',rows[0]['reason'])
         self.assertIn('Limited to',rows[1]['reason'])
+        self.assertEqual(rows[1]['details']['occurred'],datetime.fromisoformat('2026-12-15T08:00:00+00:00').timestamp())
+        self.assertEqual(rows[1]['details']['rule']['reps'],3)
+        self.assertEqual(rows[1]['details']['base'],-2)
         self.assertEqual(self.read(filter_by='forgiven')['entries'][0]['viewer'],'Cat')
         self.assertEqual(self.read(viewer='Mouse')['entries'][0]['reason'],'No squats owed')
         self.assertEqual(self.store.profile('11')['owed'],0)

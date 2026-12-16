@@ -1,5 +1,6 @@
 
 export function eventIcon({source, amount, event, reward_kind}) {
+  if (source === 'manual-adjustment') return 'manual';
   if (source === 'channel.subscription.gift') return 'gift';
   if (source === 'channel.cheer') return 'bits';
   if (source === 'channel.channel_points_custom_reward_redemption.add') {
@@ -52,5 +53,5 @@ export function activityReason(item) {
   } else if (amount < 0 && reason.endsWith('Limited to squats owed')) {
     note = 'Limited to squats owed';
   }
-  return {note, bonus:earnedBonus(item)};
+  return {note, bonus:item.details?.bonus ?? earnedBonus(item)};
 }
