@@ -54,7 +54,9 @@ class StudioTests(unittest.TestCase):
         with ZipFile(BytesIO(raw)) as archive:
             from scripts.install_counter import EXPECTED
             self.assertEqual(len(bytes.fromhex(EXPECTED)),32)
-            self.assertEqual(len(archive.namelist()),14)
+            self.assertEqual(len(archive.namelist()),18)
+            for module in ('package', 'tray', 'preflight', 'rehearsal'):
+                self.assertIn(f'Exerfries/scripts/streamlabs_counter/{module}.py', archive.namelist())
             self.assertIn('Exerfries/scripts/streamlabs_counter/session.py', archive.namelist())
             self.assertIn('Exerfries/scripts/streamlabs_counter/pose.py', archive.namelist())
             self.assertTrue(archive.read('Exerfries/static/cloud/lift-rep.webp').startswith(b'RIFF'))
@@ -221,6 +223,64 @@ class StudioTests(unittest.TestCase):
 
     def sync(self,ticket=None, status=200):
         return self.desktop('sync',self.token,{'ticket':ticket},status)
+
+    def test_counter_installer_and_read_only_preflight_with_sync_off(self):
+        def desktop():
+            return json.loads(self.call('/api/me',token=self.a)[1])['desktop']
+        for url, expected in [('https://downloads.example.com/windows/Exerfries.appinstaller', True),
+                              ('http://downloads.example.com/Exerfries.appinstaller', False),
+                              ('https://user:secret@host/Exerfries.appinstaller', False), ('', False)]:
+            with patch.dict('os.environ', WINDOWS_INSTALLER_URL=url):
+                self.assertEqual(desktop()['installer'], url if expected else None)
+        code = self.post('desktop/code',{})['code']
+        token = self.desktop('pair',code,{})['token']
+        self.store.observe_stream('11', None)
+        self.store.set_owed('11', 17)
+        before = desktop()
+        result = self.desktop('status', token, {})
+        self.assertEqual(result, dict(status='Sync off', allowed=False, sync_enabled=False,
+                                      twitch='offline', daily_limit='unset'))
+        self.post('daily-reps',{'limit':3,'timezone':'UTC'})
+        self.assertEqual(self.desktop('status', token, {})['daily_limit'], 'ready')
+        self.assertEqual(before, desktop())
+        self.assertEqual(self.store.broadcaster_overlay('11')['owed'], 17)
+        self.assertFalse(self.store.broadcaster_overlay('11')['challenge'])
+
+    def test_rehearsal_through_local_desktop_and_overlay(self):
+        import asyncio
+        from scripts.streamlabs_counter import rehearsal
+        self.pair()
+        self.post('daily-reps',{'limit':4,'timezone':'UTC'})
+        self.store.set_owed('11',10)
+        self.store.set_owed('22',47)
+        link = '/api/overlay/' + self.store.rotate_overlay('11')
+        self.store.observe_stream('11', None)
+        observed = []
+        lost = []
+        def local(sandbox, path, _, body):
+            if path == 'status' and sandbox.live:
+                self.store.observe_stream('11', {'user_id':'11','id':'dry',
+                    'started_at':datetime.now(timezone.utc).isoformat()})
+            result = self.desktop(path, self.token, body)
+            if body.get('ticket'):
+                overlay = json.loads(self.call(link)[1])
+                observed.append((overlay['owed'],overlay['challenge']['done']))
+                if not lost:
+                    lost.append(body['ticket'])
+                    raise TimeoutError()
+                sandbox.retried |= body['ticket'] == lost[0]
+                sandbox.history = [row['reps'] for row in reversed(self.post('studio/activity',
+                    dict(month='',viewer='',filter_by='sets',before=None))['entries'])]
+                if not sandbox.overlay or sandbox.overlay[-1] != overlay['owed']:
+                    sandbox.overlay.append(overlay['owed'])
+            return result
+        with patch.object(rehearsal.Sandbox, 'request', local), patch('scripts.streamlabs_counter.sync.send',
+                side_effect=AssertionError('External transport prohibited')):
+            asyncio.run(rehearsal.dry_run(lambda:False, lambda *_:None, lambda _:None))
+        self.assertEqual(observed, [(9,1),(9,1),(8,0),(7,1)])
+        self.assertEqual(self.store.profile('11')['owed'],7)
+        self.assertEqual(self.store.profile('22')['owed'],47)
+        self.assertFalse(json.loads(self.call('/api/me',token=self.a)[1])['desktop']['online'])
 
     def test_read_only_camera_preflight_and_stream_recap(self):
         self.store.set_owed('11', 10)

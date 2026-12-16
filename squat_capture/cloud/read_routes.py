@@ -192,7 +192,8 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             root = STATIC.parents[1] / 'scripts'
             files = ['ExerfriesCameraTest.pyw','streamlabs_test.py','requirements-streamlabs-test.txt',
                      'install_counter.py', *['streamlabs_counter/'+name+'.py' for name in
-                      ('__init__','app','sync','session','camera','pose','detector','watcher')]]
+                      ('__init__','app','sync','session','camera','pose','detector','watcher',
+                       'preflight','tray','package','rehearsal')]]
             data = BytesIO()
             with ZipFile(data,'w',ZIP_DEFLATED) as archive:
                 for name in files:

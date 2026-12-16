@@ -30,10 +30,19 @@ def knee_angle(points, width, height):
     return degrees(acos(max(-1, min(1, (ax * bx + ay * by) / size)))) if size else None
 
 
+def posture(points):
+    """Vertical shoulder/hip/knee positions relative to the camera frame."""
+    def center(i):
+        ys = [p.y for p in points[i:i+2] if visible(p)]
+        return sum(ys) / len(ys) if ys else None
+    return center(11), center(23), center(25)
+
+
 class SquatSequence:
     MAX_OCCLUSION = 0.8
     FRAME_TIMEOUT = 0.7
     HOLD = 0.18
+    MAX_BOTTOM = 5.0
 
     def __init__(self):
         self.reset()
@@ -43,14 +52,39 @@ class SquatSequence:
         self.candidate = None
         self.held = 0.0
         self.last_frame = self.last_valid = None
+        self.standing = self.bottom_at = None
 
-    def update(self, angle, now, *, occluded=False):
+    def motion(self, angle, body):
+        # Angle-only inputs are retained for the detector demo and legacy readers.
+        if body is None:
+            return "up" if angle >= 155 else "down" if angle <= 120 else "middle"
+        shoulder, hip, knee = body
+        if any(y is None or not isfinite(y) for y in body) or hip <= shoulder:
+            return "invalid"
+        if angle >= 155 and knee > hip:
+            if self.phase == "up" and self.standing:
+                top, span = self.standing
+                if hip > top + .22 * span:
+                    return "middle"
+            return "up"
+        if self.standing:
+            top, span = self.standing
+            # Require actual hip descent, hip near knee height and a visible
+            # upright torso. A seated right angle alone is insufficient.
+            if (angle <= 85 and hip - top >= .32 * span and
+                    knee - hip <= .24 * span and hip - shoulder >= .42 * span):
+                return "down"
+        return "middle"
+
+    def update(self, angle, now, *, occluded=False, body=None):
         if not isfinite(now) or (angle is not None and not isfinite(angle)):
             self.reset()
             return False
         if self.last_frame is not None and not 0 < now - self.last_frame <= self.FRAME_TIMEOUT:
             self.reset()
         if self.last_valid is not None and now - self.last_valid > self.MAX_OCCLUSION:
+            self.reset()
+        if self.bottom_at is not None and now - self.bottom_at > self.MAX_BOTTOM:
             self.reset()
 
         previous = self.last_frame
@@ -60,7 +94,10 @@ class SquatSequence:
                 self.reset()
             return False
 
-        pose = "up" if angle >= 155 else "down" if angle <= 120 else "middle"
+        pose = self.motion(angle, body)
+        if pose == "invalid":
+            self.reset()
+            return False
         if pose != self.candidate:
             self.candidate, self.held = pose, 0.0
         elif previous == self.last_valid:
@@ -69,11 +106,15 @@ class SquatSequence:
         self.last_valid = now
         if self.held < self.HOLD:
             return False
+        if pose == "up" and body is not None:
+            self.standing = (body[1], body[1] - body[0])
         if self.phase == "stand" and pose == "up":
             self.phase = "down"
         elif self.phase == "down" and pose == "down":
             self.phase = "up"
+            self.bottom_at = now
         elif self.phase == "up" and pose == "up":
             self.phase = "down"
+            self.bottom_at = None
             return True
         return False

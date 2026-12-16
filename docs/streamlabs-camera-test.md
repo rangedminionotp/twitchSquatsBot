@@ -1,13 +1,43 @@
 # Exerfries Windows Counter
 
+## Install and update
+
+When **Install Windows counter** is available in **Streamlabs → Auto count**,
+open the downloaded `Exerfries.appinstaller` in Windows App Installer and
+choose **Install**. This version includes Python, the model and the reader.
+Windows checks for updates on launch and in the background. **Check for updates**
+shows availability without stopping an active session. Quit when convenient
+to allow a pending upgrade. If moving from the ZIP edition, first disable its
+optional launch at sign-in and quit it. Only the App Installer edition auto-updates.
+
 Manual launches open **Test mode**, even on a paired computer. From the Start menu
 choose **Exerfries Windows Counter**. For a Python source installation, extract
 the ZIP, run `scripts/install_counter.py` with 64-bit Python 3.12, then open
 `scripts/ExerfriesCameraTest.pyw`. The source installer downloads the model and
 installs dependencies inside the extracted folder. It does not enable startup.
 
+## Before going live
+
+Select your camera and click **Pre-stream check**. The check lists devices,
+verifies the local model and looks for Streamlabs Desktop in your session.
+If paired, it requests a read-only status for Twitch, daily limit, sync and
+counter availability. It cannot start a set, enable sync or send reps.
+Detection alone cannot confirm that the driver will deliver camera frames.
+**Check again** refreshes the results. Unknown status can also mean that the
+server still needs an update.
+
+**Hide to tray** keeps the current mode running. Click the cat to restore the
+window or right-click for checks, test mode, dashboard, stop and quit.
+**Stop counting** releases the camera without changing dashboard preferences.
+Closing the window exits the helper.
+
 ## Test mode
 
+- **Dry Run · Simulate stream** runs a local broadcast with synthetic poses.
+  Expect three reps over two sets, a simulated overlay going from 10 to 7,
+  recovery from a dropped reply, a network outage and a Streamlabs restart.
+  The test uses an in-memory service and discards the session on exit.
+  No pairing, camera, live sync or Twitch broadcast is needed.
 - **Try 2 reps** sends two simulated movement cycles through the detector and
   animates the cat twice. No webcam, Twitch account or Streamlabs session is required.
 - **Start camera test** opens the selected webcam locally, even with Streamlabs
@@ -26,6 +56,13 @@ installs dependencies inside the extracted folder. It does not enable startup.
   never count toward a stable squat or standing position. If you leave
   the frame, stand tall again before starting the next rep.
 - Test a scene switch. The helper sees the physical camera before any scene crops.
+- The counter checks hip descent and return, torso position and knee bend.
+  After a long hold (over five seconds from the confirmed bottom to standing),
+  stand again to reset. Very shallow or slow reps can be missed. Sitting down
+  and standing up quickly can still resemble a squat.
+- When the stream or connection drops, the live reader closes and waits for
+  permission again. Start a fresh rep after reconnecting. A lost acknowledgement
+  can be retried once using the same ticket. Offline movement is never queued.
 - If camera access fails, check Windows desktop camera permissions and close
   other camera apps. Some drivers only allow exclusive use. The helper retries
   the saved device and never switches to another automatically.
@@ -58,7 +95,8 @@ In **Live counter**, pair and select a camera, then check **Launch live counter
 at Windows sign-in**. On the next sign-in the helper waits minimized for
 Streamlabs, a fresh Twitch live status and explicit dashboard permission.
 Closing the window stops the helper for this session. Clear the checkbox
-before moving or removing the app. The per-user Run value is named
+before moving or removing the app. The MSIX edition registers an optional
+Windows startup task, disabled by default. For the ZIP, the per-user Run value is named
 `Exerfries Camera Test` for compatibility. Losing the pairing cannot
 automatically start a local camera test.
 
@@ -70,14 +108,29 @@ uses Python WinRT. No device keys or account data are included.
 
 ```powershell
 python -m pip install -r scripts/requirements-streamlabs-test.txt
-./scripts/build_streamlabs_test.ps1
-python -m unittest discover -s tests/python -p test_streamlabs_counter.py -v
+./scripts/build_streamlabs_test.ps1 -Msix -StageOnly
+python -m unittest discover -s tests/python -p 'test_streamlabs_*.py' -v
 ```
 
-The build verifies the pose model checksum. Setup runs the embedded counter
-with `--self-test` before installing it. The check uses generated pixels,
-the actual pose model and the two-rep demo in a hidden window. It does not
-exercise physical camera access. Only verified builds are copied to
-`output/ExerfriesCounterSetup.exe`. Use `-StageOnly` for an unverified
-build pending signing in `.test-data/streamlabs/dist`. If Windows requires
-signed software, do not disable protection. Use an approved build.
+The build verifies the pose model checksum. Stage-only builds stay under
+`.test-data/streamlabs/package` with an offline feed. Never distribute these.
+
+For a release, use a trusted code-signing certificate in CurrentUser/My.
+Pass its thumbprint, a stable HTTPS feed and an increasing four-part version.
+Keep the package name, publisher and feed URL stable across releases.
+
+```powershell
+./scripts/build_streamlabs_test.ps1 -Msix -Version 1.0.0.0 -Feed $env:WINDOWS_INSTALLER_URL -CertificateThumbprint $env:COUNTER_SIGNER
+```
+
+The release build signs and verifies the MSIX and runs the payload's
+`--self-test` with generated pixels and two simulated reps before copying
+the pair to `output/windows/<version>`. Use a trusted build machine that
+permits the payload test. Keep Windows protection enabled.
+Publish the versioned MSIX first and then the App Installer file at the feed
+URL. Serve the files with HTTPS, byte ranges and the respective MIME types
+`application/msix` and `application/appinstaller`. Use a stable URL ending in
+`/Exerfries.appinstaller` without credentials or query parameters.
+Verify installation and an upgrade on a test PC with sync off. Configure
+`WINDOWS_INSTALLER_URL` on the web service once the feed is ready. Without
+this variable the dashboard continues to offer the source ZIP.

@@ -72,10 +72,18 @@ async def watch(device_id, stopped, report, running, open_reader, make_pose,
                         if not ready:
                             emit('on')
                             ready = True
+                        if gate and not getattr(gate, "connected", True):
+                            sequence.reset()
+                            report("Waiting for live sync", reps)
+                            await sleep(.08)
+                            continue
                         angle = pose.angle(frame, now)
                         if stopped() or (gate and not gate.allowed()):
                             break
-                        if sequence.update(angle, now, occluded=getattr(pose, "occluded", False)):
+                        if sequence.update(angle, now, occluded=getattr(pose, "occluded", False),
+                                           body=getattr(pose, "body", None)):
+                            if gate and (not running() or not getattr(gate, "connected", True)):
+                                break
                             reps += 1
                             emit('rep')
                         hint = {"stand": "Stand tall", "down": "Ready · Squat down",

@@ -1,0 +1,139 @@
+"""Windows companion checks with no webcam or live credentials."""
+import asyncio
+from queue import SimpleQueue
+import sys
+import unittest
+from unittest.mock import AsyncMock, Mock, patch
+from urllib.error import HTTPError
+
+from scripts.streamlabs_counter import package, preflight, tray
+from scripts.streamlabs_counter.detector import SquatSequence
+from scripts.streamlabs_counter.rehearsal import dry_run
+
+
+class MovementTests(unittest.TestCase):
+    def test_only_a_complete_squat_counts(self):
+        up = (170, (.20, .45, .70))
+        squat = (70, (.42, .68, .72))
+        for samples, expected in [
+            ([squat]*6, 1),
+            ([(95, (.42, .65, .67))]*6, 0),  # chair
+            ([(75, (.44, .50, .70))]*6, 0),  # bending over
+            ([(80, (.33, .55, .72))]*6, 0),  # shallow
+            ([squat]*65, 0),  # prolonged sitting
+            ([squat]*6 + [(None, None)], 0),
+            ([squat]*6 + [(168, (.4, .64, .7))]*65, 0),
+        ]:
+            with self.subTest(sample=samples[0], length=len(samples)):
+                seq = SquatSequence()
+                total = sum(seq.update(angle, i / 10, body=body)
+                            for i, (angle, body) in enumerate([up]*6 + samples + [up]*6))
+                self.assertEqual(total, expected)
+
+
+class RehearsalTests(unittest.IsolatedAsyncioTestCase):
+    async def test_dry_run_is_isolated_and_cancellable(self):
+        async def tick(_):
+            await asyncio.sleep(.005)
+        reports = []
+        with patch('scripts.streamlabs_counter.sync.send', side_effect=AssertionError), \
+                patch('scripts.streamlabs_counter.sync.credentials', side_effect=AssertionError), \
+                patch('socket.create_connection', side_effect=AssertionError):
+            def report(msg, n):
+                reports.append((msg, n))
+            result = await dry_run(lambda: any(n for _,n in reports), report, lambda _:None, tick)
+            self.assertIsNone(result)
+            self.assertIn("stopped", reports[-1][0])
+            reports.clear()
+            result = await dry_run(lambda:False, report, lambda _:None, tick)
+            self.assertEqual(result.history, [2, 1])
+            self.assertEqual(result.overlay, [9, 8, 7])
+            self.assertTrue(any('interrupted' in s for s, _ in reports))
+            self.assertTrue(any('Restarting' in s for s, _ in reports))
+            self.assertEqual(reports[-1][1], 3)
+
+
+class PreflightTests(unittest.TestCase):
+    def inspect(self, *, found=True, result=None, paired=True, running=True):
+        camera, model, path = Mock(), Mock(), Mock()
+        camera.cameras = AsyncMock(return_value=[("a" if found else "b", "Webcam")])
+        model.read_bytes.return_value = b"model"
+        path.is_file.return_value = paired
+        with patch.object(preflight, "credentials", return_value={"token": "fixture"}) as read, \
+                patch.object(preflight, "streamlabs_running", return_value=running), \
+                patch.object(preflight, "send", side_effect=[result]) as send, \
+                patch.object(preflight, "sha256") as digest:
+            digest.return_value.hexdigest.return_value = preflight.MODEL_SHA256
+            rows = asyncio.run(preflight.inspect(camera, ("a", "Webcam"), model, path))
+            if paired:
+                send.assert_called_once_with("status", "fixture", {})
+            else:
+                read.assert_not_called()
+                send.assert_not_called()
+            camera.shared_reader.assert_not_called()
+            return {name: (value, passed) for name, value, passed in rows}
+
+    def test_unpaired_and_missing_saved_device(self):
+        rows = self.inspect(found=False, paired=False, running=False)
+        self.assertFalse(rows["Camera"][1])
+        self.assertFalse(rows["Streamlabs"][1])
+        self.assertFalse(rows["Pairing"][1])
+
+    def test_sync_off_and_old_server(self):
+        rows = self.inspect(result={"status": "Sync off", "allowed": False})
+        self.assertTrue(rows["Camera"][1])
+        self.assertFalse(rows["Live sync"][1])
+        self.assertFalse(rows["Twitch"][1])
+        self.assertFalse(rows["Daily limit"][1])
+
+    def test_valid_status_does_not_start_counting(self):
+        result = dict(allowed=True, status="Ready to open camera", daily_limit="ready",
+                      sync_enabled=True, twitch="live")
+        self.assertTrue(all(ok for _, ok in self.inspect(result=result).values()))
+        result.update(allowed=False, status="Another camera is counting")
+        self.assertFalse(self.inspect(result=result)["Counter"][1])
+
+    def test_invalid_pairing_and_timeout(self):
+        rows = self.inspect(result=HTTPError("", 401, "", None, None))
+        self.assertFalse(rows["Pairing"][1])
+        for result in (TimeoutError(), None, {}):
+            self.assertFalse(self.inspect(result=result)["Connection"][1])
+
+
+class PackageTests(unittest.TestCase):
+    def test_no_update_executable_in_source_mode(self):
+        with patch.object(package, "command") as call:
+            self.assertIn("Manual installation", package.update_message())
+            call.assert_not_called()
+
+    def test_update_status(self):
+        with patch.object(package, "packaged", return_value=True), \
+                patch.object(package, "command", side_effect=["Available", "NoUpdates", "Unavailable"]) as call:
+            self.assertIn("available", package.update_message())
+            self.assertIn("Up to date", package.update_message())
+            self.assertIn("Could not", package.update_message())
+            call.assert_called_with("update")
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows startup")
+    def test_msix_only_uses_windows_startup_task(self):
+        from scripts.streamlabs_counter import app
+        with patch.object(package, "packaged", return_value=True), patch.object(app, "winreg") as registry, \
+                patch.object(package, "command", side_effect=["Disabled","Enabled","Disabled","DisabledByUser"]):
+            self.assertFalse(app.starts_at_login())
+            app.set_login(True)
+            app.set_login(False)
+            with self.assertRaises(OSError):
+                app.set_login(True)
+            registry.CreateKeyEx.assert_not_called()
+
+    def test_tray_stopped_and_running(self):
+        icon = tray.Tray(SimpleQueue(), None)
+        icon.icon = Mock()
+        icon.ready = True
+        icon.update("Test", True)
+        self.assertTrue(icon.stoppable)
+        self.assertIn("Test", icon.icon.title)
+        icon.update("Camera off", False)
+        self.assertFalse(icon.stoppable)
+        icon.close()
+        icon.icon.stop.assert_called_once()

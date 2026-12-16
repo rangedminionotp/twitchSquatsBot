@@ -1,10 +1,18 @@
 """Scoped, revocable Windows counter. Never consume cookies or overlay URLs here."""
 import json
+import os
+import re
 import secrets
 import time
 
 from squat_capture.cloud.rep_rules import ChallengeConflict, validate_free_target
 from squat_capture.cloud.token_hash import digest
+
+
+def windows_installer():
+    url = os.environ.get('WINDOWS_INSTALLER_URL', '')
+    if re.fullmatch(r'https://[a-zA-Z0-9.-]+/(?:[a-zA-Z0-9_-]+/)*Exerfries.appinstaller', url):
+        return url
 
 
 class Desktop:
@@ -65,7 +73,7 @@ class Desktop:
             row = db.execute('SELECT device IS NOT NULL,enabled,target,seen,deadline,ticket IS NOT NULL FROM desktop_camera WHERE user_id=?',
                              (uid,)).fetchone()
         now = time.time()
-        return {'paired':bool(row and row[0]), 'enabled':bool(row and row[1]),
+        return {'installer':windows_installer(), 'paired':bool(row and row[0]), 'enabled':bool(row and row[1]),
                 'target':row[2] if row else 10, 'online':bool(row and row[3] > now-15),
                 'ready':bool(row and row[1] and row[4]>now and row[5])}
 
@@ -97,18 +105,27 @@ class Desktop:
             login = db.execute('SELECT login FROM users WHERE id=?',(row[0],)).fetchone()[0]
         return {'token':token, 'login':login}
 
-    def readiness(self, db, device, now):
+    def readiness(self, db, device, now, checks=None):
         """Check both before opening the camera and inside each rep transaction."""
         uid = device['user_id']
+        if not device['enabled'] and checks is None:
+            return 'Sync off', None, None
+        reconnect = db.execute("SELECT 1 FROM auth_health WHERE user_id=? AND state='reconnect_required'", (uid,)).fetchone()
+        stream = db.execute("SELECT stream_id,state FROM stream_state WHERE user_id=? AND checked>?",
+                            (uid, now-120)).fetchone()
+        budget = None
+        if checks is not None:
+            budget = self.sets.daily.snapshot(db, uid, now)
+            checks.update(sync_enabled=bool(device['enabled']),
+                          twitch='reconnect' if reconnect else stream[1] if stream else 'unknown',
+                          daily_limit='unset' if not budget['limit'] else 'ready' if budget['remaining'] else 'reached')
         if not device['enabled']:
             return 'Sync off', None, None
-        if db.execute("SELECT 1 FROM auth_health WHERE user_id=? AND state='reconnect_required'", (uid,)).fetchone():
+        if reconnect:
             return 'Reconnect Twitch', None, None
-        stream = db.execute("SELECT stream_id FROM stream_state WHERE user_id=? AND state='live' AND checked>?",
-                            (uid, now-120)).fetchone()
-        if not stream:
+        if not stream or stream[1] != 'live':
             return 'Waiting for Twitch live', None, None
-        budget = self.sets.daily.snapshot(db, uid, now)
+        budget = budget or self.sets.daily.snapshot(db, uid, now)
         if not budget['limit'] or not budget['remaining']:
             return 'Check daily limit', None, None
         run = self.sets.snapshot(db, uid)
@@ -125,12 +142,13 @@ class Desktop:
             if not device:
                 raise PermissionError()
             now = time.time()
-            reason, _, run = self.readiness(db, device, now)
+            checks = {}
+            reason, _, run = self.readiness(db, device, now, checks)
             if run and db.execute('''SELECT 1 FROM capture_runs WHERE user_id=? AND id=?
                                     AND lease_until>? AND page_id<>?''',
                                   (device['user_id'], run['id'], now, device['device'])).fetchone():
                 reason = 'Another camera is counting'
-            return {'allowed': reason is None, 'status': reason or 'Ready to open camera'}
+            return {'allowed': reason is None, 'status': reason or 'Ready to open camera', **checks}
 
     def sync(self, token, ticket=None):
         if not isinstance(token,str) or not token or (ticket is not None and

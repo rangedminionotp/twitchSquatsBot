@@ -2,6 +2,8 @@
 mediapipe==0.10.32
 numpy==2.5.5
 pillow==13.0.0
+pystray==0.19.5
+six==1.17.0
 psutil==7.2.2
 pyinstaller==6.22.3
 winrt-runtime==4.2.1

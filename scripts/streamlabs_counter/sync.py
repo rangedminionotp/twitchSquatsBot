@@ -4,8 +4,9 @@ import ctypes
 from ctypes import wintypes
 import json
 import time
+from http.client import HTTPException
 from queue import Queue, Empty
-from threading import Thread
+from threading import Event, Thread
 from urllib.error import HTTPError
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
@@ -54,24 +55,35 @@ def credentials(path):
 
 class Sync:
     """One writer per camera session. Never buffer reps through a disconnect."""
-    def __init__(self, token, report):
+    def __init__(self, token, report, *, transport=None):
         self.token, self.report = token, report
+        self.transport = transport
         self.events = Queue()
         self.valid_until = 0
+        self.connected = False
+        self.released = Event()
+        self.released.set()
         self.thread = Thread(target=self.run, daemon=True)
         self.thread.start()
+
+    def send(self, path, data):
+        request = send if self.transport is None else self.transport
+        return request(path, self.token, data)
 
     async def permission(self):
         """Preflight without claiming a set. Heartbeats renew permission once open."""
         try:
-            result = await asyncio.to_thread(send, 'status', self.token, {})
+            if not self.released.is_set() and not await asyncio.to_thread(self.released.wait, 3):
+                self.report("Waiting for previous camera to disconnect")
+                return False
+            result = await asyncio.to_thread(self.send, 'status', {})
             self.report(result['status'])
             if result.get('allowed') is True:
                 self.valid_until = time.monotonic() + 10
                 return True
         except HTTPError as error:
             self.report('Pair again' if error.code == 401 else 'Sync unavailable')
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        except (HTTPException, OSError, ValueError, KeyError, TypeError, AttributeError):
             self.report('Sync offline')
         self.valid_until = 0
         return False
@@ -80,10 +92,14 @@ class Sync:
         return time.monotonic() < self.valid_until
 
     def event(self, value):
+        if value in ('off', 'stop'):
+            self.connected = False
+            self.released.clear()
         self.events.put((value,time.monotonic()))
 
     def run(self):
         active = False
+        opened = False
         ticket = None
         ready = 0
         while True:
@@ -92,11 +108,14 @@ class Sync:
             except Empty:
                 event, when = 'heartbeat', time.monotonic()
             if event in ('off','stop'):
-                if active:
+                if opened:
                     try:
-                        send('off',self.token,{})
-                    except (OSError,ValueError):
+                        self.send('off',{})
+                    except (HTTPException,OSError,ValueError):
                         pass  # The lease also expires without a heartbeat.
+                self.connected = False
+                opened = False
+                self.released.set()
                 if event == 'stop':
                     return
                 active = False
@@ -104,31 +123,37 @@ class Sync:
                 self.report('Camera off')
                 continue
             if event == 'on':
+                opened = True
                 active = True
                 ticket = None
             if not active:
                 continue
-            if event == 'rep' and (not ticket or when < ready or time.monotonic()-when > 3):
+            if event == 'rep' and (not ticket or not self.allowed() or when < ready or time.monotonic()-when > 3):
                 self.report('Rep skipped · Not connected')
                 continue
             payload = {'ticket':ticket if event == 'rep' else None}
             try:
                 try:
-                    result = send('sync', self.token, payload)
+                    result = self.send('sync', payload)
                 except HTTPError:
                     raise
-                except OSError:
-                    if not payload['ticket']:
+                except (HTTPException, OSError):
+                    if not payload['ticket'] or not self.allowed() or not self.released.is_set():
                         raise
-                    result = send('sync', self.token, payload)
+                    result = self.send('sync', payload)
                 if not ticket or not result.get('ticket'):
                     ready = time.monotonic()
                 ticket = result.get('ticket')
                 self.report(result['status'])
             except HTTPError as error:
                 ticket = None
+                active = False
                 self.report({401:'Pair again',409:'Another camera or paused set'}.get(error.code,'Sync unavailable'))
-            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            except (HTTPException, OSError, ValueError, KeyError, TypeError, AttributeError):
                 ticket = None
+                active = False
                 self.report('Sync offline · Camera stopping')
             self.valid_until = time.monotonic() + 10 if ticket else 0
+            self.connected = bool(ticket) and self.released.is_set()
+            if not ticket:
+                active = False

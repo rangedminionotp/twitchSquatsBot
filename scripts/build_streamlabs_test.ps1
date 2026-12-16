@@ -1,4 +1,5 @@
-param([string]$VerifiedReader, [switch]$StageOnly)
+param([string]$VerifiedReader, [switch]$StageOnly, [switch]$Msix,
+      [string]$Version, [string]$Feed, [string]$CertificateThumbprint)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $stage = '.test-data/streamlabs'
@@ -20,14 +21,33 @@ if ($VerifiedReader) {
     if ((Get-FileHash -LiteralPath $VerifiedReader).Hash -ne '6D712C3AF35060E4BB020C892AADF4CA630DA2A071BBCE05B9921A76F103366B') {
         throw 'Unrecognized reader build'
     }
-    Copy-Item -LiteralPath $VerifiedReader -Destination "$stage/ExerfriesReader.exe"
+    if ((Resolve-Path $VerifiedReader).Path -ne [IO.Path]::GetFullPath("$stage/ExerfriesReader.exe")) {
+        Copy-Item -LiteralPath $VerifiedReader -Destination "$stage/ExerfriesReader.exe"
+    }
 } else {
     & dotnet $csc @common "/out:$stage/ExerfriesReader.exe" "/r:$fx\System.Runtime.WindowsRuntime.dll" "/r:$fx\System.Runtime.InteropServices.WindowsRuntime.dll" "/r:$metadata" scripts/streamlabs_counter/Reader.cs
     if ($LASTEXITCODE) { throw 'Camera reader build failed' }
 }
 $cat = (Resolve-Path static/cloud/lift-rep.webp).Path
-python -m PyInstaller --noconfirm --windowed --onefile --name ExerfriesCounter --log-level WARN --specpath $stage --workpath "$stage/build" --distpath "$stage/dist" --add-data "pose_landmarker_lite.task;." --add-data "$cat;static/cloud" --add-binary "ExerfriesReader.exe;streamlabs_counter" --hidden-import mediapipe.tasks.c --collect-binaries mediapipe --exclude-module winrt --exclude-module sounddevice --exclude-module scipy --exclude-module PyQt5 --exclude-module pytest --exclude-module IPython scripts/streamlabs_test.py
+$format = '--onefile'
+$dist = "$stage/dist"
+if ($Msix) {
+    if (!$StageOnly -and (!$CertificateThumbprint -or !$Feed -or !$Version)) {
+        throw 'A release needs -Feed, -Version and -CertificateThumbprint. Use -StageOnly for offline validation.'
+    }
+    $format = '--onedir'
+    $dist = "$stage/msix-dist"
+    & dotnet $csc @common /target:winexe "/out:$stage/ExerfriesPackage.exe" "/r:$fx\System.Runtime.WindowsRuntime.dll" "/r:$fx\System.Runtime.InteropServices.WindowsRuntime.dll" "/r:$metadata" scripts/streamlabs_counter/Package.cs
+    if ($LASTEXITCODE) { throw 'Windows package helper build failed' }
+}
+python -m PyInstaller --noconfirm --windowed $format --name ExerfriesCounter --log-level WARN --specpath $stage --workpath "$stage/build" --distpath $dist --add-data "pose_landmarker_lite.task;." --add-data "$cat;static/cloud" --add-binary "ExerfriesReader.exe;streamlabs_counter" --hidden-import pystray._win32 --hidden-import mediapipe.tasks.c --collect-binaries mediapipe --exclude-module winrt --exclude-module sounddevice --exclude-module scipy --exclude-module PyQt5 --exclude-module pytest --exclude-module IPython scripts/streamlabs_test.py
 if ($LASTEXITCODE) { throw 'Build failed' }
+if ($Msix) {
+    $payload = "$dist/ExerfriesCounter"
+    Copy-Item -LiteralPath "$stage/ExerfriesPackage.exe" -Destination $payload
+    & "$PSScriptRoot/pack_counter.ps1" -Payload $payload -StageOnly:$StageOnly -Version $Version -Feed $Feed -CertificateThumbprint $CertificateThumbprint
+    return
+}
 $exe = (Resolve-Path "$stage/dist/ExerfriesCounter.exe").Path
 $installer = "$stage/dist/ExerfriesCounterSetup.exe"
 & dotnet $csc @common /target:winexe "/r:$fx\System.Windows.Forms.dll" "/r:$fx\Microsoft.CSharp.dll" "/resource:$exe,Counter" "/out:$installer" scripts/streamlabs_counter/Setup.cs
