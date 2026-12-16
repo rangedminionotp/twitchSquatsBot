@@ -79,6 +79,19 @@ class StreamDataTests(unittest.TestCase):
         tokens.check.return_value='reconnect_required'
         with self.assertRaises(ValueError):client.rewards('11')
 
+    def test_viewer_avatar_batch_cache_and_outage(self):
+        client = TwitchData(self.store,Mock(),'client')
+        image = 'https://static-cdn.jtvnw.net/avatar.png'
+        client._helix = Mock(return_value={'data':[
+            {'id':'1','profile_image_url':image},
+            {'id':'2','profile_image_url':'https://example.org/wrong.png'},
+            {'id':'7','profile_image_url':image}]})
+        for _ in range(2):
+            self.assertEqual(client.viewer_avatars('11',{'1','2'}),{'1':image})
+        client._helix.assert_called_once_with('users',[('id','1'),('id','2')],'fake',timeout=2)
+        client._helix.side_effect = TimeoutError()
+        self.assertEqual(client.viewer_avatars('11',{'1','3'}),{'1':image})
+
     def test_worker_offline_failure_and_cross_user_identity(self):
         client=TwitchData(self.store,Mock(),'client')
         avatar='https://static-cdn.jtvnw.net/jtv_user_pictures/example.png'

@@ -5,6 +5,7 @@ from http.server import ThreadingHTTPServer  # Existing callers import this here
 from squat_capture.cloud.oauth import TwitchOAuth
 from squat_capture.cloud.store import Store
 from squat_capture.cloud.history import ChannelHistory
+from squat_capture.cloud.activity import ActivityHistory
 from squat_capture.cloud.events import handle_event
 from squat_capture.cloud.tokens import TokenService
 from squat_capture.cloud.subscriptions import EventSubAPI, SubscriptionService
@@ -39,7 +40,11 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     streamlabs = StreamlabsConnection(settings, donations)
     streamlabs.register(actions)
     actions.command('/api/studio/guide', store.guide, fields=('action',))
-    actions.command('/api/studio/history', ChannelHistory(store).history, fields=('year',))
+    avatars = getattr(twitch_data, 'viewer_avatars', None)
+    actions.command('/api/studio/history', partial(ChannelHistory(store).history, avatars=avatars), fields=('year',))
+    actions.command('/api/studio/activity', ActivityHistory(store, avatars).page,
+                    accepts=lambda payload: payload.keys() - {'day', 'viewer_ref', 'calendar_year'} ==
+                    {'month', 'viewer', 'filter_by', 'before'})
     registration = Registration(settings, store)
     actions.command('/api/registration', registration.update, fields=('enabled',),
                     on_error=lambda exc: (403, {'error': 'Owner access required'})

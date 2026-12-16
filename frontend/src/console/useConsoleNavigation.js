@@ -2,10 +2,7 @@ import {useEffect, useState} from 'react';
 import {consoleSection, consoleSectionHref} from '../navigation.js';
 
 export function useConsoleNavigation(base, sections) {
-  const currentPage = () => {
-    const section = consoleSection(location.hash);
-    return !sections || Object.hasOwn(sections, section) ? section : 'live';
-  };
+  const currentPage = () => consoleSection(location.hash, sections);
   const [page, setPage] = useState(currentPage);
   useEffect(() => {
     const update = () => setPage(currentPage());

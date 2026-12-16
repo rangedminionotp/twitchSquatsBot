@@ -21,6 +21,7 @@ if Fernet:
     from squat_capture.cloud.server import Settings, make_handler, ThreadingHTTPServer
     from squat_capture.cloud.oauth import TwitchOAuth
     from squat_capture.cloud.twitch_data import TwitchData
+    from squat_capture.cloud.history import ChannelHistory
     from squat_capture.cloud.community import Community
 
 
@@ -107,6 +108,34 @@ class CloudTests(unittest.TestCase):
             return
         self.assertEqual(len(cookies), 1)
         return cookies[0].split(';')[0].split('=', 1)[1]
+
+    def test_year_leaders_resolve_twitch_profiles_without_exposing_ids(self):
+        self.store.receive_event('11','channel.subscribe','new',{
+            'broadcaster_user_id':'11','user_id':'33333','user_name':'Cat','is_gift':False})
+        avatars = Mock(return_value={'33333':'https://example.com/cat.png'})
+        year = datetime.now(timezone.utc).year
+        leader, = ChannelHistory(self.store).history('11',year,avatars=avatars)['leaders']
+        avatars.assert_called_once_with('11',{'33333'})
+        self.assertEqual((leader['viewer'], leader['added']), ('Cat', 5))
+        self.assertTrue(leader['twitch'])
+        self.assertEqual(leader['avatar'],'https://example.com/cat.png')
+        self.assertNotIn('twitch:33333',str(leader))
+        self.assertNotIn('33333',leader.values())
+        self.assertTrue(leader['viewer_ref'])
+
+    def test_heatmap_sums_local_days_including_leap_day_and_repeated_hour(self):
+        with self.store.connection() as db:
+            db.execute("INSERT OR REPLACE INTO broadcaster_rep_limits VALUES ('11',100,'America/Los_Angeles')")
+            for stamp, reps in [('2024-03-01T07:59:59',3),('2024-03-01T08:00:00',2),
+                                ('2024-11-03T08:30:00',5),('2024-11-03T09:30:00',7)]:
+                utc = datetime.fromisoformat(stamp).replace(tzinfo=timezone.utc)
+                db.execute("INSERT INTO broadcaster_rep_log VALUES ('11',?,?)", (utc.timestamp(),reps))
+            db.execute("INSERT INTO event_receipts VALUES ('11','gift','gift',10,?)",(utc.timestamp(),))
+        report = self.post_guide('studio/history', {'year':2024})
+        self.assertEqual(report['daily'], {'2024-02-29':3,'2024-03-01':2,'2024-11-03':12})
+        self.assertEqual(sum(report['daily'].values()),report['completed'])
+        self.assertEqual(report['months'][10]['completed'],12)
+        self.assertEqual(self.post_guide('studio/history', {'year':2024}, account=self.b)['daily'],{})
 
     def test_history_years_are_channel_local_and_match_month_activity(self):
         def history(year, account=None):

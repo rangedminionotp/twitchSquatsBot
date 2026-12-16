@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from cryptography.fernet import Fernet
+from squat_capture.cloud.activity import record_twitch
 from squat_capture.cloud.debt_rules import (RULE_SWITCHES, UNIT_FIELDS, DebtChange, advance_batch,
                                             batch_kind, event_change, validated_rules)
 from squat_capture.cloud.events import debt_notification
@@ -76,6 +77,11 @@ class Store:
                     PRIMARY KEY(user_id,event_key),
                     FOREIGN KEY(user_id,event_key) REFERENCES event_receipts(user_id,event_key) ON DELETE CASCADE);
                 CREATE INDEX IF NOT EXISTS event_receipts_by_time ON event_receipts(user_id,created);
+                CREATE TABLE IF NOT EXISTS event_activity (
+                    user_id TEXT NOT NULL, event_key TEXT NOT NULL, viewer TEXT,
+                    label TEXT NOT NULL, explanation TEXT NOT NULL,
+                    PRIMARY KEY(user_id,event_key),
+                    FOREIGN KEY(user_id,event_key) REFERENCES event_receipts(user_id,event_key) ON DELETE CASCADE);
                 CREATE TABLE IF NOT EXISTS support_receipt_details (
                     user_id TEXT NOT NULL, event_key TEXT NOT NULL, quantity TEXT NOT NULL, currency TEXT,
                     PRIMARY KEY(user_id,event_key),
@@ -132,6 +138,10 @@ class Store:
             if 'encrypted_token' not in overlay_columns:
                 db.execute('ALTER TABLE overlays ADD COLUMN encrypted_token BLOB')
             # Additive migration: existing tenants retain their single-rate rule.
+            activity_columns = {row['name'] for row in db.execute('PRAGMA table_info(event_activity)')}
+            for field in ('twitch_id', 'reward_kind'):
+                if field not in activity_columns:
+                    db.execute(f'ALTER TABLE event_activity ADD COLUMN {field} TEXT')
             columns = {row['name'] for row in db.execute('PRAGMA table_info(rules)')}
             if 'bits_bundle_unit' not in columns:
                 db.execute('ALTER TABLE rules ADD COLUMN bits_bundle_unit INTEGER NOT NULL DEFAULT 1000')
@@ -675,6 +685,10 @@ class Store:
 
     @staticmethod
     def supporters_between(db, uid, started, ended):
+        return [leader for _, _, leader in Store.ranked_supporters(db, uid, started, ended)]
+
+    @staticmethod
+    def ranked_supporters(db, uid, started, ended):
         rows = db.execute('''
             WITH ranked AS (
                 SELECT v.viewer_key, v.viewer, r.amount, r.kind, r.event_key,
@@ -695,7 +709,8 @@ class Store:
         for row in rows:
             leader, details = leaders.setdefault(row['viewer_key'], ({'viewer': row['viewer'], 'added': row['added']}, []))
             details.append(row)
-        return [{**leader, 'contributions': total_support_details(details)} for leader, details in leaders.values()]
+        return [(key, details[0]['kind'], {**leader, 'contributions': total_support_details(details)})
+                for key, (leader, details) in leaders.items()]
 
     @staticmethod
     def record_support_viewer(db, uid, event_key, viewer, viewer_id=None):
@@ -801,9 +816,11 @@ class Store:
                     added = self.insert_event_receipt(db, uid, notification.key, notification.receipt_kind, 0, time.time())
                     if added:
                         self.interactions.enqueue(db, uid, kind, notification.queue_viewer)
+                        record_twitch(db, uid, notification, reason='Queued as a separate challenge')
                     return added
             rules = self.read_rules(db, uid)
             change = event_change(notification.event, rules, user['owed'])
+            reason = None
             now = time.time()
             budgeted = change.fries or change.points_order or change.queue_target > 0
             limit = rules['reward_daily_limit']
@@ -814,6 +831,7 @@ class Store:
                     raise ValueError('Missing redemption viewer ID or timestamp')
                 if self.point_redemptions_for_day(db, uid, viewer_id, redeemed_at) >= limit:
                     change = DebtChange()
+                    reason = f'Viewer daily limit reached ({limit})'
                     budgeted = False
             opposite = counterpart_kind(notification.receipt_kind) if change.amount > 0 else None
             subscriber = notification.support_viewer_id
@@ -829,15 +847,19 @@ class Store:
                                   (uid, subscriber, tier, opposite, notice_at-window, notice_at+window, notice_at)).fetchone()
                 if pair:
                     change = DebtChange()
+                    reason = 'Already counted with the matching subscription notification'
             batch = batch_kind(notification.event, change)
             if batch and rules[batch + '_unit'] > 1:
                 progress = db.execute('SELECT progress FROM reward_batches WHERE user_id=? AND kind=?',
                                       (uid, batch)).fetchone()
                 count, change = advance_batch(change, progress[0] if progress else 0, rules[batch + '_unit'])
+                if count:
+                    reason = f"Waiting for more events · {count} / {rules[batch + '_unit']}"
             else:
                 batch = None
             if not self.insert_event_receipt(db, uid, notification.key, notification.receipt_kind, change.amount, now):
                 return False
+            record_twitch(db, uid, notification, rules, change, reason)
             if batch:
                 db.execute('INSERT INTO reward_batches VALUES(?,?,?) ON CONFLICT(user_id,kind) '
                            'DO UPDATE SET progress=excluded.progress', (uid, batch, count))

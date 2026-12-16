@@ -14,7 +14,7 @@ function Mascot({item, paused}) {
   return <span className="live-mascot" aria-hidden="true"><img ref={still} className="cat-original" src={mascot.lifting} alt=""/><img ref={sprite} className="cat-sprite" src={mascot.tracking} alt="" hidden/></span>;
 }
 
-export function ConsoleView({data, busy, error, change, focus, setFocus, cloud = false, cameraLink = consoleLinks.camera, settingsLink = consoleSectionHref('settings'), overlayLink = consoleLinks.overlay, onCopyOverlay, overlayCopyStatus, demo, dailyLimit, viewerRewards, interactions, guide, history}) {
+export function ConsoleView({data, busy, error, change, focus, setFocus, cloud = false, cameraLink = consoleLinks.camera, settingsLink = consoleSectionHref('settings'), overlayLink = consoleLinks.overlay, onCopyOverlay, overlayCopyStatus, demo, dailyLimit, viewerRewards, interactions, guide}) {
   const {current, upcoming, mode, active, connected, cameraMode, cameraStatus, stats} = data;
   const {added, viewers} = sessionSupportData(stats);
   const setGoal = data.setGoal ?? {default:10, min:1, max:500};
@@ -22,19 +22,17 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
   const readyTarget = nextTarget ?? setGoal.default;
   const [autoContinue, setAutoContinue] = useState(false);
   const [editingTarget, setEditingTarget] = useState(false);
-  const [showStats, setShowStats] = useState(false);
   const targetButton = useRef(null);
   useEffect(() => setEditingTarget(false), [current?.id, current?.target]);
   const canEdit = cloud && (!current || (data.canEditSetTarget && current.mode));
   const waitingForCamera = cloud && active && !current.camera_connected;
-  const liveCompleted = stats?.stream_status === 'live' ? stats.completed_squats : null;
   const remaining = stats?.daily_reps?.remaining;
   const autoStart = autoContinue && remaining != null;
   let setsLeft = null;
   if (remaining != null) {
-    if (current?.auto_target) {
+    if (current?.target) {
       const rest = Math.max(0, remaining - (current.target - current.done));
-      setsLeft = remaining > 0 ? 1 + Math.ceil(rest / current.auto_target) : 0;
+      setsLeft = remaining > 0 ? 1 + Math.ceil(rest / (current.auto_target || current.target)) : 0;
     } else if (!current && readyTarget) {
       setsLeft = Math.ceil(remaining / readyTarget);
     }
@@ -138,22 +136,7 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
         {cloud && !focus && <div className="live-today">
           <div className="live-owed-inline"><strong>{stats?.owed_squats ?? copy.emptyValue}</strong> {copy.squatsOwed}</div>
           {dailyLimit}
-          {(history || setsLeft != null || liveCompleted != null || stats?.last_stream_completed != null) &&
-            <>
-              <button type="button" className="live-stats" aria-expanded={showStats} aria-controls="live-stream-summary"
-                onClick={()=>setShowStats(value=>!value)}>
-                {copy.statistics}
-                <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/>
-                </svg>
-              </button>
-              <div className="live-stream-summary" id="live-stream-summary" hidden={!showStats}>
-                {showStats && history}
-                {setsLeft != null && <span>{copy.autoSetCount(setsLeft)}</span>}
-                {liveCompleted != null && <span>{copy.completed} <strong>{liveCompleted}</strong></span>}
-                {stats?.last_stream_completed != null && <span>{copy.lastStream} <strong>{stats.last_stream_completed}</strong></span>}
-              </div>
-            </>}
+          {setsLeft != null && <span className="live-sets-left">{copy.autoSetCount(setsLeft)}</span>}
         </div>}
         {!focus && demo && <button className="btn btn-text" onClick={()=>setDemoOpen(!demoOpen)}>
           {demoOpen ? 'Back to current set' : 'Try a demo set'}

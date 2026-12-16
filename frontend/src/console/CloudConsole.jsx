@@ -1,6 +1,6 @@
 import copy from '../resourceProvider/CloudConsole.js';
 import {showDonations} from '../../../static/cloud/resourceProvider/rewardRules.js';
-import {useEffect, useState} from 'react';
+import {Activity, useEffect, useState} from 'react';
 import {cloudLinks, consoleSectionHref, liveSettingsAnchor, dailyLimitAnchor, revealCloudSettings, isOfflinePreview} from '../navigation.js';
 import {ConsoleView} from './ConsoleView.jsx';
 import {ConsoleTopbar} from './ConsoleTopbar.jsx';
@@ -14,7 +14,7 @@ import {StreamlabsSetup} from './StreamlabsSetup.jsx';
 import {InteractionChallenges} from './InteractionChallenges.jsx';
 import {SetupGuide} from './SetupGuide.jsx';
 import {setupProgress} from './setupProgress.js';
-import {Wrapped} from './Wrapped.jsx';
+import {HistoryPage} from './ActivityHistory.jsx';
 
 const {sections} = copy;
 const showInteractiveChallenges = false;
@@ -22,7 +22,7 @@ const showInteractiveChallenges = false;
 export function CloudConsole() {
   const {page, navigate} = useConsoleNavigation(cloudLinks.console, sections);
   const [previewing, setPreviewing] = useState(false);
-  const {snapshot, error, busy, mutate, refresh, loadRewards, loadHistory} = useCloudConsole(page === 'integrations' || previewing);
+  const {snapshot, error, busy, mutate, refresh, loadRewards, loadHistory, loadActivity} = useCloudConsole(page === 'integrations' || previewing);
   const [focus, setFocus] = useState(false);
   const [completedDemo, setCompletedDemo] = useState(null);
   const [overlayCopyStatus, setOverlayCopyStatus] = useState('');
@@ -45,7 +45,8 @@ export function CloudConsole() {
     {error && <a className="btn btn-primary" href={cloudLinks.login}>{copy.loginButton}</a>}</main>;
 
   const data = cloudConsoleData(snapshot);
-  const focused = page !== 'integrations' && focus;
+  const live = page === 'live' || page === 'settings';
+  const focused = live && focus;
   const integrations = consoleSectionHref('integrations', cloudLinks.console);
   const saveDaily = settings => mutate('/api/daily-reps', settings);
   const demoCompleted = completedDemo === snapshot.user.id;
@@ -86,14 +87,14 @@ export function CloudConsole() {
     {!focused && <ConsoleTopbar page={page} account={data} onNavigate={navigateFromDemo} busy={busy} base={cloudLinks.console}
       sections={sections} signOut onDisconnect={() => mutate('/api/logout', {})}
       authorization={snapshot.authorization?.state ?? 'checking'} eventsAvailable={snapshot.events_available} onRetry={refresh}/>}
-    {page !== 'integrations' ? <ConsoleView data={data} error={error} busy={busy} cloud focus={focus} setFocus={setFocus}
+    <Activity mode={live ? 'visible' : 'hidden'}>
+      <ConsoleView data={data} error={error} busy={busy} cloud focus={focused} setFocus={setFocus}
       cameraLink={cloudLinks.camera} settingsLink={integrations} overlayLink={integrations}
       onCopyOverlay={snapshot.overlay_link?.url ? ()=>copyOverlay() : undefined} overlayCopyStatus={overlayCopyStatus}
       viewerRewards={<ViewerRewards key={accountId} editor={rewardEditor}/>}
       guide={snapshot.studio && <SetupGuide key={accountId} snapshot={snapshot} busy={busy} mutate={mutate} saveDaily={saveDaily} error={error}
         rewardEditor={rewardEditor} setPreviewing={setPreviewing}
         navigate={navigateFromDemo} onCopy={copyOverlay} copyStatus={overlayCopyStatus}/>}
-      history={snapshot.studio && <Wrapped key={accountId} login={snapshot.user.login} loadHistory={loadHistory}/>}
       interactions={showInteractiveChallenges && snapshot.interactions && <InteractionChallenges key={accountId} data={snapshot.interactions}
         listening={snapshot.event_listener?.enabled} busy={busy} error={error} mutate={mutate} loadRewards={loadRewards}/>}
       dailyLimit={snapshot.daily_reps && <DailyRepLimit key={accountId} daily={snapshot.daily_reps} busy={busy} error={error}
@@ -101,6 +102,9 @@ export function CloudConsole() {
       demo={showDemo && <FirstSquatDemo key={snapshot.user.id} busy={busy} error={error}
         completed={demoCompleted} onComplete={finishDemo} onSetup={startSetup}/>}
       change={(_kind, fields) => mutate(...cloudQueueAction(snapshot.challenge, fields, crypto.randomUUID()))}/>
-      : <StreamlabsSetup key={accountId} snapshot={snapshot} busy={busy} mutate={mutate} error={error}/>}
+    </Activity>
+    {page === 'history' && <HistoryPage key={accountId} login={snapshot.user.login}
+      loadActivity={loadActivity} loadHistory={loadHistory}/>}
+    {page === 'integrations' && <StreamlabsSetup key={accountId} snapshot={snapshot} busy={busy} mutate={mutate} error={error}/>}
   </div>;
 }

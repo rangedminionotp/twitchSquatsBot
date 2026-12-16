@@ -67,5 +67,6 @@ export function useCloudConsole(includeOverlay = false) {
   // Reading a report shouldn't lock live controls or trigger another console refresh.
   const csrf = snapshot?.csrf;
   const loadHistory = useCallback(year => request('/api/studio/history', {year}, csrf), [csrf]);
-  return {snapshot, error, busy, mutate, refresh, loadHistory, loadRewards: () => request('/api/rewards')};
+  const loadActivity = useCallback(filters => request('/api/studio/activity', filters, csrf), [csrf]);
+  return {snapshot, error, busy, mutate, refresh, loadHistory, loadActivity, loadRewards: () => request('/api/rewards')};
 }

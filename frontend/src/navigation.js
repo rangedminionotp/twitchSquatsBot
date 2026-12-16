@@ -16,6 +16,7 @@ export const dailyLimitAnchor = '#daily-reps';
 
 export function accountSettingsHref({pathname, hash, search}) {
   if (pathname === cloudLinks.camera) return `${cloudLinks.settings}?from=camera`;
+  if (pathname === cloudLinks.console && hash === '#history') return `${cloudLinks.settings}?from=history`;
   if (pathname === cloudLinks.console && hash === '#integrations') return `${cloudLinks.settings}?from=integrations`;
   if (pathname === cloudLinks.settings) return cloudLinks.settings + search + '#overview';
   return cloudLinks.settings;
@@ -37,9 +38,9 @@ export const broadcastSources = [
 export const consoleShortcuts = {startPause:' ', undo:'ArrowLeft', add:'ArrowRight', focus:'f'};
 export const consoleSections = {live:'Live control', setup:'Setup', rewards:'Rewards', integrations:'Integrations', activity:'Activity', settings:'Settings'};
 
-export function consoleSection(hash) {
+export function consoleSection(hash, sections = consoleSections) {
   const page = hash.slice(1);
-  return Object.hasOwn(consoleSections, page) ? page : 'live';
+  return Object.hasOwn(sections, page) ? page : 'live';
 }
 
 export function consoleSectionHref(page, base = consoleLinks.live) {

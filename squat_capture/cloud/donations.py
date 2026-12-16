@@ -5,6 +5,7 @@ import time
 from decimal import InvalidOperation
 
 from squat_capture.cloud.debt_rules import donation_change
+from squat_capture.cloud.activity import record_tip
 from squat_capture.cloud.bonus_rules import validate_tip_unit
 from squat_capture.squat_rates import DEFAULT_SQUATS_PER_USD, number
 from squat_capture.support_events import SupportService, SUPPORT_DEFAULTS
@@ -126,6 +127,7 @@ class Donations:
             event_key = source + ':' + str(event_id)
             if not self.store.insert_event_receipt(db, uid, event_key, source, delta, time.time()):
                 return False
+            record_tip(db, uid, event_key, viewer, amount, currency, config, source, rules, delta, paid)
             if not paid:
                 return False
             self.store.apply_owed_delta(db, uid, delta)

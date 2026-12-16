@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {accountSettingsHref, consoleSection, resolveRoute} from '../src/navigation.js';
+import {accountSettingsHref, consoleSection, consoleSectionHref, resolveRoute} from '../src/navigation.js';
+import cloudConsole from '../src/resourceProvider/CloudConsole.js';
 import {cloudOverlayData, localOverlayData} from '../src/overlay/data.js';
 import {broadcastData, hasNewRep, newSupport, showSupporters} from '../src/overlay/broadcastData.js';
 import {progressPayload, viewerData} from '../src/viewer/data.js';
@@ -28,8 +29,18 @@ test('account navigation retains the entry point when switching sections', () =>
   const settings = path => accountSettingsHref(new URL(path, 'https://example.com'));
   assert.equal(settings('/camera'), '/account?from=camera');
   assert.equal(settings('/dashboard#integrations'), '/account?from=integrations');
+  assert.equal(settings('/dashboard#history'), '/account?from=history');
   assert.equal(settings('/dashboard'), '/account');
   assert.equal(settings('/account?from=viewer-rewards#reward-rules'), '/account?from=viewer-rewards#overview');
+});
+
+test('History is a dashboard section between Live control and Streamlabs', () => {
+  const {sections} = cloudConsole;
+  assert.deepEqual(Object.keys(sections).slice(0,3), ['live','history','integrations']);
+  assert.equal(consoleSectionHref('history','/dashboard'), '/dashboard#history');
+  assert.equal(consoleSection('#history',sections),'history');
+  assert.equal(consoleSection('#history'),'live');
+  assert.equal(consoleSection('#live-settings',sections),'live');
 });
 
 test('rule preview reads edits without consuming the draft or creating events', () => {

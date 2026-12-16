@@ -1,8 +1,17 @@
 """Read-only, tenant-bound Helix data. No browser-supplied broadcaster IDs."""
 import threading
+from time import monotonic
 from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
 from squat_capture.cloud.oauth import json_request
+
+
+def profile_image(user):
+    value = user.get('profile_image_url')
+    if isinstance(value, str):
+        url = urlsplit(value)
+        if url.scheme == 'https' and url.netloc == 'static-cdn.jtvnw.net':
+            return value
 
 
 class RewardError(ValueError):
@@ -18,6 +27,8 @@ class TwitchData:
         self.stopping = threading.Event()
         self.thread = None
         self._profile_checks = 0
+        self._avatars = {}
+        self._avatar_lock = threading.Lock()
 
     def get(self, uid, endpoint, query, scope=None):
         state = self.tokens.check(uid)
@@ -43,15 +54,42 @@ class TwitchData:
             else:
                 response = self.get(uid, 'users', {'id':uid})
             for user in response['data']:
-                avatar = user.get('profile_image_url')
-                if user.get('id') == uid and isinstance(avatar, str):
-                    url = urlsplit(avatar)
-                    if url.scheme == 'https' and url.netloc == 'static-cdn.jtvnw.net':
-                        self.store.set_avatar(uid, avatar)
-                        return
+                avatar = profile_image(user)
+                if user.get('id') == uid and avatar:
+                    self.store.set_avatar(uid, avatar)
+                    return
         except Exception:
             # A profile outage must not prevent login or clear the cached image.
             return
+
+    def viewer_avatars(self, uid, viewer_ids):
+        """One short lookup per uncached page. Never hold the database open for Helix."""
+        now = monotonic()
+        with self._avatar_lock:
+            cached = {key: self._avatars[key][1] for key in viewer_ids
+                      if key in self._avatars and self._avatars[key][0] > now}
+        missing = viewer_ids - cached.keys()
+        found = {key: url for key, url in cached.items() if url}
+        if not missing:
+            return found
+        try:
+            if self.store.auth_health(uid)['state'] != 'connected':
+                return found
+            _, credentials = self.store.credential_snapshot(uid)
+            data = self._helix('users', [('id', key) for key in sorted(missing)],
+                               credentials['access_token'], timeout=2)
+            for user in data['data']:
+                if user.get('id') in missing and (image := profile_image(user)):
+                    found[user['id']] = image
+        except Exception:
+            # Keep the activity list usable if the Twitch profile service is unavailable.
+            return found
+        with self._avatar_lock:
+            if len(self._avatars) + len(missing) > 2048:
+                self._avatars.clear()
+            for key in missing:
+                self._avatars[key] = (now + (900 if key in found else 60), found.get(key))
+        return found
 
     def rewards(self, uid):
         try:

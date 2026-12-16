@@ -19,7 +19,8 @@ def debt_notification(uid, kind, message_id, payload, notified_at=None):
         event_id = payload.get('id')
         if not isinstance(event_id, str) or not event_id:
             raise ValueError('Missing redemption ID')
-        event = DebtEvent('reward', reward_id=payload.get('reward', {}).get('id'))
+        reward = payload.get('reward', {})
+        event = DebtEvent('reward', reward_id=reward.get('id'))
         viewer = payload.get('user_name', 'Viewer')
         redeemed_at = payload.get('redeemed_at')
         timestamp = datetime.fromisoformat(redeemed_at) if redeemed_at else None
@@ -27,7 +28,9 @@ def debt_notification(uid, kind, message_id, payload, notified_at=None):
             raise ValueError('Redemption timestamp must include a timezone')
         return DebtNotification('redemption:' + event_id, kind, event,
                                 str(viewer)[:100], str(viewer or 'Viewer')[:100],
-                                payload.get('user_id'), timestamp.timestamp() if timestamp else None)
+                                payload.get('user_id'), timestamp.timestamp() if timestamp else None,
+                                support_viewer=payload.get('user_name') or payload.get('user_login'),
+                                reward_title=reward.get('title'))
 
     key = kind + ':' + message_id
     if kind == SUBSCRIPTION:
@@ -46,7 +49,8 @@ def debt_notification(uid, kind, message_id, payload, notified_at=None):
         raise ValueError('Unsupported event')
     viewer = None if payload.get('is_anonymous') else payload.get('user_name') or payload.get('user_login')
     return DebtNotification(key, kind, event, support_viewer=viewer, support_viewer_id=payload.get('user_id'),
-                            subscription_tier=payload.get('tier'), notified_at=notified_at)
+                            subscription_tier=payload.get('tier'), notified_at=notified_at,
+                            anonymous=bool(payload.get('is_anonymous')))
 
 
 def handle_event(store, secret, headers, raw, now=None):

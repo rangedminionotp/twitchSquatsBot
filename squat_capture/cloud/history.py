@@ -1,6 +1,8 @@
 """Read-only annual and monthly reports in each channel's time zone."""
 from datetime import datetime
 from zoneinfo import ZoneInfo
+from squat_capture.cloud.activity import viewer_reference
+from squat_capture.cloud.events import SUPPORTED
 
 
 class ChannelHistory:
@@ -27,7 +29,7 @@ class ChannelHistory:
             years.add(year)
             before = datetime(year, 1, 1, tzinfo=zone).timestamp()
 
-    def history(self, uid, year):
+    def history(self, uid, year, *, avatars=None):
         if type(year) is not int or not 2000 <= year <= 2100:
             raise ValueError()
         with self.store.connection() as db:
@@ -45,20 +47,41 @@ class ChannelHistory:
                 if local.year == year:
                     stream_counts[local.month - 1] += 1
             bounds = [datetime(year+i//12, i%12+1, 1, tzinfo=zone).timestamp() for i in range(13)]
+            daily = {}
+            completed = [0] * 12
+            for recorded, reps in db.execute("""SELECT recorded,reps FROM broadcaster_rep_log
+                    WHERE user_id=? AND recorded>=? AND recorded<?""", (uid,bounds[0],bounds[-1])):
+                local = datetime.fromtimestamp(recorded, zone).date()
+                day = local.isoformat()
+                daily[day] = daily.get(day, 0) + reps
+                completed[local.month - 1] += reps
             months = []
             for i in range(12):
                 args = (uid,bounds[i],bounds[i+1])
-                completed = db.execute("""SELECT COALESCE(SUM(reps),0) FROM broadcaster_rep_log
-                    WHERE user_id=? AND recorded>=? AND recorded<?""",args).fetchone()[0]
                 support = db.execute("""SELECT COALESCE(SUM(MAX(amount,0)),0) AS added,
                     COALESCE(SUM(MAX(-amount,0)),0) AS forgiven FROM event_receipts
                     WHERE user_id=? AND created>=? AND created<?""",args).fetchone()
-                months.append({'completed':completed, 'streams':stream_counts[i], **dict(support)})
+                months.append({'completed':completed[i], 'streams':stream_counts[i], **dict(support)})
             args = (uid,bounds[0],bounds[-1])
             contributors = db.execute("""SELECT COUNT(DISTINCT viewer_key) FROM support_receipt_viewers
                 JOIN event_receipts USING(user_id,event_key) WHERE user_id=? AND created>=? AND created<? AND amount>0""",
                                       args).fetchone()[0]
-            return {'year':year,'years':sorted(years, reverse=True),'timezone':str(zone),'months':months,
-                    'streams':sum(stream_counts),'contributors':contributors,
-                    'leaders':self.store.supporters_between(db,uid,bounds[0],bounds[-1]-.000001),
-                    **{key:sum(m[key] for m in months) for key in ('completed','added','forgiven')}}
+            ranked = self.store.ranked_supporters(db,uid,bounds[0],bounds[-1]-.000001)
+        # Resolve public profile images only after releasing the report's read transaction.
+        leaders = []
+        profiles = {}
+        for key, kind, leader in ranked:
+            twitch_id = key[7:] if kind in SUPPORTED and key.startswith('twitch:') and key[7:].isdecimal() else None
+            leader['viewer_ref'] = viewer_reference(uid, kind, leader['viewer'], twitch_id)
+            if twitch_id:
+                leader['twitch'] = True
+                profiles[twitch_id] = leader
+            leaders.append(leader)
+        if avatars and profiles:
+            images = avatars(uid, set(profiles))
+            for identity, leader in profiles.items():
+                if identity in images:
+                    leader['avatar'] = images[identity]
+        return {'year':year,'years':sorted(years, reverse=True),'timezone':str(zone),'months':months,
+                'streams':sum(stream_counts),'contributors':contributors,'leaders':leaders,'daily':daily,
+                **{key:sum(m[key] for m in months) for key in ('completed','added','forgiven')}}

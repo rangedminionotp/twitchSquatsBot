@@ -77,6 +77,8 @@ class DebtNotification:
     support_viewer_id: str | None = None
     subscription_tier: str | None = None
     notified_at: float | None = None
+    reward_title: str | None = None
+    anonymous: bool = False
 
 
 def paid_support_enabled(mode):

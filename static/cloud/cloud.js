@@ -333,8 +333,8 @@ if (!overlay) {
   const back = $('backToLive');
   if (from === 'viewer-rewards') {
     back.href = '/dashboard#live-settings';
-  } else if (from === 'camera' || from === 'integrations') {
-    back.href = from === 'camera' ? '/camera' : '/dashboard#integrations';
+  } else if (from === 'camera' || from === 'integrations' || from === 'history') {
+    back.href = from === 'camera' ? '/camera' : '/dashboard#'+from;
     back.title = back.dataset[from];
     back.setAttribute('aria-label', back.title);
   }

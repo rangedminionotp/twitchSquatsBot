@@ -1,45 +1,18 @@
 import {useEffect, useRef, useState} from 'react';
 import {mascot} from '../../../static/cloud/mascot.js';
+import {ViewerAvatar} from '../ViewerAvatar.jsx';
+import {drawWrappedSky} from './wrappedSky.js';
 import {calendarMonths, completedLabel, firstSquatLabel, signedCount, supportLabel} from './wrappedReport.js';
+import {ActivityHeatmap} from './ActivityHeatmap.jsx';
 
 function drawCard(canvas, report, login, cat) {
   const ctx = canvas.getContext('2d');
-  const {width, height} = canvas;
-  const sky = ctx.createLinearGradient(0, 0, width, height);
-  sky.addColorStop(0, '#2c1d46');
-  sky.addColorStop(.56, '#503276');
-  sky.addColorStop(1, '#9361aa');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, width, height);
-  const glow = ctx.createRadialGradient(920,365,0,920,365,395);
-  glow.addColorStop(0,'#ffa3db88');
-  glow.addColorStop(1,'#ffa3db00');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0,0,width,height);
-
-  // Stepped ridgelines and stars share the cat's pixel grid.
-  for (const [color, peaks] of [
-    ['#49316a',[405,440,420,465,462,392,438,344,421,470,384,394,320]],
-    ['#30204f',[462,490,470,496,460,471,500,456,478,451,438,480,421]],
-  ]) {
-    ctx.fillStyle = color;
-    for (let x=0; x<width; x+=10) {
-      const i = Math.floor(x/100);
-      const y = Math.round((peaks[i] + (peaks[i+1]-peaks[i])*(x%100)/100)/10)*10;
-      ctx.fillRect(x,y,10,height-y);
-    }
-  }
-  for (const [x,y,size] of [[610,98,6],[724,65,3],[1102,77,7],[1157,300,3],[652,350,4],[972,95,3]]) {
-    ctx.fillStyle = size>4 ? '#ffe59e' : '#e1bbff';
-    ctx.fillRect(x-size,y,size*3,size);
-    ctx.fillRect(x,y-size,size,size*3);
-  }
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(cat,688,100,448,392);
-  ctx.fillStyle = '#211630';
-  ctx.fillRect(0,504,width,96);
-  ctx.fillStyle = '#d1b1ff';
-  ctx.fillRect(0,504,width,4);
+  drawWrappedSky(ctx);
+  ctx.drawImage(cat,735,118,430,376);
+  ctx.fillStyle = '#291b3d';
+  ctx.fillRect(0,555,1200,81);
+  ctx.fillStyle = '#ddbbff';
+  ctx.fillRect(0,554,1200,4);
 
   function text(value, x, y, size, weight, color, maxWidth=580) {
     ctx.fillStyle = color;
@@ -48,14 +21,19 @@ function drawCard(canvas, report, login, cat) {
   }
   const support = supportLabel(report);
   const first = firstSquatLabel(report);
-  text(report.year+' Wrapped',60,90,52,700,'#e2ccff');
-  text(report.completed.toLocaleString('en-US'),52,268,174,850,'#fffaff');
-  text(first ? 'squat completed' : 'squats completed',60,330,52,650,'#fffaff');
-  if (first) text(first,60,403,40,700,'#ffe094');
-  if (support) text(support,60,first ? 461 : 410,35,600,'#f4eaff');
-  text('@'+login,60,567,38,600,'#e2ccff',790);
+  ctx.shadowColor = '#200c38ac';
+  ctx.shadowBlur = 9;
+  ctx.shadowOffsetY = 3;
+  // At the desktop card width of ~650px the export is displayed at 54% scale.
+  text(report.year+' Wrapped',62,100,52,700,'#fff0bf',780);
+  text(report.completed.toLocaleString('en-US'),54,267,162,800,'#fffaff',645);
+  text(first ? 'squat completed' : 'squats completed',66,330,44,600,'#fffaff',650);
+  if (first) text(first,66,400,33,500,'#ffe094',625);
+  if (support) text(support,66,first ? 457 : 400,28,400,'#fffaff',650);
+  ctx.shadowColor = 'transparent';
+  text('@'+login,58,606,37,700,'#fffaff',790);
   ctx.textAlign = 'right';
-  text('Exerfries',1140,567,40,800,'#fffaff',260);
+  text('Exerfries',1156,606,39,850,'#fffaff',260);
   ctx.textAlign = 'left';
 }
 
@@ -86,12 +64,12 @@ function ShareCard({report, login}) {
   }, [report,login]);
 
   return <>
-    <canvas width="1200" height="600" ref={canvas} role="img" hidden={!png}
+    <canvas width="1200" height="636" ref={canvas} role="img" hidden={!png}
       aria-label={[`${report.year} Wrapped`, '@'+login, completedLabel(report.completed), firstSquatLabel(report), supportLabel(report)].filter(Boolean).join(' · ')}/>
     {failed ? <p role="alert">Could not draw the card. {completedLabel(report.completed)}</p>
       : !png ? <p role="status">Preparing PNG…</p>
-      : <a className="btn btn-secondary" href={png} download={'Exerfries-'+report.year+'.png'}>
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      : <a className="btn btn-primary wrapped-download" href={png} download={'Exerfries-'+report.year+'.png'}>
+        <svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
           <path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4"/>
         </svg>
         Download PNG
@@ -118,73 +96,85 @@ function MonthDetails({month, timezone}) {
   </div>;
 }
 
-function MonthPicker({months, selected, onSelect}) {
-  const [open, setOpen] = useState(false);
-  const trigger = useRef(null);
-  const picker = useRef(null);
-  useEffect(() => {
-    if (!open) return;
-    function closeOutside(event) {
-      if (!picker.current?.contains(event.target)) setOpen(false);
-    }
-    document.addEventListener('pointerdown', closeOutside);
-    return () => document.removeEventListener('pointerdown', closeOutside);
-  }, [open]);
-
-  function close() {
-    setOpen(false);
-    trigger.current.focus();
-  }
-
-  return <div className="month-picker" ref={picker}
-    onKeyDown={event => {
-      if (open && event.key === 'Escape') {
-        event.stopPropagation();
-        close();
-      }
-    }}
-    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
-    <button type="button" ref={trigger} className="wrapped-choice" aria-expanded={open}
-      onClick={()=>setOpen(!open)}>
-      {selected.name} <Chevron expanded={open}/>
-    </button>
-    {open && <div className="month-grid" role="group" aria-label="Choose a month">
-      {months.map(month => <button type="button" key={month.name} aria-pressed={month.name === selected.name}
-        data-active={month.active} aria-label={month.name + (month.active ? ', has activity' : ', no activity')}
-        onClick={()=>{onSelect(month.name);close();}}>
-        {month.name.slice(0,3)}
-      </button>)}
-    </div>}
-  </div>;
-}
-
 function MonthlyReport({report}) {
   const months = calendarMonths(report.months);
-  const active = months.filter(month => month.active);
-  const [choice, setChoice] = useState(null);
-  const [expanded, setExpanded] = useState(false);
-  const selected = months.find(month => month.name === choice) ?? active.at(-1);
+  const [showAll,setShowAll] = useState(false);
+  const [expanded,setExpanded] = useState(null);
+  const visible = months.filter(month=>showAll || month.active);
   return <section className="wrapped-months" aria-label="Monthly activity">
     <div className="wrapped-heading">
-      <h4>Monthly activity</h4>
-      {active.length > 1 && <MonthPicker months={months} selected={selected} onSelect={setChoice}/>}
-    </div>
-    {!selected ? <p>No activity in {report.year}.</p> : <>
-      {active.length === 1 && <button type="button" className="month-summary" aria-expanded={expanded}
-        onClick={()=>setExpanded(!expanded)}>
-        <strong>{selected.name}</strong>
-        <span>{selected.completed.toLocaleString('en-US')} completed</span>
-        <Chevron right expanded={expanded}/>
+      <h3>Monthly activity</h3>
+      {months.some(m=>!m.active) && <button type="button" className="btn btn-text"
+        aria-pressed={showAll} onClick={()=>setShowAll(!showAll)}>
+        {showAll ? 'Show active months' : 'Show all months'}
       </button>}
-      {(active.length > 1 || expanded) && <MonthDetails month={selected} timezone={report.timezone}/>}
-    </>}
-    {report.leaders.length > 0 && <p className="wrapped-leaders">
-      Top supporters of {report.year} · {report.leaders.map(p=>p.viewer+' +'+p.added).join(' · ')}
-    </p>}
+    </div>
+    <ActivityHeatmap year={report.year} daily={report.daily}/>
+    {!visible.length && <p>No activity in {report.year}.</p>}
+    {visible.map(month=>{
+      const open = expanded===month.name;
+      return <div className="month-entry" key={month.name}>
+        <button type="button" className="month-summary" aria-expanded={open}
+          onClick={()=>setExpanded(open ? null : month.name)}>
+          <svg aria-hidden="true" className="history-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 5h18v16H3zM7 2v5m10-5v5M3 10h18"/>
+          </svg>
+          <strong>{month.name}</strong>
+          <span>{completedLabel(month.completed)}</span>
+          <Chevron right expanded={open}/>
+        </button>
+        {open && <MonthDetails month={month} timezone={report.timezone}/>}
+      </div>;
+    })}
   </section>;
 }
 
-export function Wrapped({login, loadHistory}) {
+function Supporters({leaders,onViewer}) {
+  return <section className="wrapped-leaders" aria-label="Top supporters">
+    <header>
+      <h3><svg aria-hidden="true" className="history-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M6 3h12v7a6 6 0 0 1-12 0zM6 5H2v2a5 5 0 0 0 5 5m11-7h4v2a5 5 0 0 1-5 5m-5 4v5m-5 0h10"/>
+      </svg>Top supporters</h3>
+      <span>Squats added</span>
+    </header>
+    {leaders.length ? <ol>{leaders.map((p,i)=><li key={p.viewer_ref || i}>
+      <span className="wrapped-rank">{i+1}
+        {i===0 && <svg aria-hidden="true" viewBox="0 0 20 16" fill="currentColor">
+          <path d="M1 3l5 3 4-6 4 6 5-3-2 9H3zM3 14h14v2H3z"/>
+        </svg>}
+      </span>
+      <span className="wrapped-avatar">
+        <ViewerAvatar avatar={p.avatar} viewerRef={p.viewer_ref}/>
+        {p.twitch && <svg className="wrapped-twitch" viewBox="0 0 24 24" role="img" aria-label="Twitch">
+          <path fill="white" d="M4 3h17v11l-5 5h-4l-4 4v-4H4z"/>
+          <path fill="#762ee5" d="M7 5h12v8l-4 4h-4l-2 2v-2H7z"/>
+          <path stroke="white" strokeWidth="2" d="M11 8v5m5-5v5"/>
+        </svg>}
+      </span>
+      {p.viewer_ref ? <button type="button" className="wrapped-viewer" title={p.viewer}
+        aria-label={'View activity for '+p.viewer} onClick={()=>onViewer(p)}>{p.viewer}</button>
+        : <strong>{p.viewer}</strong>}
+      <b>{signedCount(p.added)}</b>
+    </li>)}</ol> : <p>No supporters recorded this year.</p>}
+  </section>;
+}
+
+function YearPicker({years,year,onChange}) {
+  const index = years.indexOf(year);
+  return <div className="wrapped-year">
+    <button type="button" aria-label="Previous year" disabled={index<0 || index===years.length-1}
+      onClick={()=>onChange(years[index+1])}><Chevron right/></button>
+    <select aria-label="Year" value={year} onChange={event=>onChange(Number(event.target.value))}>
+      {(years.length ? years : [year]).map(value=><option key={value}>{value}</option>)}
+    </select>
+    <button type="button" aria-label="Next year" disabled={index<=0}
+      onClick={()=>onChange(years[index-1])}><Chevron right/></button>
+  </div>;
+}
+
+export function Wrapped({login, loadHistory, onViewer}) {
   const [year,setYear] = useState(null);
   const [years,setYears] = useState([]);
   const [report,setReport] = useState(null);
@@ -207,24 +197,17 @@ export function Wrapped({login, loadHistory}) {
 
   const displayed = year ?? report?.year;
   return <section className="wrapped" aria-label="Year in review">
-    <div className="wrapped-heading">
-      <h3>Year in review</h3>
-      {years.length > 1 ? <div className="wrapped-year">
-        <select className="control" aria-label="Year" value={displayed} onChange={event=>{
-          setReport(null);
-          setFailed(false);
-          setYear(Number(event.target.value));
-        }}>
-          {years.map(value=><option key={value}>{value}</option>)}
-        </select>
-        <Chevron/>
-      </div> : <strong>{displayed}</strong>}
-    </div>
+    {displayed && <YearPicker years={years} year={displayed} onChange={value=>{
+      setReport(null);
+      setFailed(false);
+      setYear(value);
+    }}/>}
     {failed ? <p role="alert">Could not load the report. <button type="button" className="btn btn-text"
       onClick={()=>{setFailed(false);setRetry(n=>n+1);}}>Retry</button></p>
       : !report ? <p role="status">Loading report…</p> : <>
-        <ShareCard report={report} login={login}/>
-        <MonthlyReport report={report}/>
+        <ShareCard key={report.year+login} report={report} login={login}/>
+        <Supporters leaders={report.leaders} onViewer={onViewer}/>
+        <MonthlyReport key={report.year} report={report}/>
       </>}
   </section>;
 }

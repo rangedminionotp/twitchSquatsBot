@@ -1,5 +1,6 @@
 // Replace these sources and frame sequences when changing the cloud mascot.
 export const mascot = {
+  viewerAvatar: '/assets/home-sweat-cat.png',
   resting: '/assets/home-cat.png',
   radio: {
     idle:'/assets/radio-idle.webp', still:'/assets/radio-idle.png',

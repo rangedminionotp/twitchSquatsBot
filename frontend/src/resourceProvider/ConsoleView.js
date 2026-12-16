@@ -36,7 +36,6 @@ export default {
   saveTargetButton: "Save",
   cancelTargetButton: "Cancel",
   editTarget: target => `Edit set target, ${target} reps`,
-  statistics: "Stats",
   addSet: "Add set",
   copyOverlayUrl: "Copy Overlay URL",
   openObsOverlay: "Open OBS overlay ↗",
