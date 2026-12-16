@@ -19,6 +19,18 @@ RESULTS = {'added': 'r.amount>0', 'forgiven': 'r.amount<0', 'skipped': 'r.amount
 EVENT_TYPES = {'subs': (SUBSCRIPTION, RESUBSCRIPTION), 'gifts': (GIFT,), 'bits': (CHEER,),
                'points': (REDEMPTION,), 'tips': ('streamlabs', 'streamelements')}
 FILTER_KEYS = EVENT_TYPES.keys() | RESULTS.keys() | {'manual', 'sets'}
+AVATAR_SOURCES = SUPPORTED | {'manual-prime-sub', 'manual-leaderboard-resub'}
+
+
+def avatar_key(kind, name, twitch_id):
+    """A photo lookup must never change receipt ownership or join people by name."""
+    if kind not in AVATAR_SOURCES or (name or '').casefold() in ('anonymous', 'viewer'):
+        return None
+    if twitch_id:
+        return twitch_id if twitch_id.isdecimal() else None
+    if name and re.fullmatch(r'[A-Za-z0-9_]{1,25}', name):
+        return 'login:' + name.lower()
+    return None
 
 
 def _activity_filter(value):
@@ -345,14 +357,15 @@ class ActivityHistory:
                 continue
             entry = _entry(uid, row)
             entries.append(entry)
-            if row['kind'] in SUPPORTED and (row['twitch_id'] or '').isdecimal():
-                profiles.setdefault(row['twitch_id'], []).append(entry)
+            key = avatar_key(row['kind'], row['name'], row['twitch_id'])
+            if key:
+                profiles.setdefault(key, []).append(entry)
         if self.avatars and profiles:
             images = self.avatars(uid, set(profiles))
-            for viewer_id, items in profiles.items():
-                if viewer_id in images:
+            for key, items in profiles.items():
+                if key in images:
                     for item in items:
-                        item['avatar'] = images[viewer_id]
+                        item['avatar'] = images[key]
         cursor = None
         if len(page) > PAGE_SIZE:
             end = entries[-1]['created']

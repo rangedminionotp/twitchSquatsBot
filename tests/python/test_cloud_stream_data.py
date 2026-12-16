@@ -92,6 +92,23 @@ class StreamDataTests(unittest.TestCase):
         client._helix.side_effect = TimeoutError()
         self.assertEqual(client.viewer_avatars('11',{'1','3'}),{'1':image})
 
+    def test_viewer_avatars_mix_ids_and_exact_logins_without_name_collisions(self):
+        client = TwitchData(self.store,Mock(),'client')
+        cdn = 'https://static-cdn.jtvnw.net/'
+        client._helix = Mock(return_value={'data':[
+            dict(id='1234',login='renamed',profile_image_url=cdn+'by-id.png'),
+            dict(id='77',login='1234',profile_image_url=cdn+'by-name.png'),
+            dict(id='88',login='Old_Cat',profile_image_url=cdn+'cat.png'),
+            dict(id='99',login='another',display_name='Unrelated',profile_image_url=cdn+'wrong.png'),
+            dict(id='100',login='bad',profile_image_url='https://example.com/bad.png')]})
+        keys = {'1234','login:1234','login:old_cat','login:unrelated','login:bad'}
+        for _ in range(2):
+            self.assertEqual(client.viewer_avatars('11',keys), {
+                '1234':cdn+'by-id.png','login:1234':cdn+'by-name.png','login:old_cat':cdn+'cat.png'})
+        client._helix.assert_called_once_with('users',[
+            ('id','1234'),('login','1234'),('login','bad'),('login','old_cat'),('login','unrelated')
+        ],'fake',timeout=2)
+
     def test_worker_offline_failure_and_cross_user_identity(self):
         client=TwitchData(self.store,Mock(),'client')
         avatar='https://static-cdn.jtvnw.net/jtv_user_pictures/example.png'

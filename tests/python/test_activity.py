@@ -222,6 +222,46 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(rows[3]['quantity'],'5')
         self.assertTrue(all('twitch_id' not in row for row in rows))
 
+    def test_legacy_avatars_do_not_change_ranks_or_associate_tips(self):
+        receipts = [
+            ('manual-leaderboard-resub','Renamed','123',5),
+            ('manual-prime-sub','Old_Cat',None,5),
+            (CHEER,'Old_Cat',None,10),
+            (GIFT,'Missing',None,3),
+            ('streamlabs','Old_Cat',None,2),
+            ('streamelements','TipOnly',None,1),
+            (GIFT,'Anonymous',None,4),
+            (REDEMPTION,'Fries',None,-1),
+            ('manual-prime-sub','Bad name',None,5),
+        ]
+        with self.store.connection() as db:
+            for i,(kind,name,identity,amount) in enumerate(receipts):
+                self.store.insert_event_receipt(db,'11',str(i),kind,amount,i+1)
+                self.store.record_support_viewer(db,'11',str(i),name,identity)
+        balance = self.store.profile('11')['owed']
+        calls = []
+        def avatars(uid,keys):
+            calls.append(keys)
+            return {'123':'id.png','login:old_cat':'login.png','login:fries':'fries.png'}
+        baseline = leaderboard(self.store,'11','added','all','',0)['leaders']
+        private = leaderboard(self.store,'11','added','all','',0,avatars=avatars)['leaders']
+        public = leaderboard(self.store,'11','added','all','',0,avatars=avatars,public=True)['leaders']
+        self.assertEqual(calls,[{'123','login:old_cat','login:missing'}]*2)
+        self.assertEqual([(p['viewer_ref'],p['rank'],p['added']) for p in private],
+                         [(p['viewer_ref'],p['rank'],p['added']) for p in baseline])
+        self.assertEqual([p.get('avatar') for p in public],[p.get('avatar') for p in private])
+        self.assertEqual([p.get('avatar') for p in public if p['viewer']=='Old_Cat'],
+                         ['login.png','login.png',None])
+        self.assertTrue(all(p['twitch']==('avatar' in p) for p in public))
+        self.assertNotIn('login:',str(public))
+        self.assertNotIn('viewer_ref',str(public))
+        rows = ActivityHistory(self.store,avatars).page('11','','','all',None)['entries']
+        self.assertEqual(calls[-1],{'123','login:old_cat','login:missing','login:fries'})
+        self.assertEqual({p['source']:p['avatar'] for p in rows if 'avatar' in p},
+                         {'manual-leaderboard-resub':'id.png','manual-prime-sub':'login.png',
+                          CHEER:'login.png',REDEMPTION:'fries.png'})
+        self.assertEqual(self.store.profile('11')['owed'],balance)
+
     def test_viewer_filter_follows_twitch_id_across_names_and_is_channel_local(self):
         self.event(SUBSCRIPTION,'sub',user_id='55',user_name='OldName',is_gift=False)
         self.event(GIFT,'gift',user_id='55',user_name='NewName',total=5)

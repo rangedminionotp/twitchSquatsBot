@@ -62,13 +62,13 @@ class TwitchData:
             # A profile outage must not prevent login or clear the cached image.
             return
 
-    def viewer_avatars(self, uid, viewer_ids):
-        """One short lookup per uncached page. Never hold the database open for Helix."""
+    def viewer_avatars(self, uid, keys):
+        """Batch ID and exact login lookups. Keep numeric logins distinct from IDs."""
         now = monotonic()
         with self._avatar_lock:
-            cached = {key: self._avatars[key][1] for key in viewer_ids
+            cached = {key: self._avatars[key][1] for key in keys
                       if key in self._avatars and self._avatars[key][0] > now}
-        missing = viewer_ids - cached.keys()
+        missing = keys - cached.keys()
         found = {key: url for key, url in cached.items() if url}
         if not missing:
             return found
@@ -76,11 +76,14 @@ class TwitchData:
             if self.store.auth_health(uid)['state'] != 'connected':
                 return found
             _, credentials = self.store.credential_snapshot(uid)
-            data = self._helix('users', [('id', key) for key in sorted(missing)],
-                               credentials['access_token'], timeout=2)
+            query = [('login', key[6:]) if key.startswith('login:') else ('id', key)
+                     for key in sorted(missing)]
+            data = self._helix('users', query, credentials['access_token'], timeout=2)
             for user in data['data']:
-                if user.get('id') in missing and (image := profile_image(user)):
-                    found[user['id']] = image
+                if image := profile_image(user):
+                    for key in (user.get('id'), 'login:' + (user.get('login') or '').lower()):
+                        if key in missing:
+                            found[key] = image
         except Exception:
             # Keep the activity list usable if the Twitch profile service is unavailable.
             return found

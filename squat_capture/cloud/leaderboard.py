@@ -3,9 +3,8 @@ import secrets
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from squat_capture.cloud.activity import PAGE_SIZE, RECEIPTS, RESULTS, activity_bounds, contribution_reference
+from squat_capture.cloud.activity import PAGE_SIZE, RECEIPTS, RESULTS, activity_bounds, avatar_key, contribution_reference
 from squat_capture.cloud.calendar_periods import week_start
-from squat_capture.cloud.events import SUPPORTED
 
 
 def share_link(store, uid, action):
@@ -37,11 +36,11 @@ def ranking(db, uid, bounds, metric='added', search='', offset=0, limit=PAGE_SIZ
         if not ref:
             continue  # Older receipts without attribution cannot identify a supporter.
         if ref not in totals:
-            twitch = identity if kind in SUPPORTED and identity and identity.isdecimal() else None
-            if twitch:
-                identities[ref] = twitch
-            totals[ref] = dict(viewer=name, viewer_ref=ref, twitch=bool(twitch),
-                               anonymous=not twitch and name == 'Anonymous', **{metric: 0})
+            key = avatar_key(kind, name, identity)
+            if key:
+                identities[ref] = key
+            totals[ref] = dict(viewer=name, viewer_ref=ref, twitch=bool(key and key.isdecimal()),
+                               anonymous=not key and name == 'Anonymous', **{metric: 0})
         elif name and not totals[ref]['viewer']:
             totals[ref]['viewer'] = name
         totals[ref][metric] += abs(row['amount'])
@@ -56,16 +55,22 @@ def ranking(db, uid, bounds, metric='added', search='', offset=0, limit=PAGE_SIZ
     elif query:
         ordered = [person for person in ordered if person['viewer_ref'] in matches]
     page = ordered[offset:offset + limit]
-    profiles = {identities[p['viewer_ref']]: p for p in page if p['twitch']}
+    profiles = {}
+    for person in page:
+        key = identities.get(person['viewer_ref'])
+        if key:
+            profiles.setdefault(key, []).append(person)
     return dict(leaders=page, total=len(ordered)), profiles
 
 
 def resolve_profiles(avatars, uid, profiles):
     if avatars and profiles:
         images = avatars(uid, set(profiles))
-        for identity, person in profiles.items():
+        for identity, people in profiles.items():
             if identity in images:
-                person['avatar'] = images[identity]
+                for person in people:
+                    person['avatar'] = images[identity]
+                    person['twitch'] = True
 
 
 def leaderboard(store, uid, metric, period, search, offset, *, avatars=None, public=False):
