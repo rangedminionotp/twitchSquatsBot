@@ -54,9 +54,92 @@ class StudioTests(unittest.TestCase):
         with ZipFile(BytesIO(raw)) as archive:
             from scripts.install_counter import EXPECTED
             self.assertEqual(len(bytes.fromhex(EXPECTED)),32)
-            self.assertEqual(len(archive.namelist()),11)
+            self.assertEqual(len(archive.namelist()),14)
+            self.assertIn('Exerfries/scripts/streamlabs_counter/session.py', archive.namelist())
+            self.assertIn('Exerfries/scripts/streamlabs_counter/pose.py', archive.namelist())
+            self.assertTrue(archive.read('Exerfries/static/cloud/lift-rep.webp').startswith(b'RIFF'))
             self.assertIn('Exerfries/scripts/streamlabs_counter/sync.py',archive.namelist())
-            self.assertTrue(all(x.endswith(('.py','.pyw','.txt','.md')) for x in archive.namelist()))
+            self.assertTrue(all(x.endswith(('.py','.pyw','.txt','.md','.webp')) for x in archive.namelist()))
+
+    def test_counter_stream_lifecycle_and_isolated_test_mode(self):
+        """Real worker and detector against this test's loopback server and throwaway DB."""
+        import asyncio
+        from contextlib import asynccontextmanager
+        from types import SimpleNamespace
+        from scripts.streamlabs_counter import session
+
+        self.store.set_owed('11', 20)
+        link = '/api/overlay/' + self.store.rotate_overlay('11')
+        self.pair()
+        self.store.observe_stream('11', None)
+        query = dict(month='', viewer='', filter_by='sets', before=None)
+
+        def totals():
+            dashboard = json.loads(self.call('/api/me', token=self.a)[1])
+            overlay = json.loads(self.call(link)[1])
+            rows = self.post('studio/activity', query)['entries']
+            return (dashboard['user']['owed'], overlay['owed'], sum(r['reps'] for r in rows))
+
+        reports, requests, devices = [], [], []
+        def send(path, token, body):
+            requests.append(path)
+            return self.desktop(path, token, body)
+
+        async def exercise(live):
+            angles = [angle for angle in (170, 90, 170) for _ in range(7)]
+            closed = asyncio.Event()
+            @asynccontextmanager
+            async def reader(device):
+                devices.append(device)
+                try:
+                    yield lambda: angles.pop(0) if angles else 170
+                finally:
+                    closed.set()
+            camera = SimpleNamespace(shared_reader=reader, Pose=lambda _: SimpleNamespace(
+                angle=lambda value, now: value, close=lambda: None))
+            stop = asyncio.Event()
+            task = asyncio.create_task(session.monitor(
+                live=live, credential_path='test', camera=camera, device='fixture', model=None,
+                stopped=stop.is_set, report=lambda msg, n: reports.append((msg, n)), status=lambda _: None))
+            async def until(condition):
+                for _ in range(300):
+                    if condition():
+                        return
+                    if task.done():
+                        await task
+                        self.fail("Counter exited early")
+                    await asyncio.sleep(.05)
+                self.fail("Counter timed out")
+            try:
+                if live:
+                    await until(lambda: any('Waiting for live sync' in msg for msg, _ in reports))
+                    self.assertFalse(devices)
+                    self.store.observe_stream('11', {'user_id':'11', 'id':'456',
+                        'started_at':datetime.now(timezone.utc).isoformat()})
+                await until(lambda: any(n == 1 for _, n in reports))
+                if live:
+                    await until(lambda: self.store.profile('11')['owed'] == 19)
+                    self.store.observe_stream('11', None)
+                    await until(closed.is_set)
+            finally:
+                stop.set()
+                await asyncio.wait_for(task, 10)
+            self.assertTrue(closed.is_set())
+            self.assertEqual(devices, ['fixture'])
+
+        with patch('scripts.streamlabs_counter.sync.send', side_effect=send), \
+                patch.object(session, 'streamlabs_running', return_value=True), \
+                patch.object(session, 'credentials', return_value={'login':'alice','token':self.token}) as creds:
+            asyncio.run(exercise(False))
+            self.assertEqual(requests, [])
+            creds.assert_not_called()
+            self.assertEqual(totals(), (20, 20, 0))
+            devices.clear()
+            reports.clear()
+            asyncio.run(exercise(True))
+            self.assertIn('off', requests)
+            self.assertEqual(totals(), (19, 19, 1))
+            self.assertFalse(self.desktop('status', self.token, {})['allowed'])
 
     def test_companion_retry_lost_ack_and_release_after_streamlabs_exit(self):
         import asyncio

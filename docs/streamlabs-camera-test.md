@@ -1,38 +1,27 @@
-# Streamlabs automatic counting test for Windows
+# Exerfries Windows Counter
 
-This test runs independently of Chrome, Render, scene names and Browser Sources.
-It starts in local test mode. Leave it unpaired to test without changing live totals.
-If you downloaded the ZIP, extract it first. Run `scripts/install_counter.py`
-with 64-bit Python 3.12. This downloads the model and installs dependencies
-inside the extracted folder. It does not enable startup or open a camera.
+Manual launches open **Test mode**, even on a paired computer. From the Start menu
+choose **Exerfries Windows Counter**. For a Python source installation, extract
+the ZIP, run `scripts/install_counter.py` with 64-bit Python 3.12, then open
+`scripts/ExerfriesCameraTest.pyw`. The source installer downloads the model and
+installs dependencies inside the extracted folder. It does not enable startup.
 
-## First run
+## Test mode
 
-1. Run `scripts/ExerfriesCameraTest.pyw` with Python 3.12 on Windows, or use
-   the optional packaged build if available. Select the physical webcam that the native
-   Streamlabs Video Capture Device uses. Click **Start test**. You can start
-   Streamlabs before or after the test. Keep the test running or minimized.
-2. If you want the test to start automatically, tick **Launch at Windows sign-in
-   and watch for Streamlabs**. Keep the program at its current location.
-   This creates a current-user Run entry named `Exerfries Camera Test`.
-   Untick before moving or removing the file. **Stop counter** stops this session.
-   Closing the window stops the helper until launched again.
-3. **In unpaired test mode the webcam is used whenever Streamlabs Desktop is running**, including off
-   air, minimized, or in a scene with the camera hidden. Fully exit Streamlabs
-   to release this reader. The camera ID and name are saved in
-   `%LOCALAPPDATA%\Exerfries\streamlabs-test.json`. Test reps are memory-only.
-   No microphone, recorded video, or saved landmarks.
+- **Try 2 reps** sends two simulated movement cycles through the detector and
+  animates the cat twice. No webcam, Twitch account or Streamlabs session is required.
+- **Start camera test** opens the selected webcam locally, even with Streamlabs
+  closed. Choose **Stop test** to release it. Stop testing before switching modes.
+- Tests never send events to the server. The test count resets on the next run
+  or mode change. No microphone, recordings or saved landmarks are used.
 
 ## Hardware check off air
 
-- Leave the real overlay and its URL alone. Use an isolated test scene with the
-  native camera. Close Chrome. While seated or out of frame, verify zero reps.
+- Select the physical camera used in Streamlabs and choose **Start camera test**.
+  Verify that sitting still or moving out of frame produces no reps.
 - Stand with both shoulders and one entire leg in view. Squat and stand back
   up twice. Expect **2**. Stay standing. The number should remain **2**.
-- In two test scenes using different camera crops, do one rep after each
-  switch. Expect **4**. The helper sees the selected device before scene crops.
-- Fully exit Streamlabs. Expect **Waiting for Streamlabs Desktop**. Reopen it
-  with the helper still running. One complete rep should bring the test to **5**.
+- Test a scene switch. The helper sees the physical camera before any scene crops.
 - If camera access fails, check Windows desktop camera permissions and close
   other camera apps. Some drivers only allow exclusive use. The helper retries
   the saved device and never switches to another automatically.
@@ -46,9 +35,9 @@ inside the extracted folder. It does not enable startup or open a camera.
    Stop the test, choose **Pair PC** and enter the code within five minutes.
    Verify the Twitch login shown. The scoped device token is stored with
    Windows DPAPI under your current user. Pairing disables sync until you opt in.
-3. Choose the set size on the dashboard, enable live sync, then start the
-   counter. Wait for **Live sync** before exercising. The server waits for a
-   fresh Twitch live observation. Paired counters check permission before opening
+3. Choose the set size on the dashboard, enable live sync, then select **Live counter**
+   and **Start counter**. Wait for **Live sync** before exercising. The server waits for a
+   fresh Twitch live observation. Live counters check permission before opening
    the camera. A paused set, another camera lease, disabling sync, a lost connection
    or the daily limit will stop the reader. Hidden scenes still count while live.
    Twitch status may lag by up to two minutes. Stop the counter to release immediately.
@@ -59,7 +48,21 @@ inside the extracted folder. It does not enable startup or open a camera.
    Stop sync or unpair on the dashboard to revoke access. **Forget PC** removes
    only the local credential. The Windows tool targets the production host.
 
-## Rebuild in a separate Windows Python 3.12 environment
+## Optional Windows sign-in
+
+In **Live counter**, pair and select a camera, then check **Launch live counter
+at Windows sign-in**. On the next sign-in the helper waits minimized for
+Streamlabs, a fresh Twitch live status and explicit dashboard permission.
+Closing the window stops the helper for this session. Clear the checkbox
+before moving or removing the app. The per-user Run value is named
+`Exerfries Camera Test` for compatibility. Losing the pairing cannot
+automatically start a local camera test.
+
+## Rebuild on Windows
+
+Build from the full repository using x64 Python 3.12, a .NET SDK and Windows SDK.
+The packaged app uses a shared, video-only Windows reader. The source version
+uses Python WinRT. No device keys or account data are included.
 
 ```powershell
 python -m pip install -r scripts/requirements-streamlabs-test.txt
@@ -67,8 +70,10 @@ python -m pip install -r scripts/requirements-streamlabs-test.txt
 python -m unittest discover -s tests/python -p test_streamlabs_counter.py -v
 ```
 
-The build downloads the pinned MediaPipe Pose Landmarker Lite model if absent,
-checks SHA-256, bundles the model and runs the executable with `--self-test`.
-That test exercises the Windows bitmap conversion, async bridge and model with
-generated pixels. It does not enumerate devices, start a webcam, monitor
-processes or change login settings.
+The build verifies the pose model checksum. Setup runs the embedded counter
+with `--self-test` before installing it. The check uses generated pixels,
+the actual pose model and the two-rep demo in a hidden window. It does not
+exercise physical camera access. Only verified builds are copied to
+`output/ExerfriesCounterSetup.exe`. Use `-StageOnly` for an unverified
+build pending signing in `.test-data/streamlabs/dist`. If Windows requires
+signed software, do not disable protection. Use an approved build.

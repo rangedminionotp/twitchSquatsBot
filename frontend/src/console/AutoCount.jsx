@@ -37,7 +37,8 @@ export function AutoCount({snapshot:s, busy, mutate}) {
         <button className="btn btn-text" onClick={async()=>{await mutate('/api/desktop/revoke',{});setCode('');}}>Cancel</button></div>
         : <button className="btn btn-primary" disabled={busy} onClick={async()=>setCode((await mutate('/api/desktop/code',{}))?.code||'')}>Get pairing code</button>}
     </> : <>
-      <p className="hint">Start the updated Windows counter and optionally enable launch at sign-in. Wait for Live sync before you squat. Your first rep starts a set or continues an active free set. Counting stops at your daily limit.</p>
+      <p className="hint">In Test mode, choose Try 2 reps without a camera or Start camera test. Neither changes squats owed, History or Overlay.</p>
+      <p className="hint">For live counting, choose Live counter in the Windows app and start the counter. Wait for Live sync before you squat. Counting stops at your daily limit.</p>
       <p className="hint">Live status can lag by up to two minutes. Hidden scenes still count. Stop the counter for immediate camera release.</p>
       <a href="/downloads/Exerfries-Windows.zip" download>Download updated counter</a>
       <div className="studio-line">

@@ -1,7 +1,7 @@
 """Read a selected Windows camera without changing its format or requesting audio."""
 
 from contextlib import asynccontextmanager
-from pathlib import Path
+import asyncio
 from threading import Event
 
 from winrt.windows.graphics.imaging import BitmapPixelFormat, SoftwareBitmap
@@ -16,7 +16,16 @@ from winrt.windows.media.capture.frames import (
 from winrt.windows.media.mediaproperties import MediaEncodingSubtypes
 from winrt.windows.storage.streams import Buffer
 
-from .detector import knee_angle
+from .pose import Pose
+
+
+def run_worker(job):
+    import winrt.runtime
+    winrt.runtime.init_apartment(winrt.runtime.MTA)
+    try:
+        asyncio.run(job())
+    finally:
+        winrt.runtime.uninit_apartment()
 
 
 def color_sources(group):
@@ -106,30 +115,6 @@ def latest_rgb(reader, arrived):
             with bitmap:
                 return rgb_pixels(bitmap)
     return None
-
-
-class Pose:
-    def __init__(self, model_path: Path):
-        import mediapipe as mp
-        self.mp = mp
-        self.model = mp.tasks.vision.PoseLandmarker.create_from_options(
-            mp.tasks.vision.PoseLandmarkerOptions(
-                base_options=mp.tasks.BaseOptions(model_asset_buffer=model_path.read_bytes()),
-                running_mode=mp.tasks.vision.RunningMode.VIDEO,
-                min_pose_detection_confidence=0.6,
-                min_pose_presence_confidence=0.6,
-                min_tracking_confidence=0.6,
-            )
-        )
-
-    def angle(self, rgb, now):
-        image = self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=rgb)
-        result = self.model.detect_for_video(image, int(now * 1000))
-        points = result.pose_landmarks[0] if result.pose_landmarks else []
-        return knee_angle(points, rgb.shape[1], rgb.shape[0])
-
-    def close(self):
-        self.model.close()
 
 
 async def self_test(model_path):

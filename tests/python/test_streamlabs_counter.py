@@ -8,6 +8,87 @@ from unittest.mock import patch
 from scripts.streamlabs_counter.detector import SquatSequence, knee_angle
 from scripts.streamlabs_counter.sync import Sync
 from scripts.streamlabs_counter.watcher import streamlabs_running, watch
+from scripts.streamlabs_counter import session
+
+
+class TestModeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_paired_test_uses_no_credentials_network_or_streamlabs(self):
+        reports = []
+        angles = [angle for angle in (170, 95, 170, 95, 170) for _ in range(6)]
+
+        @asynccontextmanager
+        async def reader(device):
+            self.assertEqual(device, "offline-test")
+            yield lambda: angles.pop(0)
+
+        camera = SimpleNamespace(shared_reader=reader, Pose=lambda _: SimpleNamespace(
+            angle=lambda value, now: value, close=lambda: None))
+        with patch.object(session, "credentials", side_effect=AssertionError), \
+                patch.object(session, "Sync", side_effect=AssertionError), \
+                patch.object(session, "streamlabs_running", side_effect=AssertionError):
+            await session.monitor(live=False, credential_path="paired", camera=camera, device="offline-test",
+                                  model=None, stopped=lambda: not angles,
+                                  report=lambda message, count: reports.append(count), status=self.fail)
+        self.assertEqual(sorted(set(reports)), [0, 1, 2])
+
+    async def test_demo_is_local_cancelable_and_starts_fresh(self):
+        async def fast(_):
+            pass
+        reports = []
+        def report(_, count):
+            reports.append(count)
+        with patch.object(session, "watch", side_effect=AssertionError):
+            await session.demo(lambda: 1 in reports, report, fast)
+            self.assertEqual(reports[-1], 1)
+            reports.clear()
+            await session.demo(lambda: False, report, fast)
+            self.assertEqual((reports[0], reports[-1]), (0, 2))
+
+    async def test_missing_pairing_never_falls_back_to_camera(self):
+        with patch.object(session, "credentials", side_effect=FileNotFoundError), \
+                patch.object(session, "watch", side_effect=AssertionError):
+            with self.assertRaises(FileNotFoundError):
+                await session.monitor(live=True, credential_path="gone", camera=None, device="unused",
+                                      model=None, stopped=lambda: False, report=self.fail, status=self.fail)
+
+    async def test_paired_standby_with_sync_off_does_not_open_camera(self):
+        from unittest.mock import Mock
+        camera = Mock()
+        reports = []
+        with patch.object(session, "credentials", return_value={"login":"test", "token":"fixture"}), \
+                patch.object(session, "streamlabs_running", return_value=True), \
+                patch("scripts.streamlabs_counter.sync.send",
+                      return_value={"allowed":False, "status":"Sync off"}) as send:
+            await session.monitor(live=True, credential_path="paired", camera=camera, device="fixture",
+                                  model=None, stopped=lambda: bool(reports),
+                                  report=lambda text, count: reports.append((text, count)), status=lambda _:None)
+            send.assert_called_once_with("status", "fixture", {})
+            camera.shared_reader.assert_not_called()
+            camera.Pose.assert_not_called()
+            self.assertEqual(reports[-1][1], 0)
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows startup settings")
+class StartupTests(unittest.TestCase):
+    def test_login_requires_pairing_opt_in_and_saved_camera(self):
+        from scripts.streamlabs_counter import app
+        with patch.object(app, "DEVICE") as device, patch.object(app, "starts_at_login") as opted, \
+                patch.object(app, "saved_camera") as selected:
+            for paired, startup, camera in [(False, True, True), (True, False, True),
+                                            (True, True, False), (True, True, True)]:
+                device.is_file.return_value = paired
+                opted.return_value = startup
+                selected.return_value = camera
+                self.assertEqual(app.can_auto_start(), paired and startup and camera)
+
+    def test_registration_points_only_to_the_live_entrypoint(self):
+        from scripts.streamlabs_counter import app
+        with patch.object(app, "winreg") as registry:
+            app.set_login(True)
+            self.assertTrue(registry.SetValueEx.call_args.args[-1].endswith(" --login"))
+            registry.QueryValueEx.return_value = ("some other version", 1)
+            app.set_login(False)
+            registry.DeleteValue.assert_not_called()
 
 
 class StreamlabsProcessTests(unittest.TestCase):

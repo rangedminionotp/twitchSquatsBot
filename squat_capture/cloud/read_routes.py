@@ -192,11 +192,12 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             root = STATIC.parents[1] / 'scripts'
             files = ['ExerfriesCameraTest.pyw','streamlabs_test.py','requirements-streamlabs-test.txt',
                      'install_counter.py', *['streamlabs_counter/'+name+'.py' for name in
-                      ('__init__','app','sync','camera','detector','watcher')]]
+                      ('__init__','app','sync','session','camera','pose','detector','watcher')]]
             data = BytesIO()
             with ZipFile(data,'w',ZIP_DEFLATED) as archive:
                 for name in files:
                     archive.write(root/name, 'Exerfries/scripts/'+name)
+                archive.write(STATIC/'lift-rep.webp', 'Exerfries/static/cloud/lift-rep.webp')
                 archive.write(root.parent/'docs/streamlabs-camera-test.md','Exerfries/README.md')
             self.reply(200,data.getvalue(),'application/zip',
                        [('Content-Disposition','attachment; filename="Exerfries-Windows.zip"')])
