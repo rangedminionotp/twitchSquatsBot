@@ -64,6 +64,17 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             return handler.reply(400, {'error':'Invalid leaderboard filter'})
         handler.reply(200, data)
 
+    def home(handler, parsed, session_cookie, session_token, session):
+        expired = not session and (session_token or parse_qs(parsed.query).get('session') == ['expired'])
+        status = registration.status()
+        page = render_view(STATIC / 'home.html', registrationStatus=status,
+                           **({} if expired else {'sessionExpired': ''}),
+                           **({} if status == 'paused' else {'registrationPaused': ''}))
+        if expired or status == 'paused':
+            page = page.replace('class="session-notice" role="status" hidden', 'class="session-notice" role="status"')
+        headers = [handler.cookie_header(session_cookie, '', 0)] if expired and session_token else ()
+        handler.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8', headers=headers, landing_page=True)
+
     def dispatch(self, parsed, session_cookie, state_cookie):
         path = parsed.path
         if path.startswith(('/leaderboard/', '/api/leaderboard/')):
@@ -96,8 +107,8 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             if not purpose:
                 self.reply(400, {'error': 'Invalid or expired login. Start again.'}, headers=[clear])
                 return
-            destination = {'events': '/dashboard/settings/live-events', 'rewards': '/dashboard/settings/rewards', 'setup':'/dashboard',
-                           'admin': '/dashboard', 'viewer': '/viewer'}[purpose]
+            destination = {'events': '/dashboard/settings/live-events', 'rewards': '/dashboard/settings/rewards', 'setup':'/',
+                           'admin': '/', 'viewer': '/viewer'}[purpose]
             if 'error' in query or not query.get('code'):
                 if purpose in ('events', 'rewards', 'setup') and store.session(self.cookie(session_cookie)):
                     self.redirect(destination + '?authorization=cancelled', [clear])
@@ -228,6 +239,8 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             session_token = self.cookie(session_cookie)
             session = store.session(session_token)
             if not session or session['role'] != 'admin':
+                if path == '/':
+                    return home(self, parsed, session_cookie, session_token, session)
                 self.redirect('/?session=expired' if session_token and not session else '/')
                 return
             name = 'dashboard.html' if path in CONSOLE_PATHS and react_entry().is_file() else 'index.html'
@@ -273,21 +286,6 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                 return
             page = react_page(render_view(STATIC / 'overlay.html'))
             self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8')
-        elif path == '/':
-            session_token = self.cookie(session_cookie)
-            session = store.session(session_token)
-            if session and session['role'] == 'admin':
-                self.redirect('/dashboard')
-                return
-            expired = not session and (session_token or parse_qs(parsed.query).get('session') == ['expired'])
-            status = registration.status()
-            page = render_view(STATIC / 'home.html', registrationStatus=status,
-                               **({} if expired else {'sessionExpired': ''}),
-                               **({} if status == 'paused' else {'registrationPaused': ''}))
-            if expired or status == 'paused':
-                page = page.replace('class="session-notice" role="status" hidden', 'class="session-notice" role="status"')
-            headers = [self.cookie_header(session_cookie, '', 0)] if expired and session_token else ()
-            self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8', headers=headers)
         elif path in ('/assets/cloud.js', '/assets/cloud.css', '/assets/cloud-overlay.css', '/assets/home.css', '/assets/InterVariable.woff2', '/assets/resourceProvider/homeDemo.js',
                       '/assets/resourceProvider/cameraCapture.js', '/assets/resourceProvider/donations.js',
                       '/assets/home.js', '/assets/mascot.js', '/assets/home-cat.png', '/assets/home-cat-surprised.png',

@@ -134,11 +134,13 @@ if (!overlay) {
   const from = params.get('from');
   const back = $('backToLive');
   if (from === 'viewer-rewards') {
-    back.href = '/dashboard#live-settings';
-  } else if (from === 'camera' || from === 'integrations' || from === 'history') {
-    back.href = {camera:'/camera',integrations:'/dashboard/streamlabs',history:'/dashboard/history'}[from];
+    back.href = '/#live-settings';
+  } else if (['camera','integrations','history','leaderboard'].includes(from)) {
+    back.href = {camera:'/camera',integrations:'/streamlabs',history:'/history',leaderboard:'/leaderboard'}[from];
     const returnTo = params.get('returnTo');
-    if (from === 'history' && /^\/dashboard\/history(?:\/(?:wrapped|leaderboard))?(?:\?.*)?$/.test(returnTo)) {
+    if ((from === 'history' && /^\/(?:dashboard\/)?history(?:\/wrapped)?(?:\?[^#]*)?$/.test(returnTo)) ||
+        (from === 'history' && /^\/dashboard\/history\/leaderboard(?:\?[^#]*)?$/.test(returnTo)) ||
+        (from === 'leaderboard' && /^\/(?:leaderboard(?:\?[^#]*)?|dashboard(?:\?[^#]*)?#leaderboard)$/.test(returnTo))) {
       back.href = returnTo;
     }
     back.title = back.dataset[from];

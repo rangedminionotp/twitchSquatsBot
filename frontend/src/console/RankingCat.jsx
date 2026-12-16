@@ -1,18 +1,20 @@
 import {mascot} from '../../../static/cloud/mascot.js';
 
 export function RankingCat({pose}) {
-  if (pose==='forgiven') {
-    return <svg className="ranking-cat" aria-hidden="true" viewBox="-108 0 1512 1188">
+  // Keep both PNGs loaded in the same slot. Only switch visibility, never the image source.
+  return <svg className="ranking-cat" aria-hidden="true" viewBox="0 0 56 44">
+    <svg viewBox="-108 0 1512 1188" visibility={pose==='forgiven' ? 'visible' : 'hidden'}>
       <image href={mascot.rankingFeeder} width="1322" height="1190"/>
-    </svg>;
-  }
-  if (pose==='added') {
-    // Frame the original PNG's transparent margins in the same 56:44 slot as the other cats.
-    return <svg className="ranking-cat" aria-hidden="true" viewBox="188 145 1050 825">
+    </svg>
+    <svg viewBox="188 145 1050 825" visibility={pose==='added' ? 'visible' : 'hidden'}>
       <image href={mascot.rankingTrophy} width="1448" height="1086"/>
-    </svg>;
-  }
-  return <svg className="ranking-cat" aria-hidden="true" viewBox="0 0 56 44" shapeRendering="crispEdges">
+    </svg>
+    {pose==='empty' && <EmptyPodium/>}
+  </svg>;
+}
+
+function EmptyPodium() {
+  return <g shapeRendering="crispEdges">
     <g>
       <path fill="#544569" d="M3 35h15v-5h20v5h15v7H3z"/>
       <path fill="#bfacde" d="M3 35h15v2H3zM18 30h20v2H18zM38 35h15v2H38z"/>
@@ -28,5 +30,5 @@ export function RankingCat({pose}) {
       <path fill="#fce0eb" d="M25 20h3v1h-3z"/>
       <path fill="#d5b4e7" d="M9 18h5v1H9zM8 21h5v1H8zM23 37h4v2h-4zM29 37h3v2h-3z"/>
     </g>
-  </svg>;
+  </g>;
 }

@@ -15,6 +15,7 @@ import {InteractionChallenges} from './InteractionChallenges.jsx';
 import {SetupGuide} from './SetupGuide.jsx';
 import {setupProgress} from './setupProgress.js';
 const HistoryPage = lazy(() => import('./ActivityHistory.jsx').then(m => ({default:m.HistoryPage})));
+const DashboardLeaderboard = lazy(() => import('./Leaderboard.jsx').then(m => ({default:m.DashboardLeaderboard})));
 
 const StreamlabsSetup = lazy(() => import('./StreamlabsSetup.jsx').then(m => ({default:m.StreamlabsSetup})));
 
@@ -49,7 +50,7 @@ export function CloudConsole() {
   const data = cloudConsoleData(snapshot);
   const live = page === 'live' || page === 'settings';
   const focused = live && focus;
-  const inHistory = page === 'history' || page === wrappedSection || page === leaderboardSection;
+  const inHistory = page === 'history' || page === wrappedSection;
   const integrations = consoleSectionHref('integrations', cloudLinks.console);
   const saveDaily = settings => mutate('/api/daily-reps', settings);
   const demoCompleted = completedDemo === snapshot.user.id;
@@ -109,7 +110,9 @@ export function CloudConsole() {
     <Suspense fallback={<p role="status">{copy.loadingStatus}</p>}>
     {inHistory && <HistoryPage key={accountId+':'+entry} login={snapshot.user.login} avatar={snapshot.user.avatar_url}
       page={page} navigate={navigate}
-      loadActivity={loadActivity} loadHistory={loadHistory} loadLeaderboard={loadLeaderboard} shareLeaderboard={shareLeaderboard}/>}
+      loadActivity={loadActivity} loadHistory={loadHistory}/>}
+    {page === leaderboardSection && <DashboardLeaderboard key={accountId+':'+entry} navigate={navigate}
+      load={loadLeaderboard} loadHistory={loadHistory} share={shareLeaderboard}/>}
     {page === 'integrations' && <StreamlabsSetup key={accountId} snapshot={snapshot} busy={busy} mutate={mutate} error={error}/>}
     </Suspense>
   </div>;

@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {cloudLinks, consoleSection, consoleSectionHref, dashboardSection, liveSettingsAnchor} from '../navigation.js';
+import {canonicalDashboardHref, cloudLinks, consoleSection, consoleSectionHref, dashboardSection} from '../navigation.js';
 
 export function useConsoleNavigation(base, sections) {
   const cloud = base === cloudLinks.console;
@@ -9,10 +9,10 @@ export function useConsoleNavigation(base, sections) {
   useEffect(() => {
     function update() {
       const section = currentPage();
-      if (cloud && location.pathname === base) {
-        if (location.hash === '#settings') history.replaceState(history.state,'',base+location.search+liveSettingsAnchor);
-        else if (section !== 'live' || location.hash === '#live') {
-          history.replaceState(history.state,'',consoleSectionHref(section,base)+location.search);
+      if (cloud) {
+        const canonical = canonicalDashboardHref(location);
+        if (canonical && location.pathname + location.search + location.hash !== canonical) {
+          history.replaceState(history.state,'',canonical);
         }
       }
       setPage(section);
@@ -31,7 +31,7 @@ export function useConsoleNavigation(base, sections) {
     };
   }, [base, sections]);
   return {page, entry, navigate: (section, state = null, search = '') => {
-    const url = consoleSectionHref(section, base) + search;
+    const url = consoleSectionHref(section, base, search);
     if (section === page) return;
     history.pushState(state, '', url);
     setPage(section);

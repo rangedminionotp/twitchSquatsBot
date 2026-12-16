@@ -7,9 +7,9 @@ import {RankingCat} from './RankingCat.jsx';
 import {Icon} from './HistoryIcon.jsx';
 import {signedCount} from './wrappedReport.js';
 
-import {rankingFilters, rankingQuery} from './historyQuery.js';
+import {activityQuery, rankingFilters, rankingQuery} from './historyQuery.js';
 import {Pagination, usePageTarget} from './Pagination.jsx';
-import {endSearchEdit, updateQuery} from './useConsoleNavigation.js';
+import {backToSource, endSearchEdit, updateQuery} from './useConsoleNavigation.js';
 
 function Crown() {
   return <svg aria-hidden="true" viewBox="0 0 20 16" fill="currentColor">
@@ -68,6 +68,16 @@ function PeriodPicker({period, years=[], onChange}) {
       </div>}
     </div>}
   </div>;
+}
+
+export function DashboardLeaderboard({navigate, load, loadHistory, share}) {
+  function viewActivity(person, dates, metric) {
+    navigate('history', {fromLeaderboard:true}, activityQuery({
+      viewer:person.viewer, viewerRef:person.viewer_ref, dates, filter:[metric],
+    }));
+  }
+  return <Leaderboard load={load} loadHistory={loadHistory} share={share}
+    onBack={history.state?.fromReview ? backToSource : undefined} onViewer={viewActivity}/>;
 }
 
 export function PublicLeaderboard({endpoint}) {
@@ -143,13 +153,15 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
   }
 
   return <main className="workspace history-page leaderboard" data-metric={metric}>
-    {!shared && <div className="ranking-tools">
-      <button type="button" className="history-back" onClick={()=>onBack(period)}><Icon name="down"/>Back to Year in review</button>
-      <ShareLeaderboard manage={share} period={period} metric={metric}/>
-    </div>}
+    {onBack && <button type="button" className="history-back" onClick={onBack}>
+      <Icon name="down"/>Back to Year in review
+    </button>}
     <div className="ranking-title">
       <h1>Leaderboard <RankingCat pose={!feeders && page?.total===0 ? 'empty' : metric}/></h1>
-      <PeriodPicker period={period} years={years} onChange={period=>change({period})}/>
+      <div className="ranking-tools">
+        <PeriodPicker period={period} years={years} onChange={period=>change({period})}/>
+        {!shared && <ShareLeaderboard manage={share} period={period} metric={metric}/>}
+      </div>
     </div>
     <div className="ranking-metrics" role="group" aria-label="Leaderboard type">
       <button type="button" aria-pressed={!feeders} onClick={()=>feeders && change({metric:'added'})}>

@@ -7,8 +7,8 @@
 .ranking-tools,.board-share-dialog header,.board-share-dialog footer,.board-copy {
   display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
 }
-.ranking-tools .history-back { margin:0; }
-.ranking-share.btn { display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:7px 13px; }
+.ranking-tools { margin-left:auto; justify-content:flex-end; }
+.ranking-share.btn { display:inline-flex; align-items:center; gap:8px; min-height:46px; padding:7px 14px; white-space:nowrap; }
 .ranking-share .history-icon { width:18px; height:18px; }
 .board-share-dialog {
   box-sizing:border-box; width:min(520px,calc(100% - 28px)); margin:auto; padding:24px;
@@ -70,12 +70,15 @@
   .board-copy .control,.board-copy .btn { flex:1 0 100%; }
   .board-share-dialog footer { font-size:14px; }
 }
+/* Switching between a long and a short list must not recenter the header. */
+html:has(.workspace.leaderboard) { scrollbar-gutter:stable; }
 .public-board .workspace.leaderboard { padding-top:28px; }
 .leaderboard { --accent:#d5b0ff; --rank-width:clamp(84px,10vw,124px); font-family:"DM Sans",system-ui,sans-serif; }
 .leaderboard[data-metric=forgiven] { --accent:#ffd281; }
 .ranking-title,.ranking-filters { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.ranking-title { flex-wrap:wrap; }
 .ranking-title h1 { display:flex; align-items:center; font-size:clamp(32px,3.4vw,46px); gap:16px; }
-.ranking-cat { width:110px; flex:none; }
+.ranking-cat { display:block; width:110px; aspect-ratio:56/44; flex:none; }
 .ranking-period,.ranking-filters label { position:relative; display:flex; align-items:center; }
 .ranking-filters .history-icon { position:absolute; left:15px; pointer-events:none; color:#d2ccdd; }
 .ranking-filters input.control {
@@ -142,9 +145,13 @@ button.ranking-entry:hover .ranking-person,.ranking-entry b { color:var(--accent
 .ranking-entry[data-place="2"] .ranking-number { color:#d4d3e4; }
 .ranking-entry[data-place="3"] .ranking-number { color:#ef9e62; }
 .ranking-panel p { text-align:center; color:var(--muted); padding:40px 10px; }
+@media(max-width:850px) {
+  .ranking-title .ranking-tools:has(.ranking-share) { width:100%; justify-content:space-between; }
+}
 @media(max-width:640px) {
   .leaderboard { --rank-width:50px; }
-  .ranking-title { flex-wrap:wrap; gap:4px; margin-bottom:8px; }
+  .ranking-title { gap:4px; margin-bottom:8px; }
+  .ranking-share.btn { min-height:40px; font-size:14px; padding-inline:10px; gap:6px; }
   .ranking-title h1 { font-size:26px; gap:4px; }
   .ranking-cat { width:65px; }
   .period-trigger { padding:0 9px; font-size:14px; height:40px; gap:6px; width:144px; }
@@ -167,6 +174,9 @@ button.ranking-entry:hover .ranking-person,.ranking-entry b { color:var(--accent
   .ranking-person .wrapped-avatar { --avatar-size:34px; }
 }
 @media(max-width:460px) {
+  .ranking-tools { width:100%; gap:8px; }
+  .ranking-tools .ranking-period { flex:1 1 126px; }
+  .ranking-share.btn { flex:1 0 auto; justify-content:center; }
   .ranking-period,.period-trigger { width:100%; }
-  .period-options { width:100%; }
+  .period-options { left:0; right:auto; width:min(216px,80vw); }
 }

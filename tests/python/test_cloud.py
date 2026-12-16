@@ -226,7 +226,7 @@ class CloudTests(unittest.TestCase):
                                  public_registration=public)
         self.server.RequestHandlerClass = make_handler(self.settings, self.store, self.oauth)
 
-    def twitch_callback(self, uid, expected='/dashboard', pending=None):
+    def twitch_callback(self, uid, expected=None, pending=None):
         state, binding = pending or self.store.start_oauth()
         self.oauth.exchange.return_value = ({'user_id':uid, 'login':'user'+uid}, {'access_token':'TEST'})
         status, _, headers = self.call('/auth/callback?code=test&state='+state,
@@ -235,8 +235,8 @@ class CloudTests(unittest.TestCase):
         if expected == 403:
             self.assertEqual(status, 403)
         else:
-            self.assertEqual((status, dict(headers)['Location']), (303, expected))
-        if expected != '/dashboard':
+            self.assertEqual((status, dict(headers)['Location']), (303, expected or '/'))
+        if expected is not None:
             self.assertFalse(cookies)
             return
         self.assertEqual(len(cookies), 1)
@@ -730,7 +730,7 @@ class CloudTests(unittest.TestCase):
         self.oauth.exchange.return_value = ({'user_id':'22','login':'bob'},
                                             {'access_token':'TEST','scopes':query['scope'][0].split()})
         status, _, headers = self.call('/auth/callback?code=test&state='+query['state'][0], headers={'Cookie':cookie})
-        self.assertEqual((status,dict(headers)['Location']), (303,'/dashboard'))
+        self.assertEqual((status,dict(headers)['Location']), (303,'/'))
         self.assertFalse(self.store.listener('22')['enabled'])
 
     def test_opt_in_returns_to_rewards_and_plain_login_keeps_channel_grant(self):
@@ -890,7 +890,7 @@ class CloudTests(unittest.TestCase):
         self.assertIn(b'Camera Studio',body)
         self.assertIn(b'id="account-topbar-root" class="shell react-console"',body)
         self.assertIn(b'src="/assets/react/app.js"',body)
-        self.assertIn(b'id="backToLive" href="/dashboard" class="account-back"',body)
+        self.assertIn(b'id="backToLive" href="/" class="account-back"',body)
         self.assertIn(b'href="/assets/exerfries-logo.png?v=glow"',body)
         self.assertNotIn(b'class="studio-header"',body)
         self.assertNotIn(b'data-capture-label',body)
@@ -913,7 +913,10 @@ class CloudTests(unittest.TestCase):
             viewer = self.store.login({'user_id':'33','login':'viewer'}, {'access_token':'TEST'}, role='viewer')
             self.assertEqual(self.call('/dashboard',token=viewer)[0],303)
             self.assertIn(b'data-surface="cloud-console"',self.call('/dashboard',token=self.a)[1])
-            for path in ('/account', '/dashboard/history?viewer=MelonTart&month=2026-12',
+            self.assertIn(b'data-surface="cloud-console"',self.call('/',token=self.a)[1])
+            self.assertIn(b'<h2>How it works</h2>',self.call('/',token=viewer)[1])
+            for path in ('/history?viewer=Alice', '/history/wrapped?year=2025', '/leaderboard?type=feeders',
+                         '/streamlabs', '/account', '/dashboard/history?viewer=MelonTart&month=2026-12',
                          '/dashboard/history/wrapped?year=2026', '/dashboard/history/leaderboard?type=rescuers',
                          '/dashboard/streamlabs', '/dashboard/settings', '/dashboard/settings/rewards',
                          '/dashboard/settings/donations', '/dashboard/settings/live-events', '/dashboard/settings/privacy'):
@@ -926,6 +929,8 @@ class CloudTests(unittest.TestCase):
                     self.assertIn(b'id="rewardAuthorize"' if settings else b'data-surface="cloud-console"', body)
                     self.assertIn('static-cdn.jtvnw.net', dict(headers)['Content-Security-Policy'])
             self.assertEqual(self.call('/dashboard/history/unknown', token=self.a)[0], 404)
+            self.assertEqual(self.call('/history/unknown', token=self.a)[0], 404)
+            self.assertEqual(self.call('/leaderboard/invalid', token=self.a)[0], 404)
 
     def test_capture_run_inspection_requires_owner(self):
         self.store.save_rules('11',{**self.store.rules('11'),'reward_id':'reward'})
@@ -1347,7 +1352,7 @@ class CloudTests(unittest.TestCase):
         self.oauth.exchange.assert_not_called()
         status,_,headers = self.call(path,headers={'Cookie':cookie})
         self.assertEqual(status,303)
-        self.assertEqual(dict(headers)['Location'], '/dashboard')
+        self.assertEqual(dict(headers)['Location'], '/')
         session_headers = [v for k,v in headers if k=='Set-Cookie' and v.startswith('sc_session=')]
         self.assertEqual(len(session_headers),1)
         self.assertIn('HttpOnly',session_headers[0]); self.assertIn('SameSite=Lax',session_headers[0])
@@ -1494,7 +1499,7 @@ class CloudTests(unittest.TestCase):
         self.assertNotIn(b'Viewer community', body)
         self.assertNotIn(b'Automatic review flags', body)
         self.assertNotIn(b'href="/viewer"', body)
-        self.assertIn(b'id="backToLive" href="/dashboard"', body)
+        self.assertIn(b'id="backToLive" href="/"', body)
         self.assertIn(b'<form id="counter" hidden>', body)
 
     def test_account_exposes_only_known_event_permissions(self):
@@ -1512,6 +1517,7 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertIn(b'<h2>How it works</h2>', body)
         self.assertIn("font-src 'self'", dict(headers)['Content-Security-Policy'])
+        self.assertNotIn('static-cdn.jtvnw.net', dict(headers)['Content-Security-Policy'])
         font_status, font, font_headers = self.call('/assets/InterVariable.woff2')
         self.assertEqual((font_status, dict(font_headers)['Content-Type']), (200, 'font/woff2'))
         self.assertTrue(font.startswith(b'wOF2'))
@@ -1531,8 +1537,10 @@ class CloudTests(unittest.TestCase):
         for path in ('/assets/home.js','/assets/home.css','/assets/home-cat.png',
                      '/assets/home-cat-surprised.png','/assets/exerfries-logo.png?v=glow'):
             self.assertEqual(self.call(path)[0],200)
-        status, _, headers = self.call('/',token=self.a)
-        self.assertEqual((status,dict(headers)['Location']),(303,'/dashboard'))
+        status, body, headers = self.call('/',token=self.a)
+        self.assertEqual(status,200)
+        self.assertNotIn(b'<h2>How it works</h2>',body)
+        self.assertIn('static-cdn.jtvnw.net', dict(headers)['Content-Security-Policy'])
         status, body, _ = self.call('/',token='invalid-session')
         self.assertEqual(status,200)
         self.assertIn(b'Your session expired. Log in again.',body)

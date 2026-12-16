@@ -4,7 +4,6 @@ import {useFilterPopup} from './useFilterPopup.js';
 import {dateLabel} from './activityCalendar.js';
 import {signedCount} from './wrappedReport.js';
 import {Wrapped} from './Wrapped.jsx';
-import {Leaderboard} from './Leaderboard.jsx';
 import {leaderboardSection, wrappedSection} from '../navigation.js';
 import {activityFilters, activityQuery, rankingQuery} from './historyQuery.js';
 import {updateQuery, endSearchEdit, backToSource} from './useConsoleNavigation.js';
@@ -247,7 +246,7 @@ function ActivityFeed({load,avatar}) {
   </div>;
 }
 
-export function HistoryPage({page,navigate,loadLeaderboard,shareLeaderboard,login,avatar,loadHistory,loadActivity}) {
+export function HistoryPage({page,navigate,login,avatar,loadHistory,loadActivity}) {
   const tab = page === wrappedSection ? 'year' : 'activity';
   function rememberReview() {
     history.replaceState({...history.state,reviewScroll:window.scrollY},'');
@@ -258,9 +257,8 @@ export function HistoryPage({page,navigate,loadLeaderboard,shareLeaderboard,logi
       rankingQuery({period:report.year,metric:'added'}));
   }
   function viewActivity(dates, person, metric) {
-    const fromLeaderboard = page === leaderboardSection;
-    if (!fromLeaderboard) rememberReview();
-    navigate('history',{fromLeaderboard},activityQuery({viewer:person?.viewer,
+    rememberReview();
+    navigate('history',null,activityQuery({viewer:person?.viewer,
       viewerRef:person?.viewer_ref, dates, filter:metric ? [metric] : []}));
     document.getElementById('tab-activity')?.focus();
   }
@@ -269,12 +267,6 @@ export function HistoryPage({page,navigate,loadLeaderboard,shareLeaderboard,logi
     navigate(next === 'year' ? wrappedSection : 'history',{previousTab:location.search},
       history.state?.previousTab || '');
   }
-  if (page === leaderboardSection) return <Leaderboard load={loadLeaderboard} loadHistory={loadHistory} share={shareLeaderboard}
-    onBack={period=>{
-      if (history.state?.fromReview) backToSource();
-      else navigate(wrappedSection,null,typeof period === 'number' ? '?year='+period : '');
-    }}
-    onViewer={(person,dates,metric)=>viewActivity(dates,person,metric)}/>;
   return <main className="workspace history-page">
     {history.state?.fromLeaderboard && tab==='activity' &&
       <button type="button" className="history-back" onClick={backToSource}><Icon name="down"/>Back to Leaderboard</button>}

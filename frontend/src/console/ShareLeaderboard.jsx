@@ -64,7 +64,7 @@ export function ShareLeaderboard({manage,period,metric}) {
   return <>
     <button type="button" className="btn btn-secondary ranking-share" aria-haspopup="dialog"
       disabled={busy} onClick={()=>{dialog.current.showModal();update('status');}}>
-      <Icon name="share"/>Share
+      <Icon name="share"/>Share leaderboard
     </button>
     <dialog ref={dialog} className="board-share-dialog" aria-labelledby="share-board-title">
       <header>

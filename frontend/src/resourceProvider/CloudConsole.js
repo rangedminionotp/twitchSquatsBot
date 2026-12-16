@@ -1,5 +1,5 @@
 export default {
-  sections: {live:'Live control', history:'History', integrations:'Streamlabs', settings:'Settings'},
+  sections: {live:'Live control', leaderboard:'Leaderboard', history:'History', integrations:'Streamlabs', settings:'Settings'},
   resetOverlayConfirmation: 'Create a new Overlay URL? Any previous URL for this account will stop working.',
   integrationTitle: "Streamlabs setup",
   integrationDescription: "In Streamlabs, add a Browser Source for each link you use.",

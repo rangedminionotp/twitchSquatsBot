@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {activityFilters, activityQuery, rankingFilters, rankingQuery, reviewYear} from '../src/console/historyQuery.js';
-import {dashboardSection, accountSettingsHref, consoleSection, consoleSectionHref, resolveRoute} from '../src/navigation.js';
+import {canonicalDashboardHref, cloudLinks, dashboardSection, accountSettingsHref, consoleSection, consoleSectionHref, resolveRoute} from '../src/navigation.js';
 import cloudConsole from '../src/resourceProvider/CloudConsole.js';
 import {cloudOverlayData, localOverlayData} from '../src/overlay/data.js';
 import {broadcastData, hasNewRep, newSupport, showSupporters} from '../src/overlay/broadcastData.js';
@@ -43,18 +43,25 @@ test('account navigation retains the entry point when switching sections', () =>
   assert.equal(settings('/dashboard#integrations'), '/dashboard/settings?from=integrations');
   assert.equal(settings('/dashboard/history'), '/dashboard/settings?from=history');
   const back = new URL(settings('/dashboard/history/leaderboard?year=2026&type=rescuers'),'https://example.com');
-  assert.equal(back.searchParams.get('returnTo'),'/dashboard/history/leaderboard?year=2026&type=rescuers');
+  assert.equal(back.searchParams.get('from'),'leaderboard');
+  assert.equal(back.searchParams.get('returnTo'),'/leaderboard?year=2026&type=rescuers');
+  assert.equal(settings('/streamlabs'), '/dashboard/settings?from=integrations');
+  assert.equal(settings('/history'), '/dashboard/settings?from=history');
+  assert.equal(settings('/leaderboard'), '/dashboard/settings?from=leaderboard');
+  assert.equal(settings('/dashboard#leaderboard'),'/dashboard/settings?from=leaderboard');
   assert.equal(settings('/dashboard'), '/dashboard/settings');
   assert.equal(settings('/account?from=viewer-rewards#reward-rules'), '/dashboard/settings?from=viewer-rewards');
 });
 
-test('History is a dashboard section between Live control and Streamlabs', () => {
+test('Leaderboard has its own topbar entry before History on the cloud dashboard', () => {
   const {sections} = cloudConsole;
-  assert.deepEqual(Object.keys(sections).slice(0,3), ['live','history','integrations']);
-  assert.equal(consoleSectionHref('history','/dashboard'), '/dashboard/history');
+  assert.deepEqual(Object.keys(sections).slice(0,4), ['live','leaderboard','history','integrations']);
+  assert.equal(consoleSectionHref('history',cloudLinks.console), '/history');
   assert.equal(consoleSection('#history',sections),'history');
-  assert.equal(consoleSection('#history/leaderboard',sections),'history/leaderboard');
-  assert.equal(consoleSectionHref('history/leaderboard','/dashboard'), '/dashboard/history/leaderboard');
+  assert.equal(consoleSection('#history/leaderboard',sections),'leaderboard');
+  assert.equal(consoleSection('#leaderboard',sections),'leaderboard');
+  assert.equal(consoleSectionHref('leaderboard',cloudLinks.console), '/leaderboard');
+  assert.equal(consoleSection('#leaderboard'),'live');
   assert.equal(consoleSection('#history/leaderboard'),'live');
   assert.equal(consoleSection('#history/other',sections),'live');
   assert.equal(consoleSection('#history'),'live');
@@ -62,10 +69,9 @@ test('History is a dashboard section between Live control and Streamlabs', () =>
 });
 
 test('dashboard paths and bookmarks resolve only under the cloud console', () => {
-  for (const [page,path] of Object.entries({live:'/dashboard',history:'/dashboard/history',
-    integrations:'/dashboard/streamlabs','history/wrapped':'/dashboard/history/wrapped',
-    'history/leaderboard':'/dashboard/history/leaderboard'})) {
-    assert.equal(consoleSectionHref(page,'/dashboard'),path);
+  for (const [page,path] of Object.entries({live:'/',history:'/history',leaderboard:'/leaderboard',
+    integrations:'/streamlabs','history/wrapped':'/history/wrapped'})) {
+    assert.equal(consoleSectionHref(page,cloudLinks.console),path);
     assert.equal(dashboardSection({pathname:path}),page);
     assert.equal(dashboardSection({pathname:'/dashboard',hash:'#'+page}),page);
     assert.deepEqual(resolveRoute(path,'cloud-console'),{view:'cloud-console'});
@@ -74,6 +80,32 @@ test('dashboard paths and bookmarks resolve only under the cloud console', () =>
   assert.equal(dashboardSection({pathname:'/dashboard',hash:'#daily-reps'}),'live');
   assert.equal(consoleSectionHref('integrations'),'/control/react#integrations');
   assert.equal(resolveRoute('/dashboard/history/other','cloud-console'),null);
+});
+
+test('legacy routes use short paths and retain filters and live anchors', () => {
+  for (const [old,current] of [
+    ['/dashboard','/'], ['/dashboard#live','/'], ['/dashboard#settings','/#live-settings'],
+    ['/dashboard#daily-reps','/#daily-reps'], ['/dashboard/streamlabs','/streamlabs'],
+    ['/dashboard/history/wrapped?year=2025','/history/wrapped?year=2025'],
+    ['/dashboard#history','/history'], ['/dashboard#integrations','/streamlabs'],
+  ]) {
+    assert.equal(canonicalDashboardHref(new URL(old,'https://example.com')),current);
+    assert.equal(canonicalDashboardHref(new URL(current,'https://example.com')),current);
+  }
+});
+
+test('Leaderboard preserves review years and filters, including legacy bookmarks', () => {
+  const search = rankingQuery({period:2025,metric:'forgiven',search:'A #1',offset:25});
+  for (const path of ['/dashboard'+search+'#leaderboard','/dashboard'+search+'#history/leaderboard',
+      '/dashboard/history/leaderboard'+search,'/leaderboard'+search]) {
+    const url = new URL(path,'https://example.com');
+    assert.equal(dashboardSection(url),'leaderboard');
+    assert.deepEqual(resolveRoute(url.pathname,'cloud-console'),{view:'cloud-console'});
+    const target = canonicalDashboardHref(url);
+    assert.equal(target,'/leaderboard'+search);
+    assert.deepEqual(rankingFilters(new URL(target,url).search),{period:2025,metric:'forgiven',search:'A #1',offset:25});
+    assert.equal(new URL(accountSettingsHref(url),url).searchParams.get('returnTo'),target);
+  }
 });
 
 test('year, board, search and pagination survive copied URLs', () => {

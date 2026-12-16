@@ -75,9 +75,9 @@ const modules={
 };
 await main.link(async name=>new vm.SourceTextModule(modules[name],{context}));
 // An old ?from=capture bookmark must keep the server-rendered Live control link.
-element('backToLive').href='/dashboard';
+element('backToLive').href='/';
 await main.evaluate();
-assert.equal(element('backToLive').href,'/dashboard');
+assert.equal(element('backToLive').href,'/');
 assert.equal(element('start').disabled,false);
 const key=(key,options={})=>listeners.get('keydown')({key,target:element('hide'),...options});
 key('h');
