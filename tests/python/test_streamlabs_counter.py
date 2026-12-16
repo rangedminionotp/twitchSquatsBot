@@ -5,7 +5,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from scripts.streamlabs_counter.detector import SquatSequence, knee_angle
+from scripts.streamlabs_counter.detector import SquatSequence, knee_angle, leg_occluded
 from scripts.streamlabs_counter.sync import Sync
 from scripts.streamlabs_counter.watcher import streamlabs_running, watch
 from scripts.streamlabs_counter import session
@@ -112,6 +112,49 @@ class StreamlabsProcessTests(unittest.TestCase):
 
 
 class DetectorTests(unittest.TestCase):
+    def test_partial_leg_loss_requires_visible_torso_and_knee(self):
+        points = [SimpleNamespace(x=.5, y=.5, visibility=.9) for _ in range(29)]
+        self.assertFalse(leg_occluded([]))
+        self.assertFalse(leg_occluded(points))
+        points[25].visibility = .55
+        points[28].y = 1.01
+        self.assertTrue(leg_occluded(points))
+        self.assertIsNone(knee_angle(points, 1280, 720))
+        for i in (11, 12, 23, 24, 26):
+            with self.subTest(hidden=i):
+                points[i].visibility = .1
+                self.assertFalse(leg_occluded(points))
+                points[i].visibility = .9
+
+    def replay(self, samples):
+        sequence = SquatSequence()
+        return [i for i, a in enumerate(samples)
+                if sequence.update(None if a == "leg" else a, i * .08, occluded=a == "leg")]
+
+    def test_occluded_at_bottom_recovers_once_after_visible_standing(self):
+        # Eight missing samples span 720 ms between valid angles.
+        samples = [170]*5 + [95]*5 + ["leg"]*8 + [104, 140] + [170]*12
+        self.assertEqual(self.replay(samples), [23])
+
+    def test_occlusion_never_contributes_to_a_hold(self):
+        self.assertFalse(self.replay([170]*5 + [95]*2 + ["leg"]*4 + [95] + [170]*8))
+        samples = [170]*5 + [95]*5 + [170]*2 + ["leg"]*3 + [170]*6
+        self.assertEqual(self.replay(samples), [17])
+
+    def test_unconfirmed_or_lost_motion_does_not_finish_a_rep(self):
+        for partial in ([140]*6, ["leg"]*6, [95]*5 + ["leg"]*11,
+                        [95]*5 + ["leg", None], [95]*5 + [float("nan")]):
+            with self.subTest(partial=partial):
+                self.assertFalse(self.replay([170]*5 + partial + [170]*8))
+
+    def test_stalled_camera_is_not_leg_occlusion(self):
+        sequence = SquatSequence()
+        for i, angle in enumerate([170]*5 + [95]*5):
+            sequence.update(angle, i * .08)
+        # No frames at all for 720 ms must still reset the sequence.
+        for i in range(8):
+            self.assertFalse(sequence.update(170, 1.44 + i * .08))
+
     def test_visibility_and_angle(self):
         def p(x, y):
             return SimpleNamespace(x=x, y=y, visibility=0.9)
@@ -185,13 +228,14 @@ class WatcherTests(unittest.IsolatedAsyncioTestCase):
             if phase() == "busy":
                 raise OSError("in use")
             try:
-                yield lambda: phase() if isinstance(phase(), int) else None
+                yield lambda: phase() if isinstance(phase(), int) or phase() in ("leg", "gone") else None
             finally:
                 log.append("close")
 
         class Pose:
             def angle(self, frame, timestamp):
-                return frame
+                self.occluded = frame == "leg"
+                return frame if isinstance(frame, int) else None
 
             def close(self):
                 log.append("model closed")
@@ -208,6 +252,16 @@ class WatcherTests(unittest.IsolatedAsyncioTestCase):
                     lambda: phase() not in ("off", "end"), open_reader, Pose,
                     clock=lambda: now, sleep=sleep, gate=Gate() if paired else None)
         return log, reports
+
+    async def test_leg_occlusion_pauses_but_leaving_the_frame_resets(self):
+        for loss, expected in [("leg", 1), ("gone", 0)]:
+            with self.subTest(loss=loss):
+                _, reports = await self.simulate([
+                    (.5, 165), (1, 90), (1.55, loss), (2.2, 165),
+                ])
+                self.assertEqual(reports[-1][1], expected)
+                if loss == "leg":
+                    self.assertIn(("Keep one full leg in view", 0), reports)
 
     async def test_paired_waits_for_live_and_releases_on_permission_loss(self):
         log, reports = await self.simulate([(4, 'offline'), (6, 165), (10, 'paused')], paired=True)

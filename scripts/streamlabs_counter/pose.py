@@ -1,12 +1,13 @@
 """Pose estimation shared by both Windows video backends."""
 from pathlib import Path
 
-from .detector import knee_angle
+from .detector import knee_angle, leg_occluded
 
 
 class Pose:
     def __init__(self, model_path: Path):
         import mediapipe as mp
+        self.occluded = False
         self.mp = mp
         self.model = mp.tasks.vision.PoseLandmarker.create_from_options(
             mp.tasks.vision.PoseLandmarkerOptions(
@@ -22,7 +23,9 @@ class Pose:
         image = self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=rgb)
         result = self.model.detect_for_video(image, int(now * 1000))
         points = result.pose_landmarks[0] if result.pose_landmarks else []
-        return knee_angle(points, rgb.shape[1], rgb.shape[0])
+        angle = knee_angle(points, rgb.shape[1], rgb.shape[0])
+        self.occluded = angle is None and leg_occluded(points)
+        return angle
 
     def close(self):
         self.model.close()

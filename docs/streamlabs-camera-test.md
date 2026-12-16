@@ -21,6 +21,10 @@ installs dependencies inside the extracted folder. It does not enable startup.
   Verify that sitting still or moving out of frame produces no reps.
 - Stand with both shoulders and one entire leg in view. Squat and stand back
   up twice. Expect **2**. Stay standing. The number should remain **2**.
+- A partially hidden leg can pause a rep for up to 0.8 seconds while both
+  shoulders, both hips and at least one knee stay visible. Hidden frames
+  never count toward a stable squat or standing position. If you leave
+  the frame, stand tall again before starting the next rep.
 - Test a scene switch. The helper sees the physical camera before any scene crops.
 - If camera access fails, check Windows desktop camera permissions and close
   other camera apps. Some drivers only allow exclusive use. The helper retries
