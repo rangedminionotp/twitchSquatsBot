@@ -155,5 +155,5 @@ async def dry_run(stopped, report, detail, sleep=asyncio.sleep):
     if (client.thread.is_alive() or not restarted or not sandbox.retried or opened != closed
             or opened != 3 or reps != 3 or sandbox.history != [2, 1] or sandbox.overlay != [9, 8, 7]):
         raise RuntimeError("Dry Run failed · Check recovery and test totals")
-    step("Dry Run passed · 3 reps in 2 sets · Test overlay 10 to 7")
+    step(f"Dry Run passed · {reps} reps in {len(sandbox.history)} sets · Overlay 10 → {sandbox.overlay[-1]}")
     return sandbox

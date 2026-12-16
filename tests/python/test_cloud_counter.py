@@ -54,8 +54,8 @@ class StudioTests(unittest.TestCase):
         with ZipFile(BytesIO(raw)) as archive:
             from scripts.install_counter import EXPECTED
             self.assertEqual(len(bytes.fromhex(EXPECTED)),32)
-            self.assertEqual(len(archive.namelist()),18)
-            for module in ('package', 'tray', 'preflight', 'rehearsal'):
+            self.assertEqual(len(archive.namelist()),19)
+            for module in ('package', 'tray', 'preflight', 'rehearsal', 'view'):
                 self.assertIn(f'Exerfries/scripts/streamlabs_counter/{module}.py', archive.namelist())
             self.assertIn('Exerfries/scripts/streamlabs_counter/session.py', archive.namelist())
             self.assertIn('Exerfries/scripts/streamlabs_counter/pose.py', archive.namelist())

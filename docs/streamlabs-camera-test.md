@@ -5,7 +5,7 @@
 When **Install Windows counter** is available in **Streamlabs → Auto count**,
 open the downloaded `Exerfries.appinstaller` in Windows App Installer and
 choose **Install**. This version includes Python, the model and the reader.
-Windows checks for updates on launch and in the background. **Check for updates**
+Windows checks for updates on launch and in the background. **Settings → Check for updates**
 shows availability without stopping an active session. Quit when convenient
 to allow a pending upgrade. If moving from the ZIP edition, first disable its
 optional launch at sign-in and quit it. Only the App Installer edition auto-updates.
@@ -33,7 +33,7 @@ Closing the window exits the helper.
 
 ## Test mode
 
-- **Dry Run · Simulate stream** runs a local broadcast with synthetic poses.
+- **Dry Run** runs a local broadcast with synthetic poses.
   Expect three reps over two sets, a simulated overlay going from 10 to 7,
   recovery from a dropped reply, a network outage and a Streamlabs restart.
   The test uses an in-memory service and discards the session on exit.
@@ -73,7 +73,7 @@ Closing the window exits the helper.
 
 1. Sign in to exerfries.onrender.com. Set a daily limit in Live control.
 2. Open Streamlabs → Auto count. Get a one-time code away from the broadcast.
-   Stop the test, choose **Pair PC** and enter the code within five minutes.
+   Stop the test, open the gear at the top right, choose **Pair PC** and enter the code within five minutes.
    Verify the Twitch login shown. The scoped device token is stored with
    Windows DPAPI under your current user. Pairing disables sync until you opt in.
 3. Choose the set size on the dashboard, enable live sync, then select **Live counter**
@@ -86,8 +86,8 @@ Closing the window exits the helper.
 4. The first rep starts an automatic set if there is no active set. Otherwise
    the existing free set takes priority. Pause or end in Live control.
    Missed or offline reps are not replayed. Local reps may exceed cloud reps.
-   Stop sync or unpair on the dashboard to revoke access. **Forget PC** removes
-   only the local credential. The Windows tool targets the production host.
+   Stop sync or unpair on the dashboard to revoke access. **Settings → Forget PC** removes
+   the local credential and disables launch at sign-in. The Windows tool targets the production host.
 
 ## Optional Windows sign-in
 

@@ -51,6 +51,48 @@ class RehearsalTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(any('interrupted' in s for s, _ in reports))
             self.assertTrue(any('Restarting' in s for s, _ in reports))
             self.assertEqual(reports[-1][1], 3)
+            self.assertEqual(reports[-1][0], "Dry Run passed · 3 reps in 2 sets · Overlay 10 → 7")
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows counter UI")
+class CounterLayoutTests(unittest.TestCase):
+    def test_local_actions_and_result_keep_the_same_position(self):
+        import tkinter as tk
+        from scripts.streamlabs_counter import app
+        try:
+            from scripts.streamlabs_counter.view import CounterView
+        except ModuleNotFoundError as exc:
+            if exc.name != "PIL":
+                raise
+            self.skipTest("Install the counter dependencies")
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        root.withdraw()
+        action = Mock()
+        frames = app.cat_frames(root)
+        view = CounterView(root, frames, tk.BooleanVar(value=False),
+                           change_mode=Mock(), refresh=Mock(), toggle=action,
+                           pair=Mock(), login=Mock(), check=Mock(), update=Mock())
+        view.set_mode(True, True)
+        view.set_status("Camera off · Ready")
+        view.set_action("Start camera test", True)
+        root.update_idletasks()
+        height = root.winfo_reqheight()
+        view.rehearse.invoke()
+        action.assert_called_once_with(simulate=True, rehearsal=True)
+        view.set_action("Stop test", True, running=True)
+        view.set_status("Restarting Streamlabs · Discarding partial rep")
+        view.set_detail("Test overlay · 9 owed · Set 1 · 1/2")
+        root.update_idletasks()
+        self.assertEqual(root.winfo_reqheight(), height)
+        view.set_detail("")
+        view.set_status("✓  Dry Run passed · 3 reps in 2 sets · Overlay 10 → 7")
+        root.update_idletasks()
+        self.assertEqual(root.winfo_reqheight(), height)
+        view.set_mode(False, False)
+        self.assertFalse(view.simulations.grid_info())
+        self.assertTrue(view.auto.grid_info())
+        action.assert_called_once()
 
 
 class PreflightTests(unittest.TestCase):
