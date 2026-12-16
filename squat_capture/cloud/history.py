@@ -1,8 +1,7 @@
 """Read-only annual and monthly reports in each channel's time zone."""
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from squat_capture.cloud.activity import viewer_reference
-from squat_capture.cloud.events import SUPPORTED
+from squat_capture.cloud.leaderboard import ranking, resolve_profiles
 
 
 class ChannelHistory:
@@ -55,33 +54,21 @@ class ChannelHistory:
                 day = local.isoformat()
                 daily[day] = daily.get(day, 0) + reps
                 completed[local.month - 1] += reps
-            months = []
-            for i in range(12):
-                args = (uid,bounds[i],bounds[i+1])
-                support = db.execute("""SELECT COALESCE(SUM(MAX(amount,0)),0) AS added,
-                    COALESCE(SUM(MAX(-amount,0)),0) AS forgiven FROM event_receipts
-                    WHERE user_id=? AND created>=? AND created<?""",args).fetchone()
-                months.append({'completed':completed[i], 'streams':stream_counts[i], **dict(support)})
             args = (uid,bounds[0],bounds[-1])
-            contributors = db.execute("""SELECT COUNT(DISTINCT viewer_key) FROM support_receipt_viewers
-                JOIN event_receipts USING(user_id,event_key) WHERE user_id=? AND created>=? AND created<? AND amount>0""",
-                                      args).fetchone()[0]
-            ranked = self.store.ranked_supporters(db,uid,bounds[0],bounds[-1]-.000001)
-        # Resolve public profile images only after releasing the report's read transaction.
-        leaders = []
-        profiles = {}
-        for key, kind, leader in ranked:
-            twitch_id = key[7:] if kind in SUPPORTED and key.startswith('twitch:') and key[7:].isdecimal() else None
-            leader['viewer_ref'] = viewer_reference(uid, kind, leader['viewer'], twitch_id)
-            if twitch_id:
-                leader['twitch'] = True
-                profiles[twitch_id] = leader
-            leaders.append(leader)
-        if avatars and profiles:
-            images = avatars(uid, set(profiles))
-            for identity, leader in profiles.items():
-                if identity in images:
-                    leader['avatar'] = images[identity]
+            months = [dict(completed=completed[i], streams=stream_counts[i], added=0, forgiven=0)
+                      for i in range(12)]
+            daily_changes = {}
+            for created, amount in db.execute("""SELECT created,amount FROM event_receipts
+                    WHERE user_id=? AND created>=? AND created<? AND amount<>0""",args):
+                local = datetime.fromtimestamp(created, zone).date()
+                change = daily_changes.setdefault(local.isoformat(), {'added':0, 'forgiven':0})
+                field = 'added' if amount>0 else 'forgiven'
+                change[field] += abs(amount)
+                months[local.month-1][field] += abs(amount)
+            board, profiles = ranking(db, uid, (bounds[0], bounds[-1]), limit=3)
+        resolve_profiles(avatars, uid, profiles)
+        contributors, leaders = board['total'], board['leaders']
         return {'year':year,'years':sorted(years, reverse=True),'timezone':str(zone),'months':months,
                 'streams':sum(stream_counts),'contributors':contributors,'leaders':leaders,'daily':daily,
+                'daily_changes':daily_changes,
                 **{key:sum(m[key] for m in months) for key in ('completed','added','forgiven')}}

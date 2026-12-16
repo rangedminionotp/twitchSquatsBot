@@ -4,39 +4,42 @@ Camera frames stay in the browser. A lease is coordination, not proof of exercis
 """
 import secrets
 import time
-from squat_capture.cloud.daily_reps import DailyReps
+from squat_capture.cloud.daily_reps import DailyReps, install as install_rep_log
 from squat_capture.cloud.rep_rules import (
     ChallengeConflict, DailyLimitReached, completion_totals, daily_set_target, pending_reps,
     plan_progress, validate_free_target, validate_reported_count, validate_set_capacity,
 )
 
 
+def install_capture(db):
+    db.executescript('''
+        CREATE TABLE IF NOT EXISTS capture_runs (
+            id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+            challenge_seq INTEGER NOT NULL UNIQUE REFERENCES challenges(seq),
+            status TEXT NOT NULL, accepted INTEGER NOT NULL DEFAULT 0,
+            page_id TEXT NOT NULL DEFAULT '', lease TEXT NOT NULL DEFAULT '',
+            lease_until REAL NOT NULL DEFAULT 0);
+        CREATE UNIQUE INDEX IF NOT EXISTS one_live_capture ON capture_runs(user_id)
+            WHERE status IN ('active','paused');
+        CREATE INDEX IF NOT EXISTS completed_capture ON capture_runs(user_id)
+            WHERE status='completed';
+        CREATE TABLE IF NOT EXISTS capture_commands (
+            user_id TEXT NOT NULL REFERENCES users(id), request_id TEXT NOT NULL,
+            run_id TEXT NOT NULL REFERENCES capture_runs(id),
+            PRIMARY KEY(user_id,request_id));
+    ''')
+    columns = {row['name'] for row in db.execute('PRAGMA table_info(capture_runs)')}
+    if 'auto_target' not in columns:
+        db.execute('ALTER TABLE capture_runs ADD COLUMN auto_target INTEGER')
+    if 'next_run' not in columns:
+        db.execute('ALTER TABLE capture_runs ADD COLUMN next_run TEXT')
+    install_rep_log(db)
+
+
 class Challenges:
     def __init__(self, store, clock=time.time):
         self.store, self.clock = store, clock
         self.daily = DailyReps(store, clock)
-        with store.connection() as db:
-            db.executescript('''
-                CREATE TABLE IF NOT EXISTS capture_runs (
-                    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
-                    challenge_seq INTEGER NOT NULL UNIQUE REFERENCES challenges(seq),
-                    status TEXT NOT NULL, accepted INTEGER NOT NULL DEFAULT 0,
-                    page_id TEXT NOT NULL DEFAULT '', lease TEXT NOT NULL DEFAULT '',
-                    lease_until REAL NOT NULL DEFAULT 0);
-                CREATE UNIQUE INDEX IF NOT EXISTS one_live_capture ON capture_runs(user_id)
-                    WHERE status IN ('active','paused');
-                CREATE INDEX IF NOT EXISTS completed_capture ON capture_runs(user_id)
-                    WHERE status='completed';
-                CREATE TABLE IF NOT EXISTS capture_commands (
-                    user_id TEXT NOT NULL REFERENCES users(id), request_id TEXT NOT NULL,
-                    run_id TEXT NOT NULL REFERENCES capture_runs(id),
-                    PRIMARY KEY(user_id,request_id));
-            ''')
-            columns = {row['name'] for row in db.execute('PRAGMA table_info(capture_runs)')}
-            if 'auto_target' not in columns:
-                db.execute('ALTER TABLE capture_runs ADD COLUMN auto_target INTEGER')
-            if 'next_run' not in columns:
-                db.execute('ALTER TABLE capture_runs ADD COLUMN next_run TEXT')
 
     @staticmethod
     def identifier(value):
@@ -202,34 +205,37 @@ class Challenges:
         validate_reported_count(count)
         with self.store.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
-            run = db.execute('SELECT * FROM capture_runs WHERE user_id=? AND id=?',(uid,run_id)).fetchone()
-            if not run:
-                raise ChallengeConflict('Challenge not found for this account.')
-            now = self.clock()
-            requested = pending_reps(
-                count, accepted=run['accepted'], status=run['status'], lease_until=run['lease_until'],
-                current_lease=run['lease'], lease=lease, now=now,
-            )
-            if not requested:
-                return self.progress_reply(db, uid, run, lease, now)
-            challenge = db.execute('SELECT target,done FROM challenges WHERE seq=?',(run['challenge_seq'],)).fetchone()
-            validate_set_capacity(requested, challenge['done'], challenge['target'])
-            remaining = self.daily.snapshot(db, uid, now)['remaining']
-            plan = plan_progress(requested, accepted=run['accepted'], done=challenge['done'],
-                                 target=challenge['target'], daily_remaining=remaining)
-            if plan.release_lease:
-                db.execute("UPDATE capture_runs SET lease='',lease_until=0 WHERE id=?", (run_id,))
-            if plan.delta:
-                self.record_progress(db, uid, run, plan, now)
-            if plan.status == 'completed' and run['auto_target'] and remaining is not None and remaining > plan.delta:
-                self.advance_free(db, uid, run, remaining - plan.delta)
-            if run['auto_target'] and plan.daily_limit_reached and plan.status != 'completed':
-                db.execute("UPDATE capture_runs SET status='stopped',lease='',lease_until=0 WHERE id=?", (run_id,))
-            run = db.execute('SELECT * FROM capture_runs WHERE id=?', (run_id,)).fetchone()
-            result = self.progress_reply(db, uid, run, lease, now)
-            if plan.daily_limit_reached:
-                result['daily_limit_reached'] = True
-            return result
+            return self.apply_progress(db, uid, run_id, lease, count)
+
+    def apply_progress(self, db, uid, run_id, lease, count):
+        run = db.execute('SELECT * FROM capture_runs WHERE user_id=? AND id=?',(uid,run_id)).fetchone()
+        if not run:
+            raise ChallengeConflict('Challenge not found for this account.')
+        now = self.clock()
+        requested = pending_reps(
+            count, accepted=run['accepted'], status=run['status'], lease_until=run['lease_until'],
+            current_lease=run['lease'], lease=lease, now=now,
+        )
+        if not requested:
+            return self.progress_reply(db, uid, run, lease, now)
+        challenge = db.execute('SELECT target,done FROM challenges WHERE seq=?',(run['challenge_seq'],)).fetchone()
+        validate_set_capacity(requested, challenge['done'], challenge['target'])
+        remaining = self.daily.snapshot(db, uid, now)['remaining']
+        plan = plan_progress(requested, accepted=run['accepted'], done=challenge['done'],
+                             target=challenge['target'], daily_remaining=remaining)
+        if plan.release_lease:
+            db.execute("UPDATE capture_runs SET lease='',lease_until=0 WHERE id=?", (run_id,))
+        if plan.delta:
+            self.record_progress(db, uid, run, plan, now)
+        if plan.status == 'completed' and run['auto_target'] and remaining is not None and remaining > plan.delta:
+            self.advance_free(db, uid, run, remaining - plan.delta)
+        if run['auto_target'] and plan.daily_limit_reached and plan.status != 'completed':
+            db.execute("UPDATE capture_runs SET status='stopped',lease='',lease_until=0 WHERE id=?", (run_id,))
+        run = db.execute('SELECT * FROM capture_runs WHERE id=?', (run_id,)).fetchone()
+        result = self.progress_reply(db, uid, run, lease, now)
+        if plan.daily_limit_reached:
+            result['daily_limit_reached'] = True
+        return result
 
     def advance_free(self, db, uid, run, remaining):
         target = daily_set_target(run['auto_target'], remaining)
@@ -259,4 +265,5 @@ class Challenges:
         db.execute("UPDATE stream_sessions SET completed=completed+? WHERE user_id=? AND stream_id=(SELECT stream_id FROM stream_state WHERE user_id=? AND state='live' AND checked>?)",
                    (plan.delta, uid, uid, time.time() - 120))
         db.execute('UPDATE capture_runs SET accepted=?,status=? WHERE id=?', (plan.accepted, plan.status, run['id']))
-        db.execute('INSERT INTO broadcaster_rep_log VALUES(?,?,?)', (uid, now, plan.delta))
+        db.execute('INSERT INTO broadcaster_rep_log(user_id,recorded,reps,challenge_seq) VALUES(?,?,?,?)',
+                   (uid, now, plan.delta, run['challenge_seq']))

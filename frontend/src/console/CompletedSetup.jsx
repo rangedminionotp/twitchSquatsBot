@@ -5,6 +5,7 @@ import {listenerStatus, setupRows as rows, steps} from './setupProgress.js';
 import {ViewerRewards} from './ViewerRewards.jsx';
 import {OverlayPreview} from './OverlayPreview.jsx';
 import {RadioCat} from './SetupCats.jsx';
+import {EditPencil} from './EditPencil.jsx';
 
 function Chevron() {
   return <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -37,9 +38,7 @@ function LimitRow({daily, busy, onSave, error, editing, onToggle, onClose}) {
   if (!editing) return <button type="button" className="setup-row" ref={button} onClick={onToggle} aria-expanded="false">
     <RowLabel>{rows.limit.label}</RowLabel>
     <span className="setup-row-action">{daily.limit ? daily.limit.toLocaleString('en-US') : 'No limit'}
-      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
-        <path d="M2 14l.8-3.7L11 2a1.4 1.4 0 0 1 2 0l1 1a1.4 1.4 0 0 1 0 2l-8.3 8.2L2 14zM9 4l3 3"/>
-      </svg>
+      <EditPencil/>
     </span>
   </button>;
   return <form className="setup-limit-edit" onSubmit={save} onKeyDown={e=>{
@@ -78,7 +77,7 @@ function Permissions({granted}) {
       </div>)}
     </dl>
     <div className="setup-actions">
-      <a className="setup-more" href={cloudLinks.settings+'#twitch-permissions'}>Permission details ↗</a>
+      <a className="setup-more" href={cloudLinks.settings+'/live-events#twitch-permissions'}>Permission details ↗</a>
       <a className="btn btn-secondary" href={setupEventLogin}>Reauthorize Twitch ↗</a>
     </div>
   </>;
@@ -113,7 +112,7 @@ function LiveEvents({listener, busy, mutate, error}) {
         : 'Twitch rewards are paused. Events missed while paused won’t be added later.'}</p>
     </div>
     <div className="setup-actions">
-      <a className="setup-more" href={cloudLinks.settings+'#event-listener'}>Event settings ↗</a>
+      <a className="setup-more" href={cloudLinks.settings+'/live-events#event-listener'}>Event settings ↗</a>
       <button className={listener.enabled ? 'btn btn-secondary' : 'btn btn-primary'} disabled={busy} onClick={toggle}>
         {listener.enabled ? 'Pause listening' : 'Resume listening'}
       </button>

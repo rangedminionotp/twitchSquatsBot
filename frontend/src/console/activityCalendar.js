@@ -7,7 +7,16 @@ export function localDay(timeZone, now = new Date()) {
   return ['year','month','day'].map(key=>parts.find(part=>part.type===key).value).join('-');
 }
 
-export function dateLabel({day,month}) {
+export function dateLabel({day,week,month,year}) {
+  if (year) return String(year);
+  if (week) {
+    const monday = new Date(week);
+    const sunday = new Date(week);
+    sunday.setUTCDate(sunday.getUTCDate()+6);
+    const label = new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
+    const end = monday.getUTCMonth()===sunday.getUTCMonth() ? sunday.getUTCDate() : label.format(sunday);
+    return label.format(monday)+'–'+end;
+  }
   if (!day && !month) return 'All dates';
   return new Intl.DateTimeFormat('en-US',{
     year:'numeric',month:day ? 'short' : 'long',day:day ? 'numeric' : undefined,timeZone:'UTC',

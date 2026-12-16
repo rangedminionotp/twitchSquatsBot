@@ -21,19 +21,19 @@
     </header>
   <aside class="account-directory">
     <nav class="account-sidebar" aria-label="{{sidebarLabel}}">
-      <a href="#overview" data-account-nav="overview">
+      <a href="/dashboard/settings" data-account-nav="overview">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>{{overviewNav}}
       </a>
-      <a href="#live-events" data-account-nav="live-events">
+      <a href="/dashboard/settings/live-events" data-account-nav="live-events">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8 7a6.4 6.4 0 0 0 0 10M16 7a6.4 6.4 0 0 1 0 10M5 4a10.6 10.6 0 0 0 0 16M19 4a10.6 10.6 0 0 1 0 16"/></svg>{{eventsTitle}}
       </a>
-      <a href="#reward-rules" data-account-nav="reward-rules">
+      <a href="/dashboard/settings/rewards" data-account-nav="reward-rules">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3m5 0h10M3 12h10m5 0h3M3 18h4m5 0h9"/><circle cx="8.5" cy="6" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="9.5" cy="18" r="2.5"/></svg>{{rulesNav}}
       </a>
-      <a href="#donations" data-account-nav="donations" hidden>
+      <a href="/dashboard/settings/donations" data-account-nav="donations" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="7"/><path d="M9 6v6m8-3a6.8 6.8 0 1 1-8 8m8-3 2 2"/></svg>{{donationsNav}}
       </a>
-      <a href="#privacy" data-account-nav="privacy">
+      <a href="/dashboard/settings/privacy" data-account-nav="privacy">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3 8 8 11 5-3 8-6 8-11V5zM8.5 12l2.5 2.5 4.5-5"/></svg>{{privacyNav}}
       </a>
     </nav>
@@ -45,7 +45,7 @@
   <div class="account-identity"><img id="settingsAvatar" alt="" referrerpolicy="no-referrer" hidden>
     <div><strong id="settingsHandle"></strong><div class="account-muted">{{signedInLabel}}</div></div>
   </div>
-  <a id="overviewAuthState" href="#live-events"></a>
+  <a id="overviewAuthState" href="/dashboard/settings/live-events"></a>
 </div>
 <div class="account-metrics totals">
   <div class="account-block">
@@ -223,7 +223,7 @@
       <button id="saveRules" type="submit" disabled>{{saveChangesButton}}</button>
     </div>
   </div>
-  <a id="listenerSetup" href="#live-events" hidden>{{listenerSetupLabel}}</a>
+  <a id="listenerSetup" href="/dashboard/settings/live-events" hidden>{{listenerSetupLabel}}</a>
 </form>
   </section>
   <section class="account-panel" id="donation-integrations" data-account-panel="donations" aria-label="{{donationsNav}}" hidden>

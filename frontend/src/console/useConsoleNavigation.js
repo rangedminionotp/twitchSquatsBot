@@ -1,22 +1,60 @@
 import {useEffect, useState} from 'react';
-import {consoleSection, consoleSectionHref} from '../navigation.js';
+import {cloudLinks, consoleSection, consoleSectionHref, dashboardSection, liveSettingsAnchor} from '../navigation.js';
 
 export function useConsoleNavigation(base, sections) {
-  const currentPage = () => consoleSection(location.hash, sections);
+  const cloud = base === cloudLinks.console;
+  const currentPage = () => cloud ? dashboardSection(location) : consoleSection(location.hash, sections);
   const [page, setPage] = useState(currentPage);
+  const [entry, setEntry] = useState(0);
   useEffect(() => {
-    const update = () => setPage(currentPage());
+    function update() {
+      const section = currentPage();
+      if (cloud && location.pathname === base) {
+        if (location.hash === '#settings') history.replaceState(history.state,'',base+location.search+liveSettingsAnchor);
+        else if (section !== 'live' || location.hash === '#live') {
+          history.replaceState(history.state,'',consoleSectionHref(section,base)+location.search);
+        }
+      }
+      setPage(section);
+    }
+    function restore() {
+      update();
+      // Reload the filters from this entry even when only the query changed.
+      if (cloud) setEntry(id=>id+1);
+    }
+    update();
     window.addEventListener('hashchange', update);
-    window.addEventListener('popstate', update);
+    window.addEventListener('popstate', restore);
     return () => {
       window.removeEventListener('hashchange', update);
-      window.removeEventListener('popstate', update);
+      window.removeEventListener('popstate', restore);
     };
-  }, [sections]);
-  return {page, navigate: section => {
+  }, [base, sections]);
+  return {page, entry, navigate: (section, state = null, search = '') => {
+    const url = consoleSectionHref(section, base) + search;
     if (section === page) return;
-    history.pushState(null, '', consoleSectionHref(section, base));
+    history.pushState(state, '', url);
     setPage(section);
     window.scrollTo({top:0, behavior:'instant'});
   }};
+}
+
+// One Back step per filter choice or search edit, not per keystroke.
+export function updateQuery(search, {typing=false, replace=false}={}) {
+  if (search === location.search) return;
+  const previous = history.state ?? {};
+  const replaceEntry = replace || (typing && previous.typing);
+  const state = {...previous, typing, reviewScroll:0, rankingScroll:0,
+    filterSteps:(previous.filterSteps || 0) + (replaceEntry ? 0 : 1)};
+  const url = location.pathname + search + location.hash;
+  if (replaceEntry) history.replaceState(state,'',url);
+  else history.pushState(state,'',url);
+}
+
+export function endSearchEdit() {
+  if (history.state?.typing) history.replaceState({...history.state,typing:false},'');
+}
+
+export function backToSource() {
+  history.go(-1 - (history.state?.filterSteps || 0));
 }

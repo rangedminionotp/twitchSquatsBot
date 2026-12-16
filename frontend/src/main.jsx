@@ -1,4 +1,5 @@
 import {createRoot} from 'react-dom/client';
+import {PublicLeaderboard} from './console/Leaderboard.jsx';
 import {useState} from 'react';
 import {resolveRoute} from './navigation.js';
 import {useOverlay} from './overlay/useOverlay.js';
@@ -64,7 +65,9 @@ if (accountTopbar) createRoot(accountTopbar).render(<CloudAccountTopbar pageLabe
 
 const mount = document.getElementById('react-root');
 const route = resolveRoute(location.pathname, mount?.dataset.surface, location.search);
-if (mount && route) {
+if (mount && route?.view === 'public-leaderboard') {
+  createRoot(mount).render(<PublicLeaderboard endpoint={route.endpoint}/>);
+} else if (mount && route) {
   if (route.view === 'console' || route.view === 'cloud-console') document.body.dataset.authView = 'dashboard';
   if (route.background) document.documentElement.style.setProperty('--page-background', route.background);
   const fallback = document.getElementById('legacy-overlay');

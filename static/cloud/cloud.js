@@ -27,7 +27,13 @@ const ruleSwitches = document.querySelectorAll('[data-rule-switch]');
 function showAccountSection() {
   const anchor = location.hash.slice(1);
   const eventDetail = anchor === 'twitch-permissions' || anchor === 'event-listener';
-  const section = eventDetail ? 'live-events' : anchor === 'friesTitle' ? 'reward-rules' : anchor;
+  const legacy = eventDetail ? 'live-events' : anchor === 'friesTitle' ? 'reward-rules' : anchor;
+  const target = Array.from(accountLinks).find(link=>link.dataset.accountNav === legacy);
+  if (target || location.pathname === '/account') {
+    const hash = target && legacy === anchor ? '' : location.hash;
+    history.replaceState(history.state, '', (target?.pathname || '/dashboard/settings') + location.search + hash);
+  }
+  const section = Array.from(accountLinks).find(link=>link.pathname === location.pathname)?.dataset.accountNav;
   const activeSection = accountPanels.find(panel => panel.dataset.accountPanel === section)?.dataset.accountPanel || 'overview';
 
   for (const panel of accountPanels) panel.hidden = panel.dataset.accountPanel !== activeSection;
@@ -329,19 +335,41 @@ if (!overlay) {
       updateRulesDisplay();
     };
   }
-  const from = new URLSearchParams(location.search).get('from');
+  const params = new URLSearchParams(location.search);
+  const from = params.get('from');
   const back = $('backToLive');
   if (from === 'viewer-rewards') {
     back.href = '/dashboard#live-settings';
   } else if (from === 'camera' || from === 'integrations' || from === 'history') {
-    back.href = from === 'camera' ? '/camera' : '/dashboard#'+from;
+    back.href = {camera:'/camera',integrations:'/dashboard/streamlabs',history:'/dashboard/history'}[from];
+    const returnTo = params.get('returnTo');
+    if (from === 'history' && /^\/dashboard\/history(?:\/(?:wrapped|leaderboard))?(?:\?.*)?$/.test(returnTo)) {
+      back.href = returnTo;
+    }
     back.title = back.dataset[from];
     back.setAttribute('aria-label', back.title);
   }
-  window.addEventListener('hashchange', () => {
+  // Keep the settings form and its unsaved edits mounted when switching panels.
+  function navigateAccount() {
     showAccountSection();
-    if (!['#friesTitle','#twitch-permissions','#event-listener'].includes(location.hash)) window.scrollTo(0, 0);
+    if (!location.hash) window.scrollTo(0, 0);
+  }
+  const originParams = new URLSearchParams();
+  for (const key of ['from','returnTo']) if (params.has(key)) originParams.set(key,params.get(key));
+  for (const link of accountLinks) link.search = originParams.toString();
+  $('account').addEventListener('click', event=>{
+    const link = event.target.closest('a[href]');
+    if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
+        event.altKey || event.shiftKey || link.target || link.origin !== location.origin ||
+        !Array.from(accountLinks).some(nav=>nav.pathname === link.pathname)) return;
+    event.preventDefault();
+    const url = new URL(link.href);
+    url.search = originParams.toString();
+    if (url.href !== location.href) history.pushState(null,'',url);
+    navigateAccount();
   });
+  window.addEventListener('popstate', navigateAccount);
+  window.addEventListener('hashchange', showAccountSection);
   $('deleteAccount').onclick=async()=>{
     if(!confirm('Permanently delete your cloud counters, queue, saved tokens and overlay links? This cannot be undone from this app.'))return;
     try{await request('/api/account/delete',{confirm:'DELETE'});location.replace('/');}

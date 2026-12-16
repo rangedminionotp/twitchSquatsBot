@@ -1,41 +1,23 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityCalendar} from './ActivityCalendar.jsx';
+import {useFilterPopup} from './useFilterPopup.js';
 import {dateLabel} from './activityCalendar.js';
 import {signedCount} from './wrappedReport.js';
 import {Wrapped} from './Wrapped.jsx';
-import {activityCalculation, activityReason, eventIcon} from './activityReason.js';
+import {Leaderboard} from './Leaderboard.jsx';
+import {leaderboardSection, wrappedSection} from '../navigation.js';
+import {activityFilters, activityQuery, rankingQuery} from './historyQuery.js';
+import {updateQuery, endSearchEdit, backToSource} from './useConsoleNavigation.js';
+import {activityReason, eventIcon} from './activityReason.js';
 import {ViewerAvatar} from '../ViewerAvatar.jsx';
-import {supportIconPath} from '../../../static/control/js/state.js';
+import {Icon} from './HistoryIcon.jsx';
+import {Pagination, usePageTarget} from './Pagination.jsx';
 
-const recentCount = 5;
 const dateStyle = {year:'numeric', month:'short', day:'numeric'};
-const icons = {
-  activity:'M3 17l6-7 4 4 8-9m-6 0h6v6',
-  star:supportIconPath('subs'), gift:supportIconPath('gift_subs'), tip:supportIconPath('donation'),
-  bits:'M2 9l5-6h10l5 6-10 12zM2 9h20M10 3 8 9l4 12 4-12-2-6',
-  ticket:'M2 5h20v4a3 3 0 0 0 0 6v4H2v-4a3 3 0 0 0 0-6z',
-  fries:'M3 9h4a6 6 0 0 0 10 0h4l-2 12H5zM6 9 5 3m5 8V2m4 9V4m4 5 1-7',
-  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
-  filters:'M2 6h4m6 0h10M2 18h10m6 0h4M6 6a3 3 0 1 0 6 0 3 3 0 1 0-6 0m6 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
-  calendar:'M3 5h18v16H3zM7 2v5m10-5v5M3 10h18',
-  down:'M5 9l7 7 7-7',
-  manual:'M4 16 17 3a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4',
-  added:'M12 5v14M5 12h14',
-  forgiven:'M5 12h14',
-  skipped:'M5 9h14M5 15h14',
-  check:'M4 12l5 5L20 6',
-  sparkle:'M12 2q1 9 10 10-9 1-10 10Q11 13 2 12 11 11 12 2Z',
-};
-
-function Icon({name}) {
-  return <svg className={'history-icon icon-'+name} aria-hidden="true" viewBox="0 0 24 24"
-    fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d={icons[name]}/>
-  </svg>;
-}
 
 const eventGroups = [
-  {label:'Viewer action', options:[
+  {label:'Event type', options:[
+    ['sets','Your squat sets','sets'],
     ['subs','Subs & resubs','star'], ['gifts','Gift subs','gift'], ['bits','Bits','bits'],
     ['points','Channel Points','ticket'], ['tips','Tips','tip'], ['manual','Manual entries','manual'],
   ]},
@@ -91,23 +73,6 @@ function EventFilter({value,onChange}) {
   </div>;
 }
 
-function useFilterPopup() {
-  const [open, setOpen] = useState(false);
-  const picker = useRef(null);
-  const trigger = useRef(null);
-  useEffect(() => {
-    if (!open) return;
-    const outside = event => { if (!picker.current?.contains(event.target)) setOpen(false); };
-    document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
-  }, [open]);
-  function close() {
-    setOpen(false);
-    trigger.current.focus();
-  }
-  return {open,setOpen,picker,trigger,close};
-}
-
 function DateFilter({value, onChange, timezone, loadDays}) {
   const {open,setOpen,picker,trigger,close} = useFilterPopup();
   return <div ref={picker} className="activity-dates"
@@ -121,33 +86,49 @@ function DateFilter({value, onChange, timezone, loadDays}) {
 }
 
 function EventRow({item, date, clock, onViewer}) {
-  const [open,setOpen] = useState(false);
   const type = item.amount > 0 ? 'added' : item.amount < 0 ? 'forgiven' : 'skipped';
-  const {note,detail} = activityReason(item);
-  const math = activityCalculation(item);
+  const {note,bonus} = activityReason(item);
   const name = item.viewer || 'Not recorded';
   const profile = <><ViewerAvatar avatar={item.avatar} viewerRef={item.viewer_ref} anonymous={item.anonymous}/>
     <strong className="event-viewer">{name}</strong></>;
-  const time = clock.format(date);
-  return <div className="event-row" data-open={open}>
-    <time dateTime={date.toISOString()}>{time}</time>
+  return <div className="event-row">
+    <time dateTime={date.toISOString()}>{clock.format(date)}</time>
     {item.viewer_ref && item.viewer ? <button type="button" className="event-profile"
       aria-label={'View activity for '+name} onClick={()=>onViewer(item)}>{profile}</button>
       : <span className="event-profile">{profile}</span>}
     <span className="event-action"><Icon name={eventIcon(item)}/>
-      <span>{item.event}{note && <small>{note}</small>}</span>
+      <span className="event-caption">
+        <span>{item.event}</span>
+        {bonus > 0 && <span className="event-bonus"><Icon name="sparkle"/>{signedCount(bonus)} bonus</span>}
+        {note && <small>{note}</small>}
+      </span>
     </span>
     <b data-change={type}>{signedCount(Math.abs(item.amount), item.amount < 0)}</b>
-    <button type="button" className="event-toggle" aria-expanded={open} onClick={()=>setOpen(!open)}
-      aria-label={time+' '+name+' · '+item.event+' details'}><Icon name="down"/></button>
-    {open && <span className="event-detail">
-      {math ? <>{math.equation}<span className="event-bonus"><Icon name="sparkle"/>+{math.bonus.toLocaleString('en-US')} bonus</span></>
-        : detail || 'No change to squats owed'}
-    </span>}
   </div>;
 }
 
-function EventList({entries, timezone, onViewer}) {
+const setStatus = {active:'In progress',paused:'Paused',stopped:'Ended early',completed:'Complete'};
+const repLabel = reps=>reps.toLocaleString('en-US')+(reps===1 ? ' rep' : ' reps');
+
+function SetRow({item, date, clock, avatar}) {
+  return <div className="event-row">
+    <time dateTime={date.toISOString()}>{clock.format(date)}</time>
+    <span className="event-profile">
+      <ViewerAvatar avatar={avatar}/><strong className="event-viewer">You</strong>
+    </span>
+    <span className="event-action"><Icon name="sets"/>
+      <span className="event-caption">
+        {item.number ? <><span>Set {item.number}</span>
+          {item.split ? <small>Spans midnight · Reps on this day</small> :
+            <span className="set-status">{setStatus[item.status]}</span>}</>
+          : <><span>Squats completed</span><small>Set details unavailable</small></>}
+      </span>
+    </span>
+    <b data-change="completed">{repLabel(item.reps)}</b>
+  </div>;
+}
+
+function EventList({entries, timezone, onViewer, avatar, workout, setsOnly, onToggleSets}) {
   const day = new Intl.DateTimeFormat('en-US', {timeZone:timezone, ...dateStyle});
   const zone = new Intl.DateTimeFormat('en-US', {timeZone:timezone, timeZoneName:'longGeneric'})
     .formatToParts().find(part=>part.type==='timeZoneName')?.value || timezone;
@@ -161,26 +142,31 @@ function EventList({entries, timezone, onViewer}) {
     return <div key={item.id}>
       {showHeading && <>
         <h4>{heading} <span>{zone}</span></h4>
+        {workout?.reps > 0 && <div className="workout-summary">
+          <Icon name="sets"/>
+          <strong>{!workout.ungrouped && (workout.sets===1 ? '1 set · ' : workout.sets+' sets · ')}
+            {repLabel(workout.reps)}</strong>
+          <button type="button" onClick={onToggleSets}>{setsOnly ? 'Show all events' : 'Show sets only'}</button>
+        </div>}
         <div className="event-columns" aria-hidden="true">
-          <span>Time</span><span>Viewer</span><span>Event</span><span>Squats</span>
+          <span>Time</span><span>Who</span><span>Event</span><span>Squats</span>
         </div>
       </>}
-      <EventRow item={item} date={date} clock={clock} onViewer={onViewer}/>
+      {item.source==='sets' ? <SetRow item={item} date={date} clock={clock} avatar={avatar}/>
+        : <EventRow item={item} date={date} clock={clock} onViewer={onViewer}/>}
     </div>;
   });
 }
 
-function ActivityFeed({load,initialViewer}) {
-  const [viewer,setViewer] = useState(initialViewer?.viewer || '');
-  const [viewerRef,setViewerRef] = useState(initialViewer?.viewer_ref || '');
+function ActivityFeed({load,avatar}) {
+  const [selection,setSelection] = useState(()=>activityFilters(location.search,eventOptions));
+  const {viewer,viewerRef,dates,filter,offset} = selection;
   const search = useRef(null);
-  const [dates,setDates] = useState({day:'',month:''});
-  const [expanded,setExpanded] = useState(false);
-  const [filter,setFilter] = useState([]);
   const [page,setPage] = useState(null);
+  const {list,requestPage} = usePageTarget(page);
   const [pending,setPending] = useState(true);
   const [error,setError] = useState(false);
-  const [request,setRequest] = useState({before:null});
+  const [revision,setRevision] = useState(0);
   const [timezone,setTimezone] = useState();
   const filters = useMemo(()=>({viewer:viewerRef ? '' : viewer, viewer_ref:viewerRef,
     filter_by:filter.length>1 ? filter : filter[0] || 'all'}),[viewer,viewerRef,filter]);
@@ -189,45 +175,52 @@ function ActivityFeed({load,initialViewer}) {
     let current = true;
     setPending(true);
     setError(false);
-    if (!request.before) setPage(null);
+    setPage(null);
     const timer = setTimeout(async () => {
       try {
-        const data = await load({...dates,...filters,before:request.before});
+        const data = await load({...dates,...filters,before:null,offset});
         if (!current) return;
+        if (offset && !data.entries.length) {
+          const first = {...selection,offset:0};
+          updateQuery(activityQuery(first),{replace:true});
+          setSelection(first);
+          return;
+        }
         setTimezone(data.timezone);
-        setPage(old => request.before
-          ? {...data, entries:[...old.entries,...data.entries]} : data);
+        setPage(data);
       } catch {
         if (current) setError(true);
       } finally {
         if (current) setPending(false);
       }
-    }, filters.viewer && !request.before ? 250 : 0);
+    }, filters.viewer && !offset ? 250 : 0);
     return () => {current = false; clearTimeout(timer);};
-  }, [load, dates, filters, request]);
+  }, [load, selection, dates, filters, offset, revision]);
 
-  function restart() { setRequest({before:null}); }
+  function restart() { setRevision(value=>value+1); }
+  function change(patch,typing=false) {
+    const next = {...selection,offset:0,...patch};
+    updateQuery(activityQuery(next),{typing});
+    setPage(null);
+    setPending(true);
+    setSelection(next);
+  }
   function selectViewer(item) {
-    setViewer(item?.viewer || '');
-    setViewerRef(item?.viewer_ref || '');
-    setDates({day:'',month:''});
-    setFilter([]);
-    setExpanded(false);
-    restart();
+    change({viewer:item?.viewer || '',viewerRef:item?.viewer_ref || '',dates:{day:'',month:''},filter:[]});
     search.current.focus({preventScroll:true});
     search.current.scrollIntoView({block:'nearest'});
   }
-  const filtered = Boolean(viewer || dates.day || dates.month || filter.length);
-  const compact = !expanded && !filtered && page?.entries.length > recentCount;
-  return <div className="activity-feed">
+  const filtered = Boolean(viewer || dates.day || dates.week || dates.month || dates.year || filter.length);
+  const setsOnly = filter.length===1 && filter[0]==='sets';
+  return <div className="activity-feed" ref={list} tabIndex={-1} role="region" aria-label="Activity events">
     <div className="event-filters">
       <label className="event-search"><Icon name="search"/>
         <input type="search" className="control" placeholder="Find a viewer" aria-label="Find a viewer"
           ref={search} maxLength={100} value={viewer}
-          onChange={e=>{setViewerRef(''); setViewer(e.target.value); restart();}}/>
+          onBlur={endSearchEdit} onChange={e=>change({viewerRef:'',viewer:e.target.value},true)}/>
       </label>
-      <EventFilter value={filter} onChange={value=>{setFilter(value);restart();}}/>
-      <DateFilter value={dates} timezone={timezone} loadDays={loadDays} onChange={value=>{setDates(value);restart();}}/>
+      <EventFilter value={filter} onChange={filter=>change({filter})}/>
+      <DateFilter value={dates} timezone={timezone} loadDays={loadDays} onChange={dates=>change({dates})}/>
       <button type="button" className="btn btn-text event-refresh" onClick={restart} disabled={pending}
         title="Refresh" aria-label="Refresh activity">
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round">
@@ -236,26 +229,49 @@ function ActivityFeed({load,initialViewer}) {
       </button>
     </div>
     {filtered && <button type="button" className="btn btn-text clear-events" onClick={()=>selectViewer(null)}>Clear filters</button>}
-    {page && <EventList entries={compact ? page.entries.slice(0,recentCount) : page.entries}
-      timezone={page.timezone} onViewer={selectViewer}/>}
+    {page && <EventList entries={page.entries}
+      timezone={page.timezone} onViewer={selectViewer} avatar={avatar}
+      workout={page.workout} setsOnly={setsOnly}
+      onToggleSets={()=>change({filter:setsOnly ? [] : ['sets']})}/>}
     {pending ? <p role="status">Loading events…</p> : error ?
       <p role="alert">Couldn’t load events. <button className="btn btn-text" type="button"
-        onClick={()=>setRequest({...request})}>Retry</button></p> :
-      compact || page?.before ? <button className="btn btn-text all-events" type="button"
-        onClick={()=>compact ? setExpanded(true) : setRequest({before:page.before})}>Load older events <Icon name="down"/></button> :
-      !page?.entries.length && <p role="status">No events found.</p>}
+        onClick={restart}>Retry</button></p> :
+      !page?.entries.length ? <p role="status">No events found.</p> :
+      <Pagination total={page.total} offset={offset} unit="events" onChange={offset=>{requestPage();change({offset});}}/>}
   </div>;
 }
 
-export function HistoryPage({login, loadHistory, loadActivity}) {
-  const [tab,setTab] = useState('activity');
-  const [selection,setSelection] = useState({id:0});
-  function viewSupporter(viewer) {
-    setSelection(previous=>({id:previous.id+1, viewer}));
-    setTab('activity');
-    document.getElementById('tab-activity').focus();
+export function HistoryPage({page,navigate,loadLeaderboard,shareLeaderboard,login,avatar,loadHistory,loadActivity}) {
+  const tab = page === wrappedSection ? 'year' : 'activity';
+  function rememberReview() {
+    history.replaceState({...history.state,reviewScroll:window.scrollY},'');
   }
+  function onLeaderboard(report) {
+    rememberReview();
+    navigate(leaderboardSection,{fromReview:true,years:report.years},
+      rankingQuery({period:report.year,metric:'added'}));
+  }
+  function viewActivity(dates, person, metric) {
+    const fromLeaderboard = page === leaderboardSection;
+    if (!fromLeaderboard) rememberReview();
+    navigate('history',{fromLeaderboard},activityQuery({viewer:person?.viewer,
+      viewerRef:person?.viewer_ref, dates, filter:metric ? [metric] : []}));
+    document.getElementById('tab-activity')?.focus();
+  }
+  function setTab(next) {
+    if (next===tab) return;
+    navigate(next === 'year' ? wrappedSection : 'history',{previousTab:location.search},
+      history.state?.previousTab || '');
+  }
+  if (page === leaderboardSection) return <Leaderboard load={loadLeaderboard} loadHistory={loadHistory} share={shareLeaderboard}
+    onBack={period=>{
+      if (history.state?.fromReview) backToSource();
+      else navigate(wrappedSection,null,typeof period === 'number' ? '?year='+period : '');
+    }}
+    onViewer={(person,dates,metric)=>viewActivity(dates,person,metric)}/>;
   return <main className="workspace history-page">
+    {history.state?.fromLeaderboard && tab==='activity' &&
+      <button type="button" className="history-back" onClick={backToSource}><Icon name="down"/>Back to Leaderboard</button>}
     <header className="history-heading">
     <h1>History</h1>
     <div className="history-tabs" role="tablist" aria-label="History">
@@ -271,10 +287,11 @@ export function HistoryPage({login, loadHistory, loadActivity}) {
     </div>
     </header>
     <section className="activity-history" id="panel-activity" role="tabpanel" aria-labelledby="tab-activity" hidden={tab!=='activity'}>
-      <ActivityFeed key={selection.id} load={loadActivity} initialViewer={selection.viewer}/>
+      {tab==='activity' && <ActivityFeed load={loadActivity} avatar={avatar}/>}
     </section>
     <section id="panel-year" role="tabpanel" aria-labelledby="tab-year" hidden={tab!=='year'}>
-      {tab==='year' && <Wrapped login={login} loadHistory={loadHistory} onViewer={viewSupporter}/>}
+      {tab==='year' && <Wrapped login={login} loadHistory={loadHistory} onLeaderboard={onLeaderboard}
+        onViewer={(viewer,dates,metric)=>viewActivity(dates,viewer,metric)} onDay={day=>viewActivity({day})}/>}
     </section>
   </main>;
 }

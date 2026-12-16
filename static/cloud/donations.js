@@ -169,7 +169,7 @@ export function renderDonations(data, request) {
     const root = document.getElementById('donations');
     warning = node('p', copy.pointsOnly + ' ', 'tip-warning');
     const link = node('a', copy.rulesLink);
-    link.href = '#reward-rules';
+    link.href = '/dashboard/settings/rewards';
     warning.append(link);
     root.append(warning);
     cards = new Map(['streamlabs', 'streamelements'].map(source => [source, providerCard(root, source, request)]));

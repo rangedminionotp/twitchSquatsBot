@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {accountSettingsHref, consoleSection, consoleSectionHref, resolveRoute} from '../src/navigation.js';
+import {activityFilters, activityQuery, rankingFilters, rankingQuery, reviewYear} from '../src/console/historyQuery.js';
+import {dashboardSection, accountSettingsHref, consoleSection, consoleSectionHref, resolveRoute} from '../src/navigation.js';
 import cloudConsole from '../src/resourceProvider/CloudConsole.js';
 import {cloudOverlayData, localOverlayData} from '../src/overlay/data.js';
 import {broadcastData, hasNewRep, newSupport, showSupporters} from '../src/overlay/broadcastData.js';
@@ -10,6 +11,15 @@ import {channelRewardRules, cloudConsoleData, groupRewardRules} from '../src/con
 
 import {editableRules, bonusDraft, bonusPreview, rulePreview} from '../../static/cloud/rewardMath.mjs';
 import {homeDemo} from '../../static/cloud/resourceProvider/homeDemo.js';
+
+test('shared rankings have a dedicated public route and omit private search state', () => {
+  const path = '/leaderboard/'+'a_0-'.repeat(8);
+  assert.deepEqual(resolveRoute(path,'public-leaderboard'),{view:'public-leaderboard',endpoint:'/api'+path});
+  assert.equal(resolveRoute(path,'cloud-console'),null);
+  assert.equal(resolveRoute(path+'/activity','public-leaderboard'),null);
+  const {period,metric} = rankingFilters('?viewer=Alice&period=week&type=rescuers&page=2');
+  assert.equal(rankingQuery({period,metric}),'?period=week&type=rescuers');
+});
 
 test('hidden tip bonuses survive edits and still count toward the saved rule limit', () => {
   const gift = {kind:'gift', unit:5, reps:3, enabled:true};
@@ -27,20 +37,65 @@ test('hidden tip bonuses survive edits and still count toward the saved rule lim
 
 test('account navigation retains the entry point when switching sections', () => {
   const settings = path => accountSettingsHref(new URL(path, 'https://example.com'));
-  assert.equal(settings('/camera'), '/account?from=camera');
-  assert.equal(settings('/dashboard#integrations'), '/account?from=integrations');
-  assert.equal(settings('/dashboard#history'), '/account?from=history');
-  assert.equal(settings('/dashboard'), '/account');
-  assert.equal(settings('/account?from=viewer-rewards#reward-rules'), '/account?from=viewer-rewards#overview');
+  assert.equal(settings('/camera'), '/dashboard/settings?from=camera');
+  assert.equal(settings('/dashboard#integrations'), '/dashboard/settings?from=integrations');
+  assert.equal(settings('/dashboard/history'), '/dashboard/settings?from=history');
+  const back = new URL(settings('/dashboard/history/leaderboard?year=2026&type=rescuers'),'https://example.com');
+  assert.equal(back.searchParams.get('returnTo'),'/dashboard/history/leaderboard?year=2026&type=rescuers');
+  assert.equal(settings('/dashboard'), '/dashboard/settings');
+  assert.equal(settings('/account?from=viewer-rewards#reward-rules'), '/dashboard/settings?from=viewer-rewards');
 });
 
 test('History is a dashboard section between Live control and Streamlabs', () => {
   const {sections} = cloudConsole;
   assert.deepEqual(Object.keys(sections).slice(0,3), ['live','history','integrations']);
-  assert.equal(consoleSectionHref('history','/dashboard'), '/dashboard#history');
+  assert.equal(consoleSectionHref('history','/dashboard'), '/dashboard/history');
   assert.equal(consoleSection('#history',sections),'history');
+  assert.equal(consoleSection('#history/leaderboard',sections),'history/leaderboard');
+  assert.equal(consoleSectionHref('history/leaderboard','/dashboard'), '/dashboard/history/leaderboard');
+  assert.equal(consoleSection('#history/leaderboard'),'live');
+  assert.equal(consoleSection('#history/other',sections),'live');
   assert.equal(consoleSection('#history'),'live');
   assert.equal(consoleSection('#live-settings',sections),'live');
+});
+
+test('dashboard paths and bookmarks resolve only under the cloud console', () => {
+  for (const [page,path] of Object.entries({live:'/dashboard',history:'/dashboard/history',
+    integrations:'/dashboard/streamlabs','history/wrapped':'/dashboard/history/wrapped',
+    'history/leaderboard':'/dashboard/history/leaderboard'})) {
+    assert.equal(consoleSectionHref(page,'/dashboard'),path);
+    assert.equal(dashboardSection({pathname:path}),page);
+    assert.equal(dashboardSection({pathname:'/dashboard',hash:'#'+page}),page);
+    assert.deepEqual(resolveRoute(path,'cloud-console'),{view:'cloud-console'});
+    assert.equal(resolveRoute(path),null);
+  }
+  assert.equal(dashboardSection({pathname:'/dashboard',hash:'#daily-reps'}),'live');
+  assert.equal(consoleSectionHref('integrations'),'/control/react#integrations');
+  assert.equal(resolveRoute('/dashboard/history/other','cloud-console'),null);
+});
+
+test('year, board, search and pagination survive copied URLs', () => {
+  assert.equal(reviewYear('?year=2026'),2026);
+  assert.equal(reviewYear('?year=2026oops'),null);
+  assert.equal(rankingQuery({period:2026,metric:'forgiven'}),'?year=2026&type=rescuers');
+  for (const period of [2026,'today','week','month','year','all']) {
+    const choice = {period,metric:'added',search:'A+B & 猫',offset:25};
+    assert.deepEqual(rankingFilters(rankingQuery(choice)),choice);
+  }
+  assert.deepEqual(rankingFilters('?period=invalid&type=other&page=-1&year=2300'),
+    {period:'year',metric:'added',search:'',offset:0});
+});
+
+test('activity links preserve valid date, identity and multiple event filters', () => {
+  const options = [['added'],['gifts']];
+  const read = query=>activityFilters(query,options);
+  assert.equal(activityQuery(read('?week=2026-12-14&event=added')),'?week=2026-12-14&event=added');
+  assert.deepEqual(read('?week=2026-12-15'),read(''));
+  assert.equal(activityQuery(read('?viewer=MelonTart&month=2026-12')),'?viewer=MelonTart&month=2026-12');
+  const filters = {viewer:'A & B',viewerRef:'ab'.repeat(12),dates:{day:'2024-02-29',month:''},filter:['gifts','added'],offset:25};
+  assert.deepEqual(read(activityQuery(filters)),filters);
+  assert.deepEqual(read('?day=2026-02-29&month=2026-00&viewer_ref=other&event=invalid'),read(''));
+  assert.deepEqual(read('?day=2026-12-15&month=2026-12&year=2025').dates,{day:'2026-12-15',month:''});
 });
 
 test('rule preview reads edits without consuming the draft or creating events', () => {

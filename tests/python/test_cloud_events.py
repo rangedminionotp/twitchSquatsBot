@@ -217,10 +217,10 @@ class CloudEventTests(unittest.TestCase):
                 at = datetime(2026, 12, day, hour, tzinfo=timezone.utc).timestamp()
                 self.store.insert_event_receipt(db, '11', key, 'channel.subscribe', amount, at)
                 self.store.record_support_viewer(db, '11', key, 'Viewer', '123')
-                db.execute('INSERT INTO broadcaster_rep_log VALUES(?,?,?)', ('11', at, amount))
+                db.execute('INSERT INTO broadcaster_rep_log(user_id,recorded,reps) VALUES(?,?,?)', ('11', at, amount))
             for hour, reps in [(7, 6), (8, 2)]:
                 at = datetime(2026, 12, 9, hour, tzinfo=timezone.utc).timestamp()
-                db.execute('INSERT INTO broadcaster_rep_log VALUES(?,?,?)', ('11', at, reps))
+                db.execute('INSERT INTO broadcaster_rep_log(user_id,recorded,reps) VALUES(?,?,?)', ('11', at, reps))
         with patch('squat_capture.cloud.store.time.time', return_value=now):
             result = self.store.overlay(token, include_stream=True, include_challenge=True)
         self.assertEqual(result['supporters'], [])

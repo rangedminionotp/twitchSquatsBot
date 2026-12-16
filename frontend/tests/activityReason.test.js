@@ -1,17 +1,31 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {activityCalculation,activityReason,eventIcon} from '../src/console/activityReason.js';
+import {activityReason,eventIcon} from '../src/console/activityReason.js';
 
-test('gift subs, Bits and tips use the historical base and only earned bonuses', () => {
-  const gift = {quantity:'5',amount:18,reason:'Every 1 → +3 · Every 5 → +3 bonus'};
-  assert.deepEqual(activityCalculation(gift),{equation:'5 × 3 = 15 base',bonus:3});
-  assert.deepEqual(activityCalculation({quantity:'1000',amount:30,reason:'Every 500 → +10 · Every 1000 → +10 bonus'}),
-    {equation:'2 × 10 = 20 base',bonus:10});
-  assert.deepEqual(activityCalculation({quantity:'0.60',amount:5,reason:'Every 0.30 USD → +1 · Every 0.60 USD → +3 bonus'}),
-    {equation:'2 × 1 = 2 base',bonus:3});
-  assert.equal(activityCalculation({...gift,amount:20}),null);
-  assert.equal(activityCalculation({...gift,quantity:null}),null);
-  assert.equal(activityCalculation({...gift,reason:'Rule details not recorded'}),null);
+const gift = {quantity:'5',amount:18,reason:'Every 1 → +3 · Every 5 → +3 bonus'};
+const plain = {note:'',bonus:0};
+
+test('only earned bonuses get a badge, even when unused rules were saved', () => {
+  assert.deepEqual(activityReason({...gift,quantity:'1',amount:3}),plain);
+  assert.deepEqual(activityReason(gift),{note:'',bonus:3});
+  assert.deepEqual(activityReason({quantity:'1000',amount:30,reason:'Every 500 → +10 · Every 1000 → +10 bonus'}),
+    {note:'',bonus:10});
+  assert.deepEqual(activityReason({quantity:'0.60',amount:5,reason:'Every 0.30 USD → +1 · Every 0.60 USD → +3 bonus'}),
+    {note:'',bonus:3});
+});
+
+test('repeated and stacked bonuses are summed, legacy Bits bundles are not a bonus', () => {
+  assert.deepEqual(activityReason({quantity:'10',amount:40,reason:gift.reason+' · Every 10 → +4 bonus · Every 20 → +9 bonus'}),
+    {note:'',bonus:10});
+  assert.deepEqual(activityReason({quantity:'1500',amount:45,
+    reason:'Bundles first · 1000 → +30 · Every 500 → +10 · Every 1500 → +5 bonus'}),{note:'',bonus:5});
+  assert.deepEqual(activityReason({quantity:'5',amount:3,reason:'Every 5 → +3 bonus'}),{note:'',bonus:3});
+});
+
+test('missing or inconsistent receipts never imply an extra reward', () => {
+  assert.deepEqual(activityReason({...gift,amount:20}),plain);
+  assert.deepEqual(activityReason({...gift,quantity:null}),plain);
+  assert.deepEqual(activityReason({...gift,reason:'Rule details not recorded'}),plain);
 });
 
 test('a blocked fries redemption keeps its icon even with a custom title',()=>{
@@ -20,15 +34,17 @@ test('a blocked fries redemption keeps its icon even with a custom title',()=>{
   assert.equal(eventIcon({...item,reward_kind:'reward'}),'ticket');
 });
 
-test('fries show the redemption rule without an internal event name or receipt', () => {
-  assert.deepEqual(activityReason({source:'channel.channel_points_custom_reward_redemption.add',
-    id:'abc123', amount:-1, reason:'Every 1 → −1'}), {note:'', detail:'1 redemption → −1 squat'});
+test('only partial forgiveness needs a caption', () => {
+  assert.deepEqual(activityReason({amount:-1,reason:'Every 1 → −1'}),plain);
+  assert.deepEqual(activityReason({amount:-1,reason:'Every 1 → −5 · Limited to squats owed'}),
+    {note:'Limited to squats owed',bonus:0});
 });
 
-test('a zero explains the reason once and only offers extra details when available', () => {
-  assert.deepEqual(activityReason({amount:0, reason:'Viewer daily limit reached (1)'}),
-    {note:'Viewer daily limit reached (1)',detail:''});
-  assert.deepEqual(activityReason({source:'channel.cheer', amount:0,
-    reason:'Below threshold · Every 500 → +10 · Every 1000 → +10 bonus'}),
-    {note:'Below threshold',detail:'500 Bits → +10 squats · 1,000 Bits → +10 bonus squats'});
+test('blocked events explain why without listing configured rules', () => {
+  assert.deepEqual(activityReason({amount:0,reason:'Viewer daily limit reached (1)'}),
+    {note:'Daily limit reached',bonus:0});
+  assert.deepEqual(activityReason({amount:0,reason:'Below threshold · Every 500 → +10 · Every 1000 → +10 bonus'}),
+    {note:'Below threshold',bonus:0});
+  assert.deepEqual(activityReason({amount:0,reason:'Waiting for more events · 1 / 2'}),
+    {note:'Waiting for more events · 1 / 2',bonus:0});
 });

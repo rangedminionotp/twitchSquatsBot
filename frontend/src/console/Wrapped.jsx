@@ -1,8 +1,10 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {mascot} from '../../../static/cloud/mascot.js';
-import {ViewerAvatar} from '../ViewerAvatar.jsx';
+import {SupporterAvatar} from './Leaderboard.jsx';
 import {drawWrappedSky} from './wrappedSky.js';
-import {calendarMonths, completedLabel, firstSquatLabel, signedCount, supportLabel} from './wrappedReport.js';
+import {calendarMonths, completedLabel, firstSquatLabel, signedCount, supportLabel, yearlyHighlights} from './wrappedReport.js';
+import {reviewYear} from './historyQuery.js';
+import {updateQuery} from './useConsoleNavigation.js';
 import {ActivityHeatmap} from './ActivityHeatmap.jsx';
 
 function drawCard(canvas, report, login, cat) {
@@ -64,7 +66,7 @@ function ShareCard({report, login}) {
   }, [report,login]);
 
   return <>
-    <canvas width="1200" height="636" ref={canvas} role="img" hidden={!png}
+    <canvas width="1200" height="636" ref={canvas} role="img" hidden={failed} style={{visibility:png?'visible':'hidden'}}
       aria-label={[`${report.year} Wrapped`, '@'+login, completedLabel(report.completed), firstSquatLabel(report), supportLabel(report)].filter(Boolean).join(' · ')}/>
     {failed ? <p role="alert">Could not draw the card. {completedLabel(report.completed)}</p>
       : !png ? <p role="status">Preparing PNG…</p>
@@ -84,38 +86,51 @@ function Chevron({expanded, right = false}) {
   </svg>;
 }
 
-function MonthDetails({month, timezone}) {
-  return <div className="month-details" aria-live="polite">
-    {month.active ? <dl>
+function MonthDetails({month, report}) {
+  const details = useRef(null);
+  useEffect(()=>{ details.current.scrollIntoView({block:'nearest'}); },[]);
+  return <div className="month-details" ref={details}>
+    <dl>
       <div><dt>Completed</dt><dd>{month.completed.toLocaleString('en-US')}</dd></div>
       <div><dt>Added</dt><dd data-change={month.added > 0 ? 'added' : undefined}>{signedCount(month.added)}</dd></div>
       <div><dt>Forgiven</dt><dd data-change={month.forgiven > 0 ? 'forgiven' : undefined}>{signedCount(month.forgiven,true)}</dd></div>
       {month.streams > 0 && <div><dt>Streams</dt><dd>{month.streams}</dd></div>}
-    </dl> : <p>No activity in {month.name}.</p>}
-    <small>{timezone}</small>
+    </dl>
+    <small>{report.timezone}</small>
   </div>;
 }
 
-function MonthlyReport({report}) {
+function Highlights({months,daily}) {
+  const highlights = yearlyHighlights(months,daily);
+  return <dl className="rep-highlights">
+    <div><dt>Active days</dt><dd>{highlights.days}</dd></div>
+    <div><dt>Best month</dt><dd>{highlights.month}</dd></div>
+    <div><dt>Best day</dt><dd>{highlights.day}</dd></div>
+  </dl>;
+}
+
+function MonthlyReport({report,onDay}) {
   const months = calendarMonths(report.months);
   const [showAll,setShowAll] = useState(false);
   const [expanded,setExpanded] = useState(null);
   const visible = months.filter(month=>showAll || month.active);
-  return <section className="wrapped-months" aria-label="Monthly activity">
+  function toggle(month) { setExpanded(expanded===month.name ? null : month.name); }
+  return <section className="wrapped-months" aria-label="Activity calendar">
     <div className="wrapped-heading">
-      <h3>Monthly activity</h3>
+      <h3>Activity calendar</h3>
       {months.some(m=>!m.active) && <button type="button" className="btn btn-text"
         aria-pressed={showAll} onClick={()=>setShowAll(!showAll)}>
         {showAll ? 'Show active months' : 'Show all months'}
       </button>}
     </div>
-    <ActivityHeatmap year={report.year} daily={report.daily}/>
+    <Highlights months={months} daily={report.daily}/>
+    <ActivityHeatmap report={report} onDay={onDay}/>
     {!visible.length && <p>No activity in {report.year}.</p>}
     {visible.map(month=>{
       const open = expanded===month.name;
       return <div className="month-entry" key={month.name}>
         <button type="button" className="month-summary" aria-expanded={open}
-          onClick={()=>setExpanded(open ? null : month.name)}>
+          onClick={()=>toggle(month)}>
           <svg aria-hidden="true" className="history-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M3 5h18v16H3zM7 2v5m10-5v5M3 10h18"/>
@@ -124,13 +139,14 @@ function MonthlyReport({report}) {
           <span>{completedLabel(month.completed)}</span>
           <Chevron right expanded={open}/>
         </button>
-        {open && <MonthDetails month={month} timezone={report.timezone}/>}
+        {open && <MonthDetails month={month} report={report}/>}
       </div>;
     })}
   </section>;
 }
 
-function Supporters({leaders,onViewer}) {
+function Supporters({report,onLeaderboard,onViewer}) {
+  const {leaders,contributors,year} = report;
   return <section className="wrapped-leaders" aria-label="Top supporters">
     <header>
       <h3><svg aria-hidden="true" className="history-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -145,19 +161,15 @@ function Supporters({leaders,onViewer}) {
           <path d="M1 3l5 3 4-6 4 6 5-3-2 9H3zM3 14h14v2H3z"/>
         </svg>}
       </span>
-      <span className="wrapped-avatar">
-        <ViewerAvatar avatar={p.avatar} viewerRef={p.viewer_ref}/>
-        {p.twitch && <svg className="wrapped-twitch" viewBox="0 0 24 24" role="img" aria-label="Twitch">
-          <path fill="white" d="M4 3h17v11l-5 5h-4l-4 4v-4H4z"/>
-          <path fill="#762ee5" d="M7 5h12v8l-4 4h-4l-2 2v-2H7z"/>
-          <path stroke="white" strokeWidth="2" d="M11 8v5m5-5v5"/>
-        </svg>}
-      </span>
+      <SupporterAvatar person={p}/>
       {p.viewer_ref ? <button type="button" className="wrapped-viewer" title={p.viewer}
-        aria-label={'View activity for '+p.viewer} onClick={()=>onViewer(p)}>{p.viewer}</button>
+        aria-label={'View activity for '+p.viewer} onClick={()=>onViewer(p,{year},'added')}>{p.viewer}</button>
         : <strong>{p.viewer}</strong>}
       <b>{signedCount(p.added)}</b>
     </li>)}</ol> : <p>No supporters recorded this year.</p>}
+    <button type="button" className="view-supporters" onClick={()=>onLeaderboard(report)}>
+      View all supporters ({contributors.toLocaleString('en-US')})
+    </button>
   </section>;
 }
 
@@ -174,8 +186,9 @@ function YearPicker({years,year,onChange}) {
   </div>;
 }
 
-export function Wrapped({login, loadHistory, onViewer}) {
-  const [year,setYear] = useState(null);
+export function Wrapped({login, loadHistory, onLeaderboard, onViewer, onDay}) {
+  const [year,setYear] = useState(()=>reviewYear(location.search));
+  const scroll = useRef(history.state?.reviewScroll);
   const [years,setYears] = useState([]);
   const [report,setReport] = useState(null);
   const [failed,setFailed] = useState(false);
@@ -187,17 +200,25 @@ export function Wrapped({login, loadHistory, onViewer}) {
       const available = data.years ?? [data.year];
       setYears(available);
       if (available.length && (!available.includes(data.year) || (year === null && data.year !== available[0]))) {
+        updateQuery('?year='+available[0],{replace:true});
         setYear(available[0]);
         return;
       }
+      updateQuery('?year='+data.year,{replace:true});
       setReport(data);
     }).catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };
   }, [year, loadHistory, retry]);
 
   const displayed = year ?? report?.year;
+  useLayoutEffect(()=>{
+    if (!report || scroll.current==null) return;
+    window.scrollTo({top:scroll.current,behavior:'instant'});
+    scroll.current = null;
+  },[report]);
   return <section className="wrapped" aria-label="Year in review">
     {displayed && <YearPicker years={years} year={displayed} onChange={value=>{
+      updateQuery('?year='+value);
       setReport(null);
       setFailed(false);
       setYear(value);
@@ -206,8 +227,8 @@ export function Wrapped({login, loadHistory, onViewer}) {
       onClick={()=>{setFailed(false);setRetry(n=>n+1);}}>Retry</button></p>
       : !report ? <p role="status">Loading report…</p> : <>
         <ShareCard key={report.year+login} report={report} login={login}/>
-        <Supporters leaders={report.leaders} onViewer={onViewer}/>
-        <MonthlyReport key={report.year} report={report}/>
+        <Supporters report={report} onLeaderboard={onLeaderboard} onViewer={onViewer}/>
+        <MonthlyReport key={report.year} report={report} onDay={onDay}/>
       </>}
   </section>;
 }

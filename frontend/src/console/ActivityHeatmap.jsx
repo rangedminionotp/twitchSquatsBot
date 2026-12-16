@@ -1,63 +1,66 @@
-import {useMemo, useRef, useState, useLayoutEffect} from 'react';
-import {months} from './activityCalendar.js';
-import {activityGrid, completedLabel} from './wrappedReport.js';
+import {useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {localDay} from './activityCalendar.js';
+import {calendarGroups, heatRanges} from './wrappedReport.js';
 
 const moves = {ArrowLeft:-7, ArrowRight:7, ArrowUp:-1, ArrowDown:1};
-const ranges = ['0', '1–9', '10–24', '25–49', '50+'];
-const format = new Intl.DateTimeFormat('en-US',{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'});
 
-export function ActivityHeatmap({year,daily}) {
-  const {days,weeks} = useMemo(()=>{
-    const grid = activityGrid(year,daily);
-    for (const date of grid.days) {
-      date.label = format.format(new Date(date.day))+' · '+completedLabel(date.reps);
-    }
-    return grid;
-  },[year,daily]);
-  const scroll = useRef(null);
+export function ActivityHeatmap({report,onDay}) {
+  const groups = useMemo(()=>calendarGroups(report),[report]);
+  const today = localDay(report.timezone);
   const grid = useRef(null);
-  const [cursor,setCursor] = useState(()=>Math.max(0,days.findLastIndex(d=>d.reps>0)));
+  const [cursor,setCursor] = useState(()=>{
+    const days = groups.flatMap(group=>group.days);
+    return days.find(d=>d.day===today)?.day || days.findLast(d=>d.level>0)?.day || days[0].day;
+  });
   const [tip,setTip] = useState(null);
-  useLayoutEffect(()=>{
-    const active = grid.current.querySelector('[tabindex="0"]');
-    scroll.current.scrollLeft = active.offsetLeft - scroll.current.clientWidth/2;
-  },[year]);
 
-  function describe(target) {
-    const box = target.getBoundingClientRect();
-    const frame = scroll.current.getBoundingClientRect();
-    setTip({text:target.getAttribute('aria-label'), x:box.left-frame.left+box.width/2, y:box.top-frame.top});
+  useLayoutEffect(()=>{
+    const area = grid.current;
+    const selected = area.querySelector('[tabindex="0"]');
+    area.scrollLeft = selected.getBoundingClientRect().left-area.getBoundingClientRect().left-area.clientWidth/2;
+  },[report.year]);
+
+  function describe(target,date) {
+    const cell = target.getBoundingClientRect();
+    const frame = grid.current.getBoundingClientRect();
+    setTip({date, x:cell.left-frame.left+cell.width/2, y:cell.top-frame.top});
   }
-  function move(event,index) {
+  function move(event,day) {
     if (event.key==='Escape') return setTip(null);
     const delta = moves[event.key];
     if (!delta) return;
     event.preventDefault();
-    const next = grid.current.querySelector('[data-index="'+(index+delta)+'"]');
-    next?.focus();
+    const next = new Date(day);
+    next.setUTCDate(next.getUTCDate()+delta);
+    grid.current.querySelector('[data-day="'+next.toISOString().slice(0,10)+'"]')?.focus();
   }
 
-  return <div className="rep-map" role="group" aria-label={'Daily squats completed in '+year}>
-    <div className="rep-scroll" ref={scroll} onScroll={()=>setTip(null)}>
-      <div className="rep-grid" ref={grid} style={{'--weeks':weeks}}>
-        {days.filter(d=>d.monthStart).map((d,i)=>
-          <span key={d.day} style={{gridColumn:d.week+1,gridRow:1}}>{months[i].slice(0,3)}</span>)}
-        {['Mon','Wed','Fri'].map((label,i)=>
-          <span key={label} className="rep-weekday" style={{gridRow:(3+i*2)+' / span 1'}}>{label}</span>)}
-        {days.map(({day,week,weekday,label,level},i)=>
-          <button key={day} type="button" className="rep-pixel" data-level={level} data-index={i}
-            style={{gridColumn:week+1,gridRow:weekday+2}} tabIndex={cursor===i ? 0 : -1}
-            aria-label={label}
-            onPointerEnter={event=>describe(event.currentTarget)} onPointerLeave={()=>setTip(null)}
-            onFocus={event=>{setCursor(i);describe(event.currentTarget);}} onBlur={()=>setTip(null)}
-            onClick={event=>describe(event.currentTarget)} onKeyDown={event=>move(event,i)}/>)}
+  const columns = groups.reduce((sum,group)=>sum+group.days.at(-1).week+1,0);
+  return <div className="rep-map" style={{'--columns':columns}}>
+    <div className="rep-scroll" ref={grid} onScroll={()=>setTip(null)}
+      role="group" aria-label={'Daily squats completed in '+report.year}>
+      <div className="rep-weekdays" aria-hidden="true">
+        {['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day=><span key={day}>{day}</span>)}
       </div>
+      {groups.map(({name,days})=><div className="rep-month" key={name}
+        style={{gridTemplateColumns:'repeat('+(days.at(-1).week+1)+',var(--cell))'}}>
+        <span>{name}</span>
+        {days.map(date=><button key={date.day} type="button" className="rep-pixel"
+          data-day={date.day} data-level={date.level} aria-current={date.day===today ? 'date' : undefined}
+          aria-label={[date.label,date.completed,date.changes,'View activity'].join(' · ')}
+          style={{gridColumn:date.week+1,gridRow:date.weekday+2}}
+          tabIndex={cursor===date.day ? 0 : -1}
+          onPointerEnter={event=>describe(event.currentTarget,date)} onPointerLeave={()=>setTip(null)}
+          onFocus={event=>{setCursor(date.day);describe(event.currentTarget,date);}}
+          onKeyDown={event=>move(event,date.day)} onBlur={()=>setTip(null)} onClick={()=>onDay(date.day)}/>)}
+      </div>)}
     </div>
-    {tip && <span className="rep-tip" aria-hidden="true"
-      style={{left:'clamp(0px, '+tip.x+'px - var(--tip-width) / 2, 100% - var(--tip-width))',top:tip.y}}>{tip.text}</span>}
-    <div className="rep-legend">Less
-      {ranges.map((range,i)=><span key={i} className="rep-pixel" data-level={i} title={range+' squats'}/>)}
-      More
+    {tip && <div className="rep-tip" aria-hidden="true"
+      style={{left:'clamp(0px, '+tip.x+'px - var(--tip-width) / 2, 100% - var(--tip-width))',top:tip.y}}>
+      <strong>{tip.date.label}</strong><span>{tip.date.completed}</span><span>{tip.date.changes}</span>
+    </div>}
+    <div className="rep-legend">
+      {heatRanges.map((range,i)=><span key={range}><i className="rep-pixel" data-level={i}/>{range}</span>)}
     </div>
   </div>;
 }

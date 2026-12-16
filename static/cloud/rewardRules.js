@@ -147,7 +147,7 @@ export function createRateEditor(readBase) {
       amount.setAttribute('aria-label', copy.tipSquats(title));
       if (!config.enabled) {
         const link = document.createElement('a');
-        link.href = '#donations';
+        link.href = '/dashboard/settings/donations';
         link.textContent = copy.connectLabel;
         const name = document.createElement('div');
         name.className = 'tip-name';

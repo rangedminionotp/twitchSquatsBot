@@ -83,4 +83,4 @@ class StreamlabsConnection:
                 except (requests.RequestException, ValueError, KeyError, TypeError):
                     # Do not forward provider messages, credentials or callback parameters.
                     result = 'failed'
-        return '/account?streamlabs=' + result + '#donations'
+        return '/dashboard/settings/donations?streamlabs=' + result

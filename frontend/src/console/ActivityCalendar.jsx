@@ -5,10 +5,10 @@ const pad = n=>String(n).padStart(2,'0');
 
 export function ActivityCalendar({value,onSelect,timezone,loadDays}) {
   const today = localDay(timezone);
-  const initial = value.day || value.month || today;
-  const [year,setYear] = useState(Number(initial.slice(0,4)));
+  const initial = value.day || value.week || value.month || today;
+  const [year,setYear] = useState(value.year || Number(initial.slice(0,4)));
   const [month,setMonth] = useState(Number(initial.slice(5,7)));
-  const [mode,setMode] = useState(value.month ? 'month' : 'day');
+  const [mode,setMode] = useState(value.month || value.year ? 'month' : 'day');
   const [years,setYears] = useState(null);
   const [activity,setActivity] = useState(null);
   const panel = useRef(null);

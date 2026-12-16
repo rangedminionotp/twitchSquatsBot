@@ -10,6 +10,9 @@ except ImportError:
     Fernet = None
 if Fernet:
     from squat_capture.cloud.activity import ActivityHistory
+    from squat_capture.cloud.leaderboard import leaderboard
+    from squat_capture.cloud.history import ChannelHistory
+    from squat_capture.cloud.challenges import Challenges
     from squat_capture.cloud.store import Store
     from squat_capture.cloud.events import REDEMPTION, GIFT, SUBSCRIPTION, RESUBSCRIPTION, CHEER
 
@@ -19,7 +22,8 @@ class ActivityTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.store = Store(Path(tmp.name) / 'test.db', Fernet.generate_key())
+        self.key = Fernet.generate_key()
+        self.store = Store(Path(tmp.name) / 'test.db', self.key)
         self.store.login(dict(user_id='11',login='channel'), {})
         self.rules = dict(self.store.rules('11'), trigger_mode='both', reward_id='plus',
                           reward_reps=2, fries_reward_id='minus', fries_reps=3,
@@ -33,6 +37,152 @@ class ActivityTests(unittest.TestCase):
 
     def event(self, kind, key, **fields):
         return self.store.receive_event('11',kind,key,dict(broadcaster_user_id='11',**fields))
+
+    def test_supporter_rankings_separate_actual_changes_and_link_to_receipts(self):
+        self.store.save_rules('11', dict(self.rules, reward_reps=1))
+        self.event(REDEMPTION,'add',id='a',user_id='41',user_name='Tiny',
+                   redeemed_at='2026-12-15T08:00:00Z',reward=dict(id='plus'))
+        for i in range(2):
+            self.event(REDEMPTION,str(i),id=str(i),user_name='Cat',user_id='42',
+                       redeemed_at='2026-12-15T08:00:00Z',reward=dict(id='minus'))
+        self.event(GIFT,'gift',user_id='42',user_name='Cat',total=5)
+        self.event(CHEER,'anon',user_id='43',user_name='secret',is_anonymous=True,bits=500)
+        self.event(CHEER,'ignored',user_id='44',user_name='Zero',bits=100)
+        balance = self.store.profile('11')['owed']
+        profiles = []
+        def avatars(uid, ids):
+            profiles.append(ids)
+            return {'41':'tiny.png'}
+        added = leaderboard(self.store,'11','added','all','',0,avatars=avatars)
+        self.assertEqual(profiles,[{'41','42'}])
+        self.assertEqual([(p['viewer'],p['added']) for p in added['leaders']],
+                         [('Cat',18),('Anonymous',10),('Tiny',1)])
+        self.assertEqual(added['leaders'][2]['avatar'],'tiny.png')
+        self.assertNotIn('secret',str(added))
+        for person in added['leaders']:
+            rows = self.read(viewer_ref=person['viewer_ref'],filter_by='added')['entries']
+            self.assertEqual(sum(r['amount'] for r in rows),person['added'])
+        saved, = leaderboard(self.store,'11','forgiven','all','',0)['leaders']
+        self.assertEqual((saved['viewer_ref'],saved['forgiven']),(added['leaders'][0]['viewer_ref'],1))
+        self.assertEqual(self.store.profile('11')['owed'],balance)
+
+    def test_leaderboard_rank_preserved_for_search_and_pagination(self):
+        for i in range(27):
+            self.event(GIFT,str(i),user_id=str(i+100),user_name=f'Cat{i:02}',total=1)
+        self.event(GIFT,'renamed',user_id='100',user_name='Renamed',total=1)
+        first = leaderboard(self.store,'11','added','all','',0)
+        second = leaderboard(self.store,'11','added','all','',len(first['leaders']))
+        self.assertEqual((first['total'],len(second['leaders'])),(27,2))
+        self.assertEqual([r['rank'] for r in second['leaders']],[26,27])
+        self.assertEqual(leaderboard(self.store,'11','added','all','@cat26',0)['leaders'],second['leaders'][1:])
+        renamed, = leaderboard(self.store,'11','added','all','Cat00',0)['leaders']
+        self.assertEqual((renamed['viewer'],renamed['added']),('Renamed',6))
+
+    def test_sets_group_resumed_reps_and_split_automatic_sets(self):
+        now = datetime.fromisoformat('2026-12-15T12:00:00+00:00').timestamp()
+        sets = Challenges(self.store, lambda: now)
+        sets.daily.save('11', 22, 'UTC')
+        run = sets.start('11', 'start', 10, True)['id']
+        lease = sets.claim('11', run, 'page')['lease']
+        self.assertEqual(self.read()['entries'], [])
+        sets.progress('11', run, lease, 4)
+        sets.progress('11', run, lease, 4)
+        sets.pause('11', run)
+        row, = self.read()['entries']
+        self.assertEqual((row['status'],row['reps']), ('paused',4))
+        sets.start('11', 'resume', 10)
+        lease = sets.claim('11', run, 'page')['lease']
+        now += 1
+        new = sets.progress('11', run, lease, 10)['next_run']['id']
+        now += 1
+        sets.progress('11', new, lease, 3)
+        sets.end_free('11', new)
+        profile = self.store.profile('11')
+        page = self.read(day='2026-12-15')
+        self.assertEqual(page['workout'], dict(sets=2, reps=13, ungrouped=False))
+        self.assertEqual([(r['number'], r['status'], r['reps']) for r in page['entries']],
+                         [(2,'stopped',3),(1,'completed',10)])
+        self.assertEqual(page['entries'][1]['id'],row['id'])
+        self.assertNotIn(run,str(page))
+        self.assertNotIn(lease,str(page))
+        self.assertEqual(self.read(calendar_year=2026)['days'],['2026-12-15'])
+        self.assertEqual(self.read(filter_by='sets',month='2026-12')['entries'],page['entries'])
+        self.assertEqual(self.read(filter_by='forgiven')['entries'],[])
+        self.assertEqual(self.read(viewer='channel')['entries'],[])
+        self.assertEqual(self.store.profile('11'),profile)
+        self.assertEqual(ChannelHistory(self.store).history('11',2026)['daily'],{'2026-12-15':13})
+        self.store.login(dict(user_id='22',login='other'), {})
+        self.assertEqual(ActivityHistory(self.store).page('22','','','all',None)['entries'],[])
+        self.store.delete_account('11')
+        with self.store.connection() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM broadcaster_rep_log').fetchone()[0],0)
+
+    def test_midnight_set_matches_heatmap_across_years(self):
+        now = datetime.fromisoformat('2027-01-01T07:59:58+00:00').timestamp()
+        sets = Challenges(self.store, lambda: now)
+        sets.daily.save('11',100,'America/Los_Angeles')
+        run = sets.start('11','start',10)['id']
+        lease = sets.claim('11',run,'cam')['lease']
+        sets.progress('11',run,lease,4)
+        now += 3
+        sets.progress('11',run,lease,10)
+        for day, reps in [('2026-12-31',4),('2027-01-01',6)]:
+            page = self.read(day=day)
+            row, = page['entries']
+            self.assertTrue(row['split'])
+            self.assertEqual(row['reps'],reps)
+            self.assertEqual(page['workout']['reps'],reps)
+            self.assertEqual(ChannelHistory(self.store).history('11',int(day[:4]))['daily'][day],reps)
+        self.assertEqual(len({row['id'] for row in self.read()['entries']}),2)
+
+    def test_mixed_page_ties_keep_daily_summary_and_filter_sets(self):
+        now = datetime.fromisoformat('2026-12-15T12:00:00+00:00').timestamp()
+        sets = Challenges(self.store, lambda: now)
+        for i in range(17):
+            run = sets.start('11',str(i),2)['id']
+            sets.progress('11',run,sets.claim('11',run,'cam')['lease'],2)
+        with self.store.connection() as db:
+            for i in range(17):
+                self.store.insert_event_receipt(db,'11',str(i),GIFT,3,now)
+        entries = []
+        cursor = None
+        for offset in (0,25):
+            page = self.read(before=cursor,day='2026-12-15')
+            direct = self.read(offset=offset,day='2026-12-15')
+            self.assertEqual(direct['total'],34)
+            self.assertEqual(len(direct['entries']),min(25,34-offset))
+            self.assertEqual(direct['entries'],page['entries'])
+            self.assertEqual(page['workout']['sets'],17)
+            entries.extend(page['entries'])
+            cursor = page['before']
+        self.assertIsNone(cursor)
+        self.assertEqual(len({r['id'] for r in entries}),34)
+        self.assertEqual([r['number'] for r in entries if r['source']=='sets'],list(range(17,0,-1)))
+        self.assertTrue(all(r['source']==GIFT for r in self.read(filter_by='added')['entries']))
+        self.assertEqual(self.read(filter_by=['sets','bits'])['entries'],entries[:17])
+        self.assertIsNone(self.read(day='2026-12-15',filter_by='gifts')['workout'])
+
+    def test_upgrade_matches_old_reports_only_when_all_run_boundaries_agree(self):
+        sets = Challenges(self.store, lambda: datetime.fromisoformat('2026-12-15T12:00:00+00:00').timestamp())
+        self.store.login(dict(user_id='22',login='other'), {})
+        for uid in ('11','22'):
+            for i in range(2):
+                run = sets.start(uid,str(i),5)['id']
+                lease = sets.claim(uid,run,'cam')['lease']
+                sets.progress(uid,run,lease,2)
+                sets.progress(uid,run,lease,5)
+        with self.store.connection() as db:
+            db.execute('ALTER TABLE broadcaster_rep_log DROP COLUMN challenge_seq')
+            # Same total, but a report crosses a run boundary for this tenant.
+            db.execute("UPDATE broadcaster_rep_log SET reps=3 WHERE user_id='22' AND reps=2")
+            db.execute("UPDATE broadcaster_rep_log SET reps=1 WHERE rowid=(SELECT MAX(rowid) FROM broadcaster_rep_log)")
+        self.store = Store(self.store.path,self.key)
+        self.assertEqual([r['reps'] for r in self.read()['entries']],[5,5])
+        unknown = ActivityHistory(self.store).page('22','','','all',None,day='2026-12-15')
+        self.assertEqual(unknown['workout'],dict(reps=10,sets=0,ungrouped=True))
+        self.assertIsNone(unknown['entries'][0]['number'])
+        self.assertEqual(unknown['entries'][0]['reps'],10)
+        self.assertEqual(self.store.profile('22')['lifetime'],10)
 
     def test_gifts_duplicates_and_saved_rules(self):
         for _ in range(2):
@@ -95,15 +245,17 @@ class ActivityTests(unittest.TestCase):
             self.read(viewer_ref='bad')
 
     def test_viewer_history_paginates_without_matching_longer_names(self):
-        for i in range(16):
+        for i in range(26):
             self.event(CHEER,str(i),user_name='Cat',bits=10)
         self.event(CHEER,'other',user_name='CatFan',bits=20)
         ref = self.read()['entries'][1]['viewer_ref']
         page = self.read(viewer_ref=ref)
-        self.assertEqual(len(page['entries']),15)
+        self.assertEqual(len(page['entries']),25)
+        self.assertEqual(page['total'],26)
         self.assertIsNotNone(page['before'])
         last = self.read(viewer_ref=ref,before=page['before'])
         self.assertEqual([r['viewer'] for r in last['entries']],['Cat'])
+        self.assertEqual(self.read(viewer_ref=ref,offset=25)['entries'],last['entries'])
 
     def test_limit_fries_and_viewer_names_survive_another_alert(self):
         self.store.set_owed('11',2)
@@ -158,8 +310,9 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(self.read(filter_by='manual')['entries'][0]['viewer'],'Legacy')
         entries = []
         cursor = None
-        for i in range(3):
+        for i in range(2):
             page = self.read(month='2026-12',before=cursor)
+            self.assertEqual(page['total'],34)
             entries.extend(page['entries'])
             cursor = page['before']
         self.assertIsNone(cursor)
@@ -178,7 +331,7 @@ class ActivityTests(unittest.TestCase):
         def matches(*keys):
             return self.read(viewer='Cat',filter_by=list(keys))['entries']
         self.assertEqual([r['source'] for r in matches('bits','gifts','added')],[CHEER,GIFT])
-        self.assertEqual(len(matches('bits','added','skipped')),15)
+        self.assertEqual(len(matches('bits','added','skipped')),17)
         self.assertEqual(len(matches('added','forgiven')),3)
         self.assertEqual(matches('gifts','skipped'),[])
         self.assertEqual(len(self.read(filter_by=['manual','gifts'])['entries']),2)

@@ -2,9 +2,12 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {localDay,calendarDays,dateLabel} from '../src/console/activityCalendar.js';
 
-test('labels distinguish day, whole month and no filter',()=>{
+test('labels distinguish day, whole month, leaderboard year and no filter',()=>{
+  assert.equal(dateLabel({year:2026,month:'',day:''}),'2026');
   assert.equal(dateLabel({day:'',month:''}),'All dates');
   assert.equal(dateLabel({day:'2026-12-15'}),'Dec 15, 2026');
+  assert.equal(dateLabel({week:'2026-12-14'}),'Dec 14–20');
+  assert.equal(dateLabel({week:'2026-12-28'}),'Dec 28–Jan 3');
   assert.equal(dateLabel({month:'2026-12'}),'December 2026');
 });
 

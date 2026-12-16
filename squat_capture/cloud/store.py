@@ -10,6 +10,7 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet
 from squat_capture.cloud.activity import record_twitch
+from squat_capture.cloud.challenges import install_capture
 from squat_capture.cloud.debt_rules import (RULE_SWITCHES, UNIT_FIELDS, DebtChange, advance_batch,
                                             batch_kind, event_change, validated_rules)
 from squat_capture.cloud.events import debt_notification
@@ -57,6 +58,9 @@ class Store:
                     purpose TEXT NOT NULL DEFAULT 'admin');
                 CREATE TABLE IF NOT EXISTS overlays (
                     hash TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE REFERENCES users(id));
+                CREATE TABLE IF NOT EXISTS leaderboard_links (
+                    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                    public_id TEXT NOT NULL UNIQUE);
                 CREATE TABLE IF NOT EXISTS overlay_preferences (
                     user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
                     animation TEXT NOT NULL);
@@ -182,6 +186,7 @@ class Store:
             db.execute("""CREATE TABLE IF NOT EXISTS channel_guide (
                 user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
                 confirmed_overlay TEXT, deferred INTEGER NOT NULL DEFAULT 0, setup INTEGER NOT NULL DEFAULT 0)""")
+            install_capture(db)
         self.interactions = InteractionChallenges(self.connection)
 
     @contextmanager

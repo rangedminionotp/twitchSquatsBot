@@ -8,7 +8,7 @@ from squat_capture.cloud.debt_rules import active_rates, paid_support_enabled
 from squat_capture.cloud.events import GIFT, CHEER, REDEMPTION, SUPPORTED
 from squat_capture.cloud.subscription_rules import SUBSCRIPTION, RESUBSCRIPTION
 
-PAGE_SIZE = 15
+PAGE_SIZE = 25
 LABELS = {
     SUBSCRIPTION: 'Subscription', RESUBSCRIPTION: 'Resub', GIFT: 'Gift subs', CHEER: 'Bits',
     REDEMPTION: 'Channel Points', 'manual-prime-sub': 'Prime sub · Manual',
@@ -18,13 +18,13 @@ LABELS = {
 RESULTS = {'added': 'r.amount>0', 'forgiven': 'r.amount<0', 'skipped': 'r.amount=0'}
 EVENT_TYPES = {'subs': (SUBSCRIPTION, RESUBSCRIPTION), 'gifts': (GIFT,), 'bits': (CHEER,),
                'points': (REDEMPTION,), 'tips': ('streamlabs', 'streamelements')}
-FILTER_KEYS = EVENT_TYPES.keys() | RESULTS.keys() | {'manual'}
+FILTER_KEYS = EVENT_TYPES.keys() | RESULTS.keys() | {'manual', 'sets'}
 
 
 def _activity_filter(value):
     """Match any selected action and any selected result, before pagination."""
     if value == 'all':
-        return '', []
+        return '', [], True
     keys = [value] if isinstance(value, str) else value
     if (not isinstance(keys, list) or not 1 <= len(keys) <= len(FILTER_KEYS) or
             any(not isinstance(key, str) or key not in FILTER_KEYS for key in keys)):
@@ -36,7 +36,10 @@ def _activity_filter(value):
     if 'manual' in keys:
         actions.append("r.kind LIKE 'manual-%'")
     results = [condition for key, condition in RESULTS.items() if key in keys]
-    return ''.join(' AND (' + ' OR '.join(group) + ')' for group in (actions, results) if group), kinds
+    if 'sets' in keys and not actions:
+        actions.append('0')
+    return (''.join(' AND (' + ' OR '.join(group) + ')' for group in (actions, results) if group),
+            kinds, 'sets' in keys and not results)
 
 
 def _save(db, uid, key, viewer, label, explanation, twitch_id=None, reward_kind=None):
@@ -140,6 +143,47 @@ def viewer_reference(uid, kind, name, twitch_id):
     return hashlib.sha256('\0'.join((uid, *identity)).encode()).hexdigest()[:24]
 
 
+# Activity and rankings must use the same identity, including on legacy receipts.
+RECEIPTS = """SELECT r.rowid AS receipt_row,r.event_key,r.created,r.kind,r.amount,a.label,a.explanation,
+    CASE WHEN a.event_key IS NOT NULL THEN a.viewer
+         ELSE NULLIF(COALESCE(v.viewer,c.viewer,f.viewer),'Viewer') END AS name,
+    d.quantity,d.currency,a.reward_kind,
+    COALESCE(a.twitch_id,s.viewer_id,
+             CASE WHEN v.viewer_key LIKE 'twitch:%' THEN substr(v.viewer_key,8) END) AS twitch_id,
+    s.paired,c.target FROM event_receipts r
+    LEFT JOIN event_activity a USING(user_id,event_key)
+    LEFT JOIN support_receipt_viewers v USING(user_id,event_key)
+    LEFT JOIN support_receipt_details d USING(user_id,event_key)
+    LEFT JOIN challenges c USING(user_id,event_key)
+    LEFT JOIN fries_alerts f USING(user_id,event_key)
+    LEFT JOIN subscription_notices s USING(user_id,event_key)
+    WHERE r.user_id=?"""
+
+
+def contribution_reference(uid, kind, name, twitch_id):
+    ref = viewer_reference(uid, kind, name, twitch_id)
+    if not ref and name == 'Anonymous':
+        # An aggregate of explicitly anonymous contributions, never a person's profile.
+        return hashlib.sha256((uid + '\0anonymous').encode()).hexdigest()[:24]
+    return ref
+
+
+def activity_bounds(zone, year=None, month='', day='', week=''):
+    if year:
+        start, end = date(year, 1, 1), date(year + 1, 1, 1)
+    elif week:
+        start = date.fromisoformat(week)
+        if start.weekday() != 0:
+            raise ValueError('Week must start on Monday')
+        end = start + timedelta(days=7)
+    elif day or month:
+        start = date.fromisoformat(day or month + '-01')
+        end = start + timedelta(days=1) if day else (start + timedelta(days=31)).replace(day=1)
+    else:
+        return []
+    return [datetime.combine(d, time.min, zone).timestamp() for d in (start, end)]
+
+
 def _entry(uid, row):
     kind = row['kind']
     label = row['label'] or LABELS.get(kind, 'Other event')
@@ -168,22 +212,89 @@ def _entry(uid, row):
                 reason=reason, source=kind, quantity=row['quantity'], reward_kind=row['reward_kind'])
 
 
+def _set_query(bounds):
+    # Each accepted rep belongs to its channel-local day, including sets spanning midnight.
+    # Apply the cursor *after* grouping so a set cannot reappear with a partial count.
+    sql = """
+        WITH daily AS (
+            SELECT activity_day(recorded) AS day, challenge_seq, SUM(reps) AS reps,
+                   MAX(recorded) AS created, MIN(rowid) AS first_log
+            FROM broadcaster_rep_log WHERE user_id=? AND reps>0
+    """
+    if bounds:
+        sql += ' AND recorded>=? AND recorded<?'
+    sql += """
+            GROUP BY day, challenge_seq
+        ), numbered AS (
+            SELECT *, COUNT(challenge_seq) OVER (PARTITION BY day ORDER BY first_log) AS ordinal
+            FROM daily
+        )
+        SELECT n.*,r.status,r.accepted FROM numbered n
+        LEFT JOIN capture_runs r ON r.challenge_seq=n.challenge_seq AND r.user_id=?
+    """
+    return sql
+
+
+def _set_entry(uid, row):
+    seq = row['challenge_seq']
+    key = f"{uid}:{seq}:{row['day']}"
+    return dict(id='set-'+hashlib.sha256(key.encode()).hexdigest()[:12],
+                source='sets', created=row['created'], reps=row['reps'],
+                number=row['ordinal'] if seq is not None else None,
+                status=row['status'], split=bool(row['accepted'] and row['accepted'] > row['reps']))
+
+
+def _activity_page(db, uid, sql, args, bounds, include_sets, before, offset):
+    # Page the merged timeline, ordering sets first on ties. Keep the row keys private.
+    timeline = 'SELECT created, 0 AS is_set, receipt_row AS sort_id FROM receipts'
+    sources = 'WITH receipts AS (' + sql + ')'
+    if include_sets:
+        sources += ', workouts AS (' + _set_query(bounds) + ')'
+        args.extend((uid, *bounds, uid))
+        timeline += ' UNION ALL SELECT created, 1, first_log FROM workouts'
+    sources += ', timeline AS (' + timeline + ')'
+    total = db.execute(sources + ' SELECT COUNT(*) FROM timeline', args).fetchone()[0]
+    if offset >= total:
+        return [], total
+    # Only materialize the requested entries in Python, including for deep links.
+    selected = 'SELECT * FROM timeline' if include_sets else 'SELECT * FROM receipts'
+    if before:
+        selected += ' WHERE created<=?'
+        args.append(before[0])
+    order = 'is_set DESC, sort_id DESC' if include_sets else 'receipt_row DESC'
+    selected += ' ORDER BY created DESC, ' + order + ' LIMIT ? OFFSET ?'
+    args.extend((PAGE_SIZE + 1, offset))
+    if not include_sets:
+        return db.execute(sources + ' ' + selected, args).fetchall(), total
+    query = sources + ', selected AS (' + selected + ''')
+        SELECT p.is_set, p.created, r.*, w.* FROM selected p
+        LEFT JOIN receipts r ON p.is_set=0 AND r.receipt_row=p.sort_id
+        LEFT JOIN workouts w ON p.is_set=1 AND w.first_log=p.sort_id
+        ORDER BY p.created DESC, p.is_set DESC, p.sort_id DESC'''
+    return db.execute(query, args).fetchall(), total
+
+
 class ActivityHistory:
     def __init__(self, store, avatars=None):
         self.store = store
         self.avatars = avatars
 
-    def page(self, uid, month, viewer, filter_by, before, day='', viewer_ref='', calendar_year=None):
+    def page(self, uid, month, viewer, filter_by, before, day='', viewer_ref='', calendar_year=None, year=None, offset=0, week=''):
         if (not isinstance(viewer, str) or len(viewer) > 100 or
+                not isinstance(week, str) or (week and (day or month or year or calendar_year or
+                    not re.fullmatch(r'20[0-9]{2}-[0-9]{2}-[0-9]{2}', week))) or
+                type(offset) is not int or not 0 <= offset <= 2**53-1 or
+                (offset and (before is not None or calendar_year is not None)) or
+                (year is not None and (type(year) is not int or not 2000 <= year <= 2100 or day or month or calendar_year)) or
                 not isinstance(viewer_ref, str) or (viewer_ref and (viewer or not re.fullmatch(r'[0-9a-f]{24}', viewer_ref))) or
                 (calendar_year is not None and (type(calendar_year) is not int or
                  not 2000 <= calendar_year <= 2099 or day or month or before is not None)) or
                 not isinstance(day, str) or (day and (month or not re.fullmatch(r'20[0-9]{2}-[0-9]{2}-[0-9]{2}', day))) or
                 not isinstance(month, str) or (month and not re.fullmatch(r'20[0-9]{2}-(0[1-9]|1[0-2])', month))):
             raise ValueError('Invalid activity filter')
-        conditions, kinds = _activity_filter(filter_by)
+        conditions, kinds, include_sets = _activity_filter(filter_by)
+        include_sets = include_sets and not (viewer.strip() or viewer_ref)
         # Keep ties together without exposing Twitch keys or cross-channel row IDs.
-        offset = 0
         if before is not None:
             if (not isinstance(before, list) or len(before) != 2 or
                     type(before[0]) not in (int, float) or not 0 <= before[0] < 1e11 or
@@ -194,60 +305,57 @@ class ActivityHistory:
             db.execute('BEGIN')
             zone = db.execute('SELECT timezone FROM broadcaster_rep_limits WHERE user_id=?', (uid,)).fetchone()
             zone = ZoneInfo((zone and zone[0]) or 'UTC')
-            sql = """SELECT r.rowid AS receipt_row,r.event_key,r.created,r.kind,r.amount,a.label,a.explanation,
-                     CASE WHEN a.event_key IS NOT NULL THEN a.viewer
-                          ELSE NULLIF(COALESCE(v.viewer,c.viewer,f.viewer),'Viewer') END AS name,
-                     d.quantity,d.currency,a.reward_kind,
-                     COALESCE(a.twitch_id,s.viewer_id,
-                              CASE WHEN v.viewer_key LIKE 'twitch:%' THEN substr(v.viewer_key,8) END) AS twitch_id,
-                     s.paired,c.target FROM event_receipts r
-                     LEFT JOIN event_activity a USING(user_id,event_key)
-                     LEFT JOIN support_receipt_viewers v USING(user_id,event_key)
-                     LEFT JOIN support_receipt_details d USING(user_id,event_key)
-                     LEFT JOIN challenges c USING(user_id,event_key)
-                     LEFT JOIN fries_alerts f USING(user_id,event_key)
-                     LEFT JOIN subscription_notices s USING(user_id,event_key)
-                     WHERE r.user_id=?""" + conditions
+            db.create_function('activity_day', 1,
+                               lambda ts: datetime.fromtimestamp(ts, zone).date().isoformat(), deterministic=True)
+            sql = RECEIPTS + conditions
             args = [uid, *kinds]
-            if calendar_year or day or month:
-                if calendar_year:
-                    start, end = date(calendar_year, 1, 1), date(calendar_year + 1, 1, 1)
-                else:
-                    start = date.fromisoformat(day or month + '-01')
-                    end = start + timedelta(days=1) if day else (start + timedelta(days=31)).replace(day=1)
+            bounds = activity_bounds(zone, calendar_year or year, month, day, week)
+            if bounds:
                 sql += ' AND r.created>=? AND r.created<?'
-                args.extend(datetime.combine(d, time.min, zone).timestamp() for d in (start, end))
+                args.extend(bounds)
             query = viewer.strip().lstrip('@')
             if query:
                 sql += ' AND instr(lower(name),lower(?))>0'
                 args.append(query)
-            if before:
-                sql += ' AND r.created<=?'
-                args.append(before[0])
             sql = 'SELECT * FROM (' + sql + ')'
             if viewer_ref:
-                db.create_function('activity_viewer', 3, lambda *fields: viewer_reference(uid, *fields), deterministic=True)
+                db.create_function('activity_viewer', 3, lambda *fields: contribution_reference(uid, *fields), deterministic=True)
                 sql += ' WHERE activity_viewer(kind,name,twitch_id)=?'
                 args.append(viewer_ref)
             if calendar_year:
                 # Use the same channel-local dates and filters as the list, without pagination or avatars.
-                db.create_function('activity_day', 1,
-                                   lambda ts: datetime.fromtimestamp(ts, zone).date().isoformat(), deterministic=True)
-                days = db.execute('SELECT DISTINCT activity_day(created) FROM (' + sql + ') ORDER BY 1', args)
-                return dict(days=[row[0] for row in days], timezone=str(zone))
-            rows = db.execute(sql + ' ORDER BY created DESC,receipt_row DESC LIMIT ? OFFSET ?',
-                              [*args, PAGE_SIZE+1, offset]).fetchall()
-        entries = [_entry(uid, row) for row in rows[:PAGE_SIZE]]
-        if self.avatars:
-            ids = [row['twitch_id'] if row['kind'] in SUPPORTED and (row['twitch_id'] or '').isdecimal()
-                   else None for row in rows[:PAGE_SIZE]]
-            images = self.avatars(uid, {value for value in ids if value})
-            for entry, viewer_id in zip(entries, ids):
+                dates = 'SELECT DISTINCT activity_day(created) FROM (' + sql + ')'
+                if include_sets:
+                    dates += """ UNION SELECT activity_day(recorded) FROM broadcaster_rep_log
+                                 WHERE user_id=? AND recorded>=? AND recorded<? AND reps>0"""
+                    args.extend((uid, *bounds))
+                return dict(days=[row[0] for row in db.execute(dates+' ORDER BY 1', args)], timezone=str(zone))
+            workout = None
+            if day and include_sets:
+                workout = dict(db.execute("""SELECT COUNT(DISTINCT challenge_seq) AS sets,
+                        COALESCE(SUM(reps),0) AS reps, COUNT(*)>COUNT(challenge_seq) AS ungrouped
+                        FROM broadcaster_rep_log WHERE user_id=? AND recorded>=? AND recorded<? AND reps>0""",
+                        (uid, *bounds)).fetchone())
+            page, total = _activity_page(db, uid, sql, args, bounds, include_sets, before, offset)
+        entries = []
+        profiles = {}
+        for row in page[:PAGE_SIZE]:
+            if include_sets and row['is_set']:
+                entries.append(_set_entry(uid, row))
+                continue
+            entry = _entry(uid, row)
+            entries.append(entry)
+            if row['kind'] in SUPPORTED and (row['twitch_id'] or '').isdecimal():
+                profiles.setdefault(row['twitch_id'], []).append(entry)
+        if self.avatars and profiles:
+            images = self.avatars(uid, set(profiles))
+            for viewer_id, items in profiles.items():
                 if viewer_id in images:
-                    entry['avatar'] = images[viewer_id]
+                    for item in items:
+                        item['avatar'] = images[viewer_id]
         cursor = None
-        if len(rows) > PAGE_SIZE:
+        if len(page) > PAGE_SIZE:
             end = entries[-1]['created']
             ties = sum(item['created'] == end for item in entries)
             cursor = [end, ties + (offset if before and before[0] == end else 0)]
-        return dict(entries=entries, before=cursor, timezone=str(zone))
+        return dict(entries=entries, total=total, before=cursor, timezone=str(zone), workout=workout)

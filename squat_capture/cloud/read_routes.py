@@ -1,6 +1,11 @@
 """Cloud read routes, pages, and OAuth redirects."""
 from pathlib import Path
 from urllib.parse import parse_qs
+import re
+
+from squat_capture.cloud.http_safety import RateLimiter
+from squat_capture.cloud.leaderboard import leaderboard
+from squat_capture.cloud.dashboard_paths import CONSOLE_PATHS, DASHBOARD_PATHS
 
 from squat_capture.cloud.community import CommunityConflict
 from squat_capture.cloud.overlay_stream import OverlayReader
@@ -31,10 +36,45 @@ SHARED_UI = {
 def read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
                 community, challenges, donations, react_entry, camera_feed, overlay_previews, registration, streamlabs):
     overlays = OverlayReader(store, overlay_previews)
+    ranking_reads = RateLimiter()
+
+    def shared_board(handler, parsed):
+        match = re.fullmatch(r'(/api)?/leaderboard/([A-Za-z0-9_-]{32})', parsed.path)
+        channel = None
+        if match:
+            with store.connection() as db:
+                channel = db.execute('SELECT user_id FROM leaderboard_links WHERE public_id=?',
+                                     (match[2],)).fetchone()
+        if not channel:
+            return handler.reply(404, b'This leaderboard link is unavailable.', 'text/plain; charset=utf-8')
+        if not match[1]:
+            return handler.reply(200, (STATIC / 'leaderboard.html').read_bytes(), 'text/html; charset=utf-8')
+        uid = channel[0]
+        if not ranking_reads.allow(uid, 600):
+            return handler.reply(429, {'error': 'Please try again in a minute.'})
+        try:
+            args = parse_qs(parsed.query, keep_blank_values=True, max_num_fields=4)
+            if args.keys() - {'period','metric','search','offset'} or any(len(v)!=1 for v in args.values()):
+                raise ValueError
+            filters = {key: values[0] for key, values in args.items()}
+            period = filters.get('period', 'year')
+            if re.fullmatch('[0-9]{4}', period):
+                period = int(period)
+            offset = filters.get('offset', '0')
+            if not re.fullmatch('[0-9]{1,9}', offset):
+                raise ValueError
+            data = leaderboard(store, uid, filters.get('metric','added'), period,
+                               filters.get('search',''), int(offset), public=True,
+                               avatars=getattr(twitch_data, 'viewer_avatars', None))
+        except ValueError:
+            return handler.reply(400, {'error':'Invalid leaderboard filter'})
+        handler.reply(200, data)
 
     def dispatch(self, parsed, session_cookie, state_cookie):
         path = parsed.path
-        if path == '/health':
+        if path.startswith(('/leaderboard/', '/api/leaderboard/')):
+            shared_board(self, parsed)
+        elif path == '/health':
             try:
                 store.check_health()
                 self.reply(200,{'ok':True})
@@ -62,11 +102,11 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             if not purpose:
                 self.reply(400, {'error': 'Invalid or expired login. Start again.'}, headers=[clear])
                 return
-            destination = {'events': '/account#live-events', 'rewards': '/account#reward-rules', 'setup':'/dashboard',
+            destination = {'events': '/dashboard/settings/live-events', 'rewards': '/dashboard/settings/rewards', 'setup':'/dashboard',
                            'admin': '/dashboard', 'viewer': '/viewer'}[purpose]
             if 'error' in query or not query.get('code'):
                 if purpose in ('events', 'rewards', 'setup') and store.session(self.cookie(session_cookie)):
-                    self.redirect(destination.replace('#', '?authorization=cancelled#'), [clear])
+                    self.redirect(destination + '?authorization=cancelled', [clear])
                     return
                 self.reply(400, {'error': 'Authorization was not completed. Start again.'}, headers=[clear])
                 return
@@ -190,13 +230,13 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             run_id = parse_qs(parsed.query).get('id', [''])[0]
             run = challenges.state(session['user_id'], run_id) if run_id else None
             self.reply(200 if run else 404, {'run':run} if run else {'error':'Challenge not found'})
-        elif path in ('/dashboard', '/account'):
+        elif path in DASHBOARD_PATHS:
             session_token = self.cookie(session_cookie)
             session = store.session(session_token)
             if not session or session['role'] != 'admin':
                 self.redirect('/?session=expired' if session_token and not session else '/')
                 return
-            name = 'dashboard.html' if path == '/dashboard' and react_entry().is_file() else 'index.html'
+            name = 'dashboard.html' if path in CONSOLE_PATHS and react_entry().is_file() else 'index.html'
             self.reply(200, render_view(STATIC / name).encode('utf-8'), 'text/html; charset=utf-8')
         elif path == '/camera':
             session = store.session(self.cookie(session_cookie))
@@ -254,7 +294,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                       '/assets/home.js', '/assets/mascot.js', '/assets/home-cat.png', '/assets/home-cat-surprised.png',
                       '/assets/home-sweat-cat.png', '/assets/home-fries.png', '/assets/home-cat-feeding.png',
                       '/assets/exerfries-standby.png', '/assets/DMSansLatin.woff2',
-                      '/assets/setup-complete-cat.png',
+                      '/assets/setup-complete-cat.png', '/assets/ranking-trophy-cat.png',
                       '/assets/radio-idle.webp', '/assets/radio-connect.webp',
                       '/assets/radio-idle.png', '/assets/radio-connected.png', '/assets/radio-signal.png',
                       '/assets/lift-rep.webp', '/assets/lift-complete.webp',

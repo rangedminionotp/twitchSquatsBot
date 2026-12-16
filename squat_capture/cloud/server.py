@@ -5,6 +5,7 @@ from http.server import ThreadingHTTPServer  # Existing callers import this here
 from squat_capture.cloud.oauth import TwitchOAuth
 from squat_capture.cloud.store import Store
 from squat_capture.cloud.history import ChannelHistory
+from squat_capture.cloud.leaderboard import leaderboard, share_link
 from squat_capture.cloud.activity import ActivityHistory
 from squat_capture.cloud.events import handle_event
 from squat_capture.cloud.tokens import TokenService
@@ -42,8 +43,11 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     actions.command('/api/studio/guide', store.guide, fields=('action',))
     avatars = getattr(twitch_data, 'viewer_avatars', None)
     actions.command('/api/studio/history', partial(ChannelHistory(store).history, avatars=avatars), fields=('year',))
+    actions.command('/api/studio/leaderboard', partial(leaderboard, store, avatars=avatars),
+                    fields=('metric', 'period', 'search', 'offset'))
+    actions.command('/api/studio/leaderboard/share', partial(share_link, store), fields=('action',))
     actions.command('/api/studio/activity', ActivityHistory(store, avatars).page,
-                    accepts=lambda payload: payload.keys() - {'day', 'viewer_ref', 'calendar_year'} ==
+                    accepts=lambda payload: payload.keys() - {'day', 'week', 'viewer_ref', 'calendar_year', 'year', 'offset'} ==
                     {'month', 'viewer', 'filter_by', 'before'})
     registration = Registration(settings, store)
     actions.command('/api/registration', registration.update, fields=('enabled',),

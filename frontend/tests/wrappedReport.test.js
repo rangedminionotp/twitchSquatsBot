@@ -1,23 +1,41 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activityGrid, calendarMonths, completedLabel, firstSquatLabel, signedCount, supportLabel} from '../src/console/wrappedReport.js';
+import {calendarMonths, calendarGroups, completedLabel, dayLevel, firstSquatLabel, signedCount, supportLabel, yearlyHighlights} from '../src/console/wrappedReport.js';
 
-test('heatmap aligns calendar weeks including leap day and partial weeks',()=>{
-  const {days,weeks} = activityGrid(2028,{'2028-02-29':8,'2028-12-31':20});
-  assert.equal(weeks,54);
-  assert.equal(days.length,366);
-  assert.equal(days[0].weekday,6);
-  assert.equal(days[59].day,'2028-02-29');
-  assert.equal(days[59].reps,8);
-  assert.equal(days.at(-1).weekday,0);
-  assert.equal(days.filter(day=>day.monthStart).length,12);
-  assert.equal(days.reduce((sum,day)=>sum+day.reps,0),28);
-  assert.equal(activityGrid(2026).days.length,365);
+test('yearly highlights count only completed reps and keep the earliest tied date',()=>{
+  const months = calendarMonths(Array.from({length:12},()=>({completed:0,added:50})));
+  assert.deepEqual(yearlyHighlights(months,{}),{days:'0 days',month:'—',day:'—'});
+  months[11].completed=1;
+  assert.deepEqual(yearlyHighlights(months,{'2026-12-15':1}),{
+    days:'1 day',month:'December · 1 rep',day:'Dec 15 · 1 rep',
+  });
+  months[11].completed=10;
+  months[1].completed=15;
+  assert.deepEqual(yearlyHighlights(months,{'2024-12-15':10,'2024-02-29':10,'2024-02-03':5,'2024-01-01':0}),{
+    days:'3 days',month:'February · 15 reps',day:'Feb 29 · 10 reps',
+  });
 });
 
-test('heatmap shades only completed reps, with distinct intensity levels',()=>{
-  const {days} = activityGrid(2026,{'2026-01-02':1,'2026-01-03':10,'2026-01-04':25,'2026-01-05':50});
-  assert.deepEqual(days.slice(0,5).map(day=>day.level),[0,1,2,3,4]);
+test('calendar groups split weeks by month and align dates Sunday through Saturday',()=>{
+  const groups=calendarGroups({year:2024,daily:{'2024-02-29':35},
+    daily_changes:{'2024-02-29':{added:50,forgiven:3}}});
+  assert.equal(groups.length,12);
+  assert.equal(groups.flatMap(m=>m.days).length,366);
+  const leap=groups[1].days.at(-1);
+  assert.equal(leap.label,'Thursday, Feb 29, 2024');
+  assert.equal(leap.completed,'35 squats completed');
+  assert.equal(leap.changes,'+50 added · −3 forgiven');
+  assert.equal(leap.weekday,4);
+  assert.equal(groups[2].days[0].weekday,5);
+  assert.equal(groups[2].days[0].week,0);
+  assert.equal(groups[2].days[0].changes,'0 added · 0 forgiven');
+  const year=calendarGroups({year:2026});
+  assert.equal(year.flatMap(m=>m.days).length,365);
+  assert.equal(year[11].days[14].label,'Tuesday, Dec 15, 2026');
+});
+
+test('calendar shades include each upper bound from the legend',()=>{
+  assert.deepEqual([0,1,10,11,25,26,50,51].map(dayLevel),[0,1,1,2,2,3,3,4]);
 });
 
 test('active months retain their calendar names and include support-only months', () => {

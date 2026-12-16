@@ -87,6 +87,139 @@ class CloudTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_public_leaderboard_is_opt_in_isolated_and_revocable(self):
+        manage = '/api/studio/leaderboard/share'
+        def share(action, token=self.a):
+            status, raw, _ = self.call(manage, 'POST', token, {'action':action})
+            self.assertEqual(status, 200, raw)
+            return json.loads(raw)['path']
+
+        viewer = self.store.login({'user_id':'77','login':'participant'}, {}, role='viewer')
+        for token, code in ((None,401), (viewer,403)):
+            self.assertEqual(self.call(manage,'POST',token,{'action':'create'})[0],code)
+        self.assertEqual(self.call(manage,'POST',self.a,{'action':'create'},{'X-CSRF-Token':'bad'})[0],403)
+        self.assertEqual(self.call(manage,'POST',self.a,{'action':'disable','uid':'22'})[0],400)
+        self.assertIsNone(share('status'))
+        overlay = self.store.rotate_overlay('11')
+        for uid, name in [('11','Peach'), ('22','Private')]:
+            self.store.receive_event(uid,'channel.cheer','private-key-'+uid,
+                                     dict(broadcaster_user_id=uid, user_name=name, user_id='333', bits=500))
+        owed = self.store.profile('11')['owed']
+        path = share('create')
+        self.assertRegex(path, r'^/leaderboard/[A-Za-z0-9_-]{32}$')
+        self.assertEqual(share('create'),path)
+        self.assertIsNone(share('status', self.b))
+        self.assertIsNone(self.store.overlay_owner(path.split('/')[-1]))
+        self.assertEqual(self.call('/leaderboard/'+overlay)[0],404)
+        status, html, headers = self.call(path)
+        self.assertEqual(status,200)
+        self.assertIn(b'data-surface="public-leaderboard"',html)
+        self.assertNotIn(b'cloud-console',html)
+        self.assertIn(('X-Robots-Tag','noindex, nofollow'),headers)
+        api = '/api'+path
+        for token in (None, self.b, viewer):
+            status, raw, _ = self.call(api+'?period=all&search=Peach',token=token)
+            self.assertEqual(status,200)
+            result = json.loads(raw)
+            self.assertEqual(set(result), {'leaders','years','total'})
+            self.assertEqual(result['leaders'],[dict(anonymous=False,twitch=True,viewer='Peach',rank=1,added=10)])
+        self.assertEqual(json.loads(self.call(api+'?period=all')[1])['total'],1)
+        self.assertEqual(json.loads(self.call(api+'?metric=forgiven')[1])['total'],0)
+        for bad in ('uid=22','period=bad','offset=-1','metric=owed','search='+'a'*101,'search=a&search=b'):
+            self.assertEqual(self.call(api+'?'+bad)[0],400)
+        self.assertEqual(self.call(api,'POST',body={'action':'disable'})[0],401)
+        share('disable', self.b)
+        self.assertEqual(self.call(api)[0],200)
+        self.assertIsNone(share('disable'))
+        replacement = share('create')
+        self.assertNotEqual(path,replacement)
+        self.assertEqual(self.call(api)[0],404)
+        self.assertEqual(self.call(path)[0],404)
+        self.assertEqual(self.store.profile('11')['owed'],owed)
+        self.assertEqual(self.store.overlay_owner(overlay),'11')
+        self.store.delete_account('11')
+        self.assertEqual(self.call(replacement)[0],404)
+
+    def test_activity_is_private_and_read_only(self):
+        path = '/api/studio/activity'
+        filters = dict(month='', viewer='', filter_by='all', before=None)
+        self.store.receive_event('11','channel.cheer','private-key',
+                                 dict(broadcaster_user_id='11', user_name='Alice', bits=500))
+        viewer = self.store.login({'user_id':'77','login':'participant'}, {}, role='viewer')
+        self.assertEqual(self.call(path,'POST',viewer,filters)[0],403)
+        self.assertEqual(self.call(path,'POST',self.a,filters,{'X-CSRF-Token':'bad'})[0],403)
+        self.assertEqual(self.call(path,'POST',self.a,dict(filters,uid='22'))[0],400)
+        self.assertEqual(self.call(path,'POST',self.a,dict(filters,month='2026-13'))[0],400)
+        self.assertEqual(self.call(path,'POST',self.a,dict(filters,day='2026-02-29'))[0],400)
+        self.assertEqual(self.call(path,'POST',self.a,dict(filters,day='',filter_by='bits'))[0],200)
+        self.assertEqual(self.call(path,'POST',self.a,dict(filters,before=[0,-1]))[0],400)
+        for offset in (-1,True,1.5,'25',2**63):
+            self.assertEqual(self.call(path,'POST',self.a,dict(filters,offset=offset))[0],400)
+        self.assertEqual(self.call(path,'POST',self.a,dict(filters,before=[0,1],offset=25))[0],400)
+        beyond = json.loads(self.call(path,'POST',self.a,dict(filters,offset=25))[1])
+        self.assertEqual((beyond['total'],beyond['entries']),(1,[]))
+        self.assertEqual(json.loads(self.call(path,'POST',self.b,dict(filters,offset=0))[1])['total'],0)
+        self.assertEqual(json.loads(self.call(path,'POST',self.b,filters)[1])['entries'],[])
+        initial = self.store.profile('11')['owed']
+        status,raw,_ = self.call(path,'POST',self.a,dict(filters,viewer='@ali'))
+        self.assertEqual(status,200)
+        self.assertNotIn(b'private-key',raw)
+        self.assertEqual(json.loads(raw)['entries'][0]['viewer'],'Alice')
+        self.assertEqual(self.store.profile('11')['owed'],initial)
+
+    def test_leaderboard_and_drilldown_use_channel_local_year_and_owner(self):
+        self.store.receive_event('11','channel.subscribe','new',{
+            'broadcaster_user_id':'11','user_id':'33333','user_name':'Cat','is_gift':False})
+        with self.store.connection() as db:
+            db.execute("INSERT OR REPLACE INTO broadcaster_rep_limits VALUES ('11',100,'America/Los_Angeles')")
+            db.execute("UPDATE event_receipts SET created=? WHERE user_id='11'",
+                       (datetime.fromisoformat('2027-01-01T07:59:59+00:00').timestamp(),))
+        query = dict(metric='added',period=2026,search='',offset=0)
+        board = self.post_guide('studio/leaderboard',query)
+        report = self.post_guide('studio/history',{'year':2026})
+        self.assertEqual((board['total'],board['leaders']),(1,report['leaders']))
+        self.assertEqual(self.post_guide('studio/leaderboard',query,account=self.b)['total'],0)
+        self.assertEqual(self.post_guide('studio/leaderboard',dict(query,period=2027))['total'],0)
+        self.post_guide('studio/leaderboard',dict(query,period=True),400)
+        self.post_guide('studio/leaderboard',dict(query,metric='bad'),400)
+        self.post_guide('studio/leaderboard',dict(query,offset=-1),400)
+        params = dict(month='',viewer='',viewer_ref=board['leaders'][0]['viewer_ref'],
+                      filter_by='added',before=None,**board['dates'])
+        row, = self.post_guide('studio/activity',params)['entries']
+        self.assertEqual(row['amount'],5)
+        self.assertEqual(self.post_guide('studio/activity',dict(params,year=2027))['entries'],[])
+        self.post_guide('studio/activity',dict(params,month='2026-12'),400)
+
+    def test_daily_and_weekly_leaderboards_match_activity_across_dst(self):
+        # Sunday in Los Angeles, already Monday in UTC. The spring week lasts 167 hours.
+        now = datetime.fromisoformat('2026-03-09T06:59:59+00:00')
+        with self.store.connection() as db:
+            db.execute("INSERT OR REPLACE INTO broadcaster_rep_limits VALUES ('11',100,'America/Los_Angeles')")
+            for i, (stamp, amount) in enumerate([
+                ('2026-03-02T07:59:59',100), ('2026-03-02T08:00:00',5),
+                ('2026-03-08T07:59:59',-3), ('2026-03-08T08:00:00',2),
+                ('2026-03-09T06:59:59',-1), ('2026-03-09T07:00:00',200),
+            ]):
+                created = datetime.fromisoformat(stamp+'+00:00').timestamp()
+                self.store.insert_event_receipt(db,'11',str(i),'channel.cheer',amount,created)
+                self.store.record_support_viewer(db,'11',str(i),'Cat')
+        with patch('squat_capture.cloud.leaderboard.datetime') as clock:
+            clock.now.side_effect = now.astimezone
+            for period, dates, added, forgiven in [('today',{'day':'2026-03-08'},2,1),
+                                                    ('week',{'week':'2026-03-02'},7,4)]:
+                for metric, expected in [('added',added),('forgiven',forgiven)]:
+                    query = dict(metric=metric,period=period,search='Cat',offset=0)
+                    board = self.post_guide('studio/leaderboard',query)
+                    self.assertEqual(board['dates'],dates)
+                    person, = board['leaders']
+                    self.assertEqual(person[metric],expected)
+                    params = dict(month='',viewer='',filter_by=metric,before=None,
+                                  viewer_ref=person['viewer_ref'],**dates)
+                    rows = self.post_guide('studio/activity',params)['entries']
+                    self.assertEqual(abs(sum(row['amount'] for row in rows)),expected)
+        self.post_guide('studio/activity',dict(params,week='2026-03-03'),400)
+        self.post_guide('studio/activity',dict(params,day='2026-03-02'),400)
+
     def production(self, public=True):
         self.settings = Settings('https://app.example.test', 'client', 'secret', self.key.decode(),
                                  str(self.store.path), allowed_users='11, 77', community_owner_id='11',
@@ -129,7 +262,7 @@ class CloudTests(unittest.TestCase):
             for stamp, reps in [('2024-03-01T07:59:59',3),('2024-03-01T08:00:00',2),
                                 ('2024-11-03T08:30:00',5),('2024-11-03T09:30:00',7)]:
                 utc = datetime.fromisoformat(stamp).replace(tzinfo=timezone.utc)
-                db.execute("INSERT INTO broadcaster_rep_log VALUES ('11',?,?)", (utc.timestamp(),reps))
+                db.execute("INSERT INTO broadcaster_rep_log(user_id,recorded,reps) VALUES ('11',?,?)", (utc.timestamp(),reps))
             db.execute("INSERT INTO event_receipts VALUES ('11','gift','gift',10,?)",(utc.timestamp(),))
         report = self.post_guide('studio/history', {'year':2024})
         self.assertEqual(report['daily'], {'2024-02-29':3,'2024-03-01':2,'2024-11-03':12})
@@ -148,8 +281,8 @@ class CloudTests(unittest.TestCase):
         midnight = datetime(2027, 1, 1, 8, tzinfo=timezone.utc).timestamp()
         with self.store.connection() as db:
             db.execute("INSERT OR REPLACE INTO broadcaster_rep_limits VALUES ('11',100,'America/Los_Angeles')")
-            db.execute("INSERT INTO broadcaster_rep_log VALUES ('11',?,1)", (midnight - .5,))
-            db.execute("INSERT INTO broadcaster_rep_log VALUES ('11',?,128)", (midnight,))
+            db.execute("INSERT INTO broadcaster_rep_log(user_id,recorded,reps) VALUES ('11',?,1)", (midnight - .5,))
+            db.execute("INSERT INTO broadcaster_rep_log(user_id,recorded,reps) VALUES ('11',?,128)", (midnight,))
             db.execute("INSERT INTO event_receipts VALUES ('11','fries','fries',-1,?)",
                        (datetime(2024, 3, 1, 1, tzinfo=timezone.utc).timestamp(),))
             db.execute("INSERT INTO event_receipts VALUES ('11','noop','noop',0,?)",
@@ -397,18 +530,18 @@ class CloudTests(unittest.TestCase):
         repo.save('11','streamlabs',dict(enabled=False, unit='2.50', currency='EUR', squats=3,
                                          token='', channel='', clear_token=False))
         callback = self.start_streamlabs() + '&code=PRIVATE-CODE'
-        self.assertEqual(dict(self.call(callback,token=self.b)[2])['Location'], '/account?streamlabs=invalid#donations')
+        self.assertEqual(dict(self.call(callback,token=self.b)[2])['Location'], '/dashboard/settings/donations?streamlabs=invalid')
         api.post.assert_not_called()
         api.post.return_value.status_code = api.get.return_value.status_code = 200
         api.post.return_value.json.return_value = {'access_token':'PRIVATE-ACCESS', 'refresh_token':'PRIVATE-REFRESH'}
         api.get.return_value.json.return_value = {'socket_token':'PRIVATE-SOCKET'}
         status, raw, headers = self.call(callback,token=self.a)
         self.assertEqual(status,303)
-        self.assertEqual(dict(headers)['Location'], '/account?streamlabs=linked#donations')
+        self.assertEqual(dict(headers)['Location'], '/dashboard/settings/donations?streamlabs=linked')
         self.assertNotIn(b'PRIVATE',raw)
         self.assertEqual(api.post.call_args.kwargs['data']['code'],'PRIVATE-CODE')
         self.assertEqual(api.get.call_args.kwargs['headers']['Authorization'],'Bearer PRIVATE-ACCESS')
-        self.assertEqual(dict(self.call(callback,token=self.a)[2])['Location'], '/account?streamlabs=invalid#donations')
+        self.assertEqual(dict(self.call(callback,token=self.a)[2])['Location'], '/dashboard/settings/donations?streamlabs=invalid')
         api.post.assert_called_once()
         raw = self.call('/api/me',token=self.a)[1]
         self.assertNotIn(b'PRIVATE',raw)
@@ -447,19 +580,19 @@ class CloudTests(unittest.TestCase):
         callback = self.start_streamlabs()
         def result(path):
             return dict(self.call(path,token=self.a)[2])['Location']
-        self.assertEqual(result(callback+'&error=access_denied'),'/account?streamlabs=cancelled#donations')
-        self.assertEqual(result(callback+'&code=again'),'/account?streamlabs=invalid#donations')
+        self.assertEqual(result(callback+'&error=access_denied'),'/dashboard/settings/donations?streamlabs=cancelled')
+        self.assertEqual(result(callback+'&code=again'),'/dashboard/settings/donations?streamlabs=invalid')
         callback = self.start_streamlabs()
         with self.store.connection() as db:
             db.execute('UPDATE oauth_states SET expires=0')
-        self.assertEqual(result(callback+'&code=expired'),'/account?streamlabs=invalid#donations')
+        self.assertEqual(result(callback+'&code=expired'),'/dashboard/settings/donations?streamlabs=invalid')
         post.assert_not_called()
         post.return_value.status_code = 401
-        self.assertEqual(result(self.start_streamlabs()+'&code=bad'),'/account?streamlabs=failed#donations')
+        self.assertEqual(result(self.start_streamlabs()+'&code=bad'),'/dashboard/settings/donations?streamlabs=failed')
         self.assertEqual(prior,repo.read('11','streamlabs'))
         callback = self.start_streamlabs()
         repo.disconnect('11','streamlabs')
-        self.assertEqual(result(callback+'&code=old'),'/account?streamlabs=invalid#donations')
+        self.assertEqual(result(callback+'&code=old'),'/dashboard/settings/donations?streamlabs=invalid')
         post.assert_called_once()
         self.assertFalse(repo.public('11')['streamlabs']['token_configured'])
 
@@ -561,7 +694,7 @@ class CloudTests(unittest.TestCase):
         self.oauth.exchange.return_value = ({'user_id':'22','login':'bob'},
                                             {'access_token':'GRANTED','scopes':sorted(permissions)})
         status, _, headers = self.call('/auth/callback?code=test&state='+query['state'][0], headers={'Cookie':cookie})
-        self.assertEqual((status,dict(headers)['Location']), (303,'/account#reward-rules'))
+        self.assertEqual((status,dict(headers)['Location']), (303,'/dashboard/settings/rewards'))
         self.assertFalse(self.store.listener('22')['enabled'])
         self.assertNotIn('scope', parse_qs(urlsplit(dict(self.call('/auth/twitch')[2])['Location']).query))
         login = self.twitch_callback('22')
@@ -580,7 +713,7 @@ class CloudTests(unittest.TestCase):
         state = parse_qs(urlsplit(dict(headers)['Location']).query)['state'][0]
         cookie = dict(headers)['Set-Cookie'].split(';')[0] + '; __Host-sc_session='+self.a
         status, _, headers = self.call('/auth/callback?error=access_denied&state='+state, headers={'Cookie':cookie})
-        self.assertEqual((status,dict(headers)['Location']), (303,'/account?authorization=cancelled#live-events'))
+        self.assertEqual((status,dict(headers)['Location']), (303,'/dashboard/settings/live-events?authorization=cancelled'))
         self.oauth.exchange.assert_not_called()
         self.assertFalse(self.store.listener('11')['enabled'])
         self.assertEqual(self.call('/auth/callback?code=test&state='+state,headers={'Cookie':cookie})[0],400)
@@ -729,7 +862,19 @@ class CloudTests(unittest.TestCase):
             viewer = self.store.login({'user_id':'33','login':'viewer'}, {'access_token':'TEST'}, role='viewer')
             self.assertEqual(self.call('/dashboard',token=viewer)[0],303)
             self.assertIn(b'data-surface="cloud-console"',self.call('/dashboard',token=self.a)[1])
-            self.assertEqual(self.call('/account',token=self.a)[0],200)
+            for path in ('/account', '/dashboard/history?viewer=MelonTart&month=2026-12',
+                         '/dashboard/history/wrapped?year=2026', '/dashboard/history/leaderboard?type=rescuers',
+                         '/dashboard/streamlabs', '/dashboard/settings', '/dashboard/settings/rewards',
+                         '/dashboard/settings/donations', '/dashboard/settings/live-events', '/dashboard/settings/privacy'):
+                with self.subTest(path=path):
+                    self.assertEqual(self.call(path)[0], 303)
+                    self.assertEqual(self.call(path, token=viewer)[0], 303)
+                    status, body, headers = self.call(path, token=self.a)
+                    self.assertEqual(status, 200)
+                    settings = path == '/account' or path.startswith('/dashboard/settings')
+                    self.assertIn(b'id="rewardAuthorize"' if settings else b'data-surface="cloud-console"', body)
+                    self.assertIn('static-cdn.jtvnw.net', dict(headers)['Content-Security-Policy'])
+            self.assertEqual(self.call('/dashboard/history/unknown', token=self.a)[0], 404)
 
     def test_capture_run_inspection_requires_owner(self):
         self.store.save_rules('11',{**self.store.rules('11'),'reward_id':'reward'})

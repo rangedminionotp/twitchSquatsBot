@@ -13,6 +13,7 @@ export const mascot = {
     complete:{src:'/assets/lift-complete.webp', duration:920},
   },
   setupComplete: '/assets/setup-complete-cat.png',
+  rankingTrophy: '/assets/ranking-trophy-cat.png',
   lifting: '/static/control/squat-cat-original.svg',
   tracking: '/static/control/squat-cat.png',
   surprise: {src:'/assets/home-cat-surprised.png', overlayMs:1250},

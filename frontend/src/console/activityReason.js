@@ -1,10 +1,3 @@
-const units = {
-  'channel.channel_points_custom_reward_redemption.add': 'redemption',
-  'channel.subscribe': 'sub',
-  'channel.subscription.message': 'resub',
-  'channel.subscription.gift': 'gift sub',
-  'channel.cheer': 'Bit',
-};
 
 export function eventIcon({source, amount, event, reward_kind}) {
   if (source === 'channel.subscription.gift') return 'gift';
@@ -16,40 +9,48 @@ export function eventIcon({source, amount, event, reward_kind}) {
   return 'star';
 }
 
-// Only show an equation when every captured tier reconciles with the receipt.
-// Older receipts, bundles and partial forgiveness retain the saved rule.
-export function activityCalculation({amount, quantity, reason}) {
-  if (!quantity || amount <= 0) return null;
-  let base = 0, bonus = 0, equation = '';
-  for (const rule of reason.split(' · ')) {
-    const match = /^Every (\d+(?:\.\d+)?)(?: [A-Z]{3})? → \+(\d+)( bonus)?$/.exec(rule);
-    if (!match) return null;
-    const [,unit,rate,extra] = match;
-    const scale = Math.max(...[String(quantity), unit].map(n=>n.split('.')[1]?.length || 0));
-    const integer = n=>Math.round(Number(n) * 10 ** scale);
-    if (!Number.isSafeInteger(integer(quantity)) || !Number.isSafeInteger(integer(unit)) || !integer(unit)) return null;
-    const times = Math.floor(integer(quantity) / integer(unit));
-    if (extra) bonus += times * Number(rate);
-    else {
-      base = times * Number(rate);
-      equation = times.toLocaleString('en-US')+' × '+rate+' = '+base.toLocaleString('en-US')+' base';
-    }
+// Use the historical rates, including legacy Bits bundles, never today's rules.
+function earnedBonus({amount, quantity, reason}) {
+  if (!quantity || amount <= 0 || !reason?.includes(' bonus')) return 0;
+  const rules = reason.split(' · ');
+  let base = 0, bonus = 0, remaining = quantity;
+  if (rules[0] === 'Bundles first') {
+    const bundle = /^(\d+) → \+(\d+)$/.exec(rules[1]);
+    if (!bundle || !Number(bundle[1])) return 0;
+    base = Math.floor(quantity / Number(bundle[1])) * Number(bundle[2]);
+    remaining = quantity % Number(bundle[1]);
+    rules.splice(0, 2);
   }
-  return amount === base+bonus && bonus > 0 ? {equation, bonus} : null;
+  for (const rule of rules) {
+    const match = /^Every (\d+(?:\.\d+)?)(?: [A-Z]{3})? → \+(\d+)( bonus)?$/.exec(rule);
+    if (!match) return 0;
+    const [,unit,rate,extra] = match;
+    // Bonus thresholds use the entire event. The base rate uses any remainder.
+    const value = extra ? quantity : remaining;
+    const scale = Math.max(...[String(value), unit].map(n=>n.split('.')[1]?.length || 0));
+    const integer = n=>Math.round(Number(n) * 10 ** scale);
+    if (!Number.isSafeInteger(integer(value)) || !Number.isSafeInteger(integer(unit)) || !integer(unit)) return 0;
+    const reps = Math.floor(integer(value) / integer(unit)) * Number(rate);
+    if (extra) bonus += reps;
+    else base += reps;
+  }
+  return amount === base + bonus ? bonus : 0;
 }
 
-// Format the saved rule without consulting the broadcaster's current settings.
-export function activityReason({source, reason, amount}) {
-  const parts = reason.split(' · ');
-  const note = amount === 0 ? parts.shift() : '';
-  const detail = parts.map(part => {
-    const match = /^(?:Every )?(\d+(?:\.\d+)?)( [A-Z]{3})? → ([+−])(\d+)( bonus)?$/.exec(part);
-    if (!match) return part;
-    const [,count,currency,sign,reps,bonus] = match;
-    const unit = units[source];
-    if (!unit && !currency) return part;
-    const label = currency ? count+currency : Number(count).toLocaleString('en-US')+' '+unit+(count==='1' ? '' : 's');
-    return label+' → '+sign+reps+(bonus ? ' bonus' : '')+(reps==='1' ? ' squat' : ' squats');
-  }).join(' · ');
-  return {note,detail};
+export function activityReason(item) {
+  const {amount,reason = ''} = item;
+  let note = '';
+  if (amount === 0) {
+    const [status] = reason.split(' · ');
+    if (status === 'Waiting for more events' || status === 'Queued challenge') {
+      note = reason;
+    } else if (status.startsWith('Viewer daily limit reached')) {
+      note = 'Daily limit reached';
+    } else {
+      note = status.includes('→') || status === 'Bundles first' ? '' : status;
+    }
+  } else if (amount < 0 && reason.endsWith('Limited to squats owed')) {
+    note = 'Limited to squats owed';
+  }
+  return {note, bonus:earnedBonus(item)};
 }

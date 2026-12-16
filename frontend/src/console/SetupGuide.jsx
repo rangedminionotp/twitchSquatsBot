@@ -14,7 +14,7 @@ function Radio() {
 }
 
 function currentStep({snapshot:s, busy, navigate, onCopy, copyStatus}, progress, save, listen, waiting) {
-  const events = <a className="btn btn-primary" href="/account#live-events">Check live events</a>;
+  const events = <a className="btn btn-primary" href="/dashboard/settings/live-events">Check live events</a>;
   switch (progress.step) {
     case 'authorize':
       return s.events_available ? ['Connect Twitch events', 'Allow Exerfries to receive viewer rewards.',
@@ -41,9 +41,9 @@ function currentStep({snapshot:s, busy, navigate, onCopy, copyStatus}, progress,
           : <button className="btn btn-primary" onClick={()=>navigate('integrations')}>Streamlabs setup</button>];
     case 'listen':
       return ['Listen for Twitch events', waiting
-        ? <>Waiting for Twitch to confirm. <a href="/account#live-events">Check status</a></>
+        ? <>Waiting for Twitch to confirm. <a href="/dashboard/settings/live-events">Check status</a></>
         : s.event_listener.enabled
-          ? <>Listening needs attention. <a href="/account#live-events">Check live events</a></>
+          ? <>Listening needs attention. <a href="/dashboard/settings/live-events">Check live events</a></>
           : 'Viewer rewards will update your squat counter.',
         <button className="btn btn-primary" disabled={busy || waiting} onClick={listen}>
           <Radio/>{waiting ? 'Connecting…' : s.event_listener.enabled ? 'Retry listening' : 'Start listening'}
