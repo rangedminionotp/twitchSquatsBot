@@ -5,11 +5,11 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlsplit
 
-from squat_capture.cloud.http_safety import RateLimiter
 from squat_capture.cloud.dashboard_paths import CONSOLE_PATHS, DASHBOARD_PATHS
+from squat_capture.cloud.http_safety import RateLimiter
 
 
-def build_handler(settings, session_lookup, get_routes, actions, eventsub, action_error, camera_feed=None):
+def build_handler(settings, session_lookup, get_routes, actions, eventsub, action_error, camera_feed=None, desktop=None):
     limiter = RateLimiter()
     session_cookie = 'sc_session' if settings.development else '__Host-sc_session'
     state_cookie = 'sc_oauth' if settings.development else '__Host-sc_oauth'
@@ -91,6 +91,8 @@ def build_handler(settings, session_lookup, get_routes, actions, eventsub, actio
             if not self.valid_host():
                 return
             parsed = urlsplit(self.path)
+            if desktop and self.path in ('/desktop/pair','/desktop/sync','/desktop/off','/desktop/status'):
+                return desktop.receive(self, limiter)
             if camera_feed and parsed.path == '/api/camera-feed':
                 camera_feed.receiver(self, parsed)
                 return

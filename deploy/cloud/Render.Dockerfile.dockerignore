@@ -12,5 +12,14 @@ frontend/node_modules
 !deploy/
 !deploy/cloud/
 !deploy/cloud/start_render.py
+!scripts/
+!scripts/streamlabs_counter/
+!scripts/streamlabs_counter/*.py
+!scripts/ExerfriesCameraTest.pyw
+!scripts/streamlabs_test.py
+!scripts/install_counter.py
+!scripts/requirements-streamlabs-test.txt
+!docs/
+!docs/streamlabs-camera-test.md
 **/.env*
 **/__pycache__

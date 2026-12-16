@@ -1,5 +1,5 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {mascot} from '../../../static/cloud/mascot.js';
+import {ReportCard} from './ReportCard.jsx';
 import {SupporterAvatar} from './SupporterAvatar.jsx';
 import {drawWrappedSky} from './wrappedSky.js';
 import {calendarMonths, completedLabel, firstSquatLabel, signedCount, supportLabel, yearlyHighlights} from './wrappedReport.js';
@@ -37,46 +37,6 @@ function drawCard(canvas, report, login, cat) {
   ctx.textAlign = 'right';
   text('Exerfries',1156,606,39,850,'#fffaff',260);
   ctx.textAlign = 'left';
-}
-
-function ShareCard({report, login}) {
-  const canvas = useRef(null);
-  const [png, setPng] = useState('');
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    let url;
-    const cat = new Image();
-    cat.src = mascot.lift.cheer;
-    Promise.all([cat.decode(), document.fonts.load('700 52px "DM Sans"').catch(()=>[])])
-      .then(() => {
-        if (cancelled) return;
-        drawCard(canvas.current, report, login, cat);
-        canvas.current.toBlob(blob => {
-          if (cancelled) return;
-          if (!blob) return setFailed(true);
-          url = URL.createObjectURL(blob);
-          setPng(url);
-        }, 'image/png');
-      }).catch(() => { if (!cancelled) setFailed(true); });
-    return () => {
-      cancelled = true;
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [report,login]);
-
-  return <>
-    <canvas width="1200" height="636" ref={canvas} role="img" hidden={failed} style={{visibility:png?'visible':'hidden'}}
-      aria-label={[`${report.year} Wrapped`, '@'+login, completedLabel(report.completed), firstSquatLabel(report), supportLabel(report)].filter(Boolean).join(' · ')}/>
-    {failed ? <p role="alert">Could not draw the card. {completedLabel(report.completed)}</p>
-      : !png ? <p role="status">Preparing PNG…</p>
-      : <a className="btn btn-primary wrapped-download" href={png} download={'Exerfries-'+report.year+'.png'}>
-        <svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4"/>
-        </svg>
-        Download PNG
-      </a>}
-  </>;
 }
 
 function Chevron({expanded, right = false}) {
@@ -226,7 +186,8 @@ export function Wrapped({login, loadHistory, onLeaderboard, onViewer, onDay}) {
     {failed ? <p role="alert">Could not load the report. <button type="button" className="btn btn-text"
       onClick={()=>{setFailed(false);setRetry(n=>n+1);}}>Retry</button></p>
       : !report ? <p role="status">Loading report…</p> : <>
-        <ShareCard key={report.year+login} report={report} login={login}/>
+        <ReportCard key={report.year+login} report={report} login={login} drawCard={drawCard}
+          filename={'Exerfries-'+report.year+'.png'} label={[`${report.year} Wrapped`, '@'+login, completedLabel(report.completed), firstSquatLabel(report), supportLabel(report)].filter(Boolean).join(' · ')}/>
         <Supporters report={report} onLeaderboard={onLeaderboard} onViewer={onViewer}/>
         <MonthlyReport key={report.year} report={report} onDay={onDay}/>
       </>}

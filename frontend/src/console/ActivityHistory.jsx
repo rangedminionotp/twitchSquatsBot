@@ -4,7 +4,8 @@ import {useFilterPopup} from './useFilterPopup.js';
 import {dateLabel} from './activityCalendar.js';
 import {signedCount} from './wrappedReport.js';
 import {Wrapped} from './Wrapped.jsx';
-import {leaderboardSection, wrappedSection} from '../navigation.js';
+import {leaderboardSection, wrappedSection, recapSection} from '../navigation.js';
+import {StreamRecap} from './StreamRecap.jsx';
 import {activityFilters, activityQuery, rankingQuery} from './historyQuery.js';
 import {updateQuery, endSearchEdit, backToSource} from './useConsoleNavigation.js';
 import {activityReason, eventIcon} from './activityReason.js';
@@ -246,8 +247,15 @@ function ActivityFeed({load,avatar}) {
   </div>;
 }
 
-export function HistoryPage({page,navigate,login,avatar,loadHistory,loadActivity}) {
-  const tab = page === wrappedSection ? 'year' : 'activity';
+const tabs = {
+  activity: {section:'history', label:'Activity', icon:'activity'},
+  recap: {section:recapSection, label:'Stream recap', icon:'recap'},
+  year: {section:wrappedSection, label:'Year in review', icon:'star'},
+};
+const tabIds = Object.keys(tabs);
+
+export function HistoryPage({page,navigate,login,avatar,loadHistory,loadActivity,loadRecap,stream}) {
+  const tab = tabIds.find(key=>tabs[key].section===page) ?? 'activity';
   function rememberReview() {
     history.replaceState({...history.state,reviewScroll:window.scrollY},'');
   }
@@ -264,8 +272,8 @@ export function HistoryPage({page,navigate,login,avatar,loadHistory,loadActivity
   }
   function setTab(next) {
     if (next===tab) return;
-    navigate(next === 'year' ? wrappedSection : 'history',{previousTab:location.search},
-      history.state?.previousTab || '');
+    const queries = {...history.state?.queries, [tab]:location.search};
+    navigate(tabs[next].section,{queries},queries[next] || '');
   }
   return <main className="workspace history-page">
     {history.state?.fromLeaderboard && tab==='activity' &&
@@ -273,19 +281,24 @@ export function HistoryPage({page,navigate,login,avatar,loadHistory,loadActivity
     <header className="history-heading">
     <h1>History</h1>
     <div className="history-tabs" role="tablist" aria-label="History">
-      {['activity','year'].map(id=><button key={id} type="button" role="tab" id={'tab-'+id}
+      {tabIds.map(id=><button key={id} type="button" role="tab" id={'tab-'+id}
         aria-selected={tab===id} aria-controls={'panel-'+id} tabIndex={tab===id ? 0 : -1}
         onClick={()=>setTab(id)} onKeyDown={event=>{
           if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
           event.preventDefault();
-          const next = event.key==='Home' ? 'activity' : event.key==='End' ? 'year' : tab==='activity' ? 'year' : 'activity';
+          const delta = event.key==='ArrowLeft' ? -1 : 1;
+          const next = event.key==='Home' ? 'activity' : event.key==='End' ? 'year' :
+            tabIds[(tabIds.indexOf(tab)+delta+tabIds.length)%tabIds.length];
           setTab(next);
           document.getElementById('tab-'+next).focus();
-        }}><Icon name={id==='activity' ? 'activity' : 'star'}/>{id==='activity' ? 'Activity' : 'Year in review'}</button>)}
+        }}><Icon name={tabs[id].icon}/>{tabs[id].label}</button>)}
     </div>
     </header>
     <section className="activity-history" id="panel-activity" role="tabpanel" aria-labelledby="tab-activity" hidden={tab!=='activity'}>
       {tab==='activity' && <ActivityFeed load={loadActivity} avatar={avatar}/>}
+    </section>
+    <section id="panel-recap" role="tabpanel" aria-labelledby="tab-recap" hidden={tab!=='recap'}>
+      {tab==='recap' && <StreamRecap login={login} load={loadRecap} stream={stream}/>}
     </section>
     <section id="panel-year" role="tabpanel" aria-labelledby="tab-year" hidden={tab!=='year'}>
       {tab==='year' && <Wrapped login={login} loadHistory={loadHistory} onLeaderboard={onLeaderboard}

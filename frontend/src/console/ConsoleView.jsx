@@ -146,7 +146,7 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
         <section id="cameraCard" className="card">
           <div className="card-head"><h2>{copy.camera}</h2>{!cloud && <select className="control" id="cameraModeSelect" aria-label={copy.cameraMode} disabled={busy} value={cameraMode} onChange={event => change('camera', {mode:event.target.value})}><option value="webcam">{copy.webcam}</option><option value="capture">{copy.freeCapture}</option></select>}</div>
           {cloud
-            ? <CloudCameraPreview url={data.cameraFeedUrl} cameraLink={cameraLink} tracking={current?.camera_connected}/>
+            ? <CloudCameraPreview url={data.cameraFeedUrl} cameraLink={cameraLink} tracking={current?.camera_connected} desktop={data.desktop}/>
             : <div className="camera-viewfinder"><span>{cameraStatus.label}</span><a className="btn btn-secondary camera-open" href={cameraLink} target="_blank" rel="noopener">{copy.openCamera}</a></div>}
           {!cloud && <p className="hint">{cameraStatus.detail}</p>}
           {cloud && onCopyOverlay && <button type="button" className="btn btn-text" onClick={onCopyOverlay}>{copy.copyOverlayUrl}</button>}

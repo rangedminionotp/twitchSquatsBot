@@ -138,7 +138,7 @@ if (!overlay) {
   } else if (['camera','integrations','history','leaderboard'].includes(from)) {
     back.href = {camera:'/camera',integrations:'/streamlabs',history:'/history',leaderboard:'/leaderboard'}[from];
     const returnTo = params.get('returnTo');
-    if ((from === 'history' && /^\/(?:dashboard\/)?history(?:\/wrapped)?(?:\?[^#]*)?$/.test(returnTo)) ||
+    if ((from === 'history' && /^\/(?:dashboard\/)?history(?:\/(?:wrapped|recap))?(?:\?[^#]*)?$/.test(returnTo)) ||
         (from === 'history' && /^\/dashboard\/history\/leaderboard(?:\?[^#]*)?$/.test(returnTo)) ||
         (from === 'leaderboard' && /^\/(?:leaderboard(?:\?[^#]*)?|dashboard(?:\?[^#]*)?#leaderboard)$/.test(returnTo))) {
       back.href = returnTo;

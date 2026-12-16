@@ -2,7 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import {receiveCameraFeed} from '../../../static/capture/feed-peer.js';
 import copy from '../resourceProvider/ConsoleView.js';
 
-export function CloudCameraPreview({url, cameraLink, tracking}) {
+export function CloudCameraPreview({url, cameraLink, tracking, desktop}) {
   const video = useRef(null);
   const [playing, setPlaying] = useState(false);
 
@@ -34,7 +34,9 @@ export function CloudCameraPreview({url, cameraLink, tracking}) {
 
   return <>
     <div className="cloud-camera-status">
-      <span>{playing || tracking ? copy.cameraConnected : copy.cameraOff}</span>
+      <span>{desktop?.ready ? 'Windows counter · Live sync'
+        : playing || tracking ? copy.cameraConnected
+        : desktop?.enabled ? 'Windows counter · Standby' : copy.cameraOff}</span>
       <a className="btn btn-secondary camera-open" href={cameraLink} target="_blank" rel="noopener">{copy.openCamera}</a>
     </div>
     <video ref={video} className="cloud-camera-preview" hidden={!playing} muted autoPlay playsInline

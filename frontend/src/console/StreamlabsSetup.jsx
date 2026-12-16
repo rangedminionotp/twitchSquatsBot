@@ -1,6 +1,7 @@
 import {useEffect, useId, useRef, useState} from 'react';
 import {cloudLinks} from '../navigation.js';
 import copy from '../resourceProvider/CloudConsole.js';
+import {AutoCount} from './AutoCount.jsx';
 import {OverlayPreview} from './OverlayPreview.jsx';
 
 function SourceActions({camera = false, url, legacy, busy, mutate}) {
@@ -116,6 +117,7 @@ export function StreamlabsSetup({snapshot, busy, mutate, error}) {
       <h1>{copy.integrationTitle}</h1>
       <p>{copy.integrationDescription}</p>
     </header>
+    {snapshot.desktop && <AutoCount {...{snapshot,busy,mutate}}/>}
     <section className="card overlay-source" aria-labelledby="squat-overlay-title">
       <div className="source-row">
         <h2 id="squat-overlay-title">

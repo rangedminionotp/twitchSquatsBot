@@ -70,7 +70,7 @@ test('Leaderboard has its own topbar entry before History on the cloud dashboard
 
 test('dashboard paths and bookmarks resolve only under the cloud console', () => {
   for (const [page,path] of Object.entries({live:'/',history:'/history',leaderboard:'/leaderboard',
-    integrations:'/streamlabs','history/wrapped':'/history/wrapped'})) {
+    integrations:'/streamlabs','history/wrapped':'/history/wrapped','history/recap':'/history/recap'})) {
     assert.equal(consoleSectionHref(page,cloudLinks.console),path);
     assert.equal(dashboardSection({pathname:path}),page);
     assert.equal(dashboardSection({pathname:'/dashboard',hash:'#'+page}),page);

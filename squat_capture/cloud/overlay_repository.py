@@ -5,6 +5,7 @@ import time
 from squat_capture.cloud import supporter_queries
 from squat_capture.cloud.calendar_periods import calendar_starts
 from squat_capture.cloud.token_hash import digest
+from squat_capture.cloud.stream_recap import stream_start
 
 
 class OverlayRepository:
@@ -19,6 +20,14 @@ class OverlayRepository:
             if stream is not None:
                 if stream.get('user_id') != uid or not isinstance(stream.get('id'),str) or not stream['id'] or not isinstance(stream.get('started_at'),str):
                     raise ValueError('Invalid stream identity')
+                # A missed offline poll must not include the next stream. Cap the
+                # unknown tail at the same live freshness window used for reps.
+                start = stream_start(stream['started_at'])
+                if start is not None:
+                    db.execute("""UPDATE stream_sessions SET ended=MIN(?,(SELECT checked+120 FROM stream_state WHERE user_id=?))
+                                  WHERE user_id=? AND ended IS NULL AND stream_id<>?
+                                  AND stream_id=(SELECT stream_id FROM stream_state WHERE user_id=?)""",
+                               (start, uid, uid, stream['id'], uid))
                 db.execute('INSERT OR IGNORE INTO stream_sessions(user_id,stream_id,started) VALUES(?,?,?)',
                            (uid,stream['id'],stream['started_at']))
                 db.execute('UPDATE stream_sessions SET ended=NULL WHERE user_id=? AND stream_id=? AND ended IS NOT NULL',

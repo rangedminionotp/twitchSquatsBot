@@ -27,7 +27,7 @@ def stream_debt_totals(db, uid, period):
     return dict(db.execute('''
         SELECT COALESCE(SUM(CASE WHEN amount > 0 THEN amount END),0) AS added,
                COALESCE(SUM(CASE WHEN amount < 0 THEN -amount END),0) AS removed
-        FROM event_receipts WHERE user_id=? AND created BETWEEN ? AND ?
+        FROM event_receipts WHERE user_id=? AND created>=? AND created<?
     ''', (uid, start, end)).fetchone())
 
 

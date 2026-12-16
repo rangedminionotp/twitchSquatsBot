@@ -16,9 +16,10 @@ export const dailyLimitAnchor = '#daily-reps';
 export const leaderboardSection = 'leaderboard';
 const legacyBoard = 'history/leaderboard';
 export const wrappedSection = 'history/wrapped';
+export const recapSection = 'history/recap';
 const dashboardPaths = {
   live:cloudLinks.console, [leaderboardSection]:'/leaderboard', history:'/history',
-  [wrappedSection]:'/history/wrapped', integrations:'/streamlabs',
+  [wrappedSection]:'/history/wrapped', [recapSection]:'/history/recap', integrations:'/streamlabs',
 };
 const legacyPaths = new Map([
   ['/dashboard','live'], ['/dashboard/history','history'], ['/dashboard/history/wrapped',wrappedSection],

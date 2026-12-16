@@ -4,6 +4,8 @@ from http.server import ThreadingHTTPServer  # Existing callers import this here
 
 from squat_capture.cloud.oauth import TwitchOAuth
 from squat_capture.cloud.store import Store
+from squat_capture.cloud.desktop import Desktop
+from squat_capture.cloud.stream_recap import stream_recap
 from squat_capture.cloud.year_in_review import year_in_review
 from squat_capture.cloud.activity_queries import ActivityQueries
 from squat_capture.cloud.leaderboard_repository import LeaderboardRepository
@@ -42,6 +44,9 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     donations = donation_workers.repository if donation_workers else Donations(store)
     community = community or Community(store, settings.community_owner_id, settings.community_timezone)
     actions = ActionRegistry()
+    desktop = Desktop(store, challenges)
+    desktop.register(actions)
+    actions.command('/api/studio/recap', partial(stream_recap, store.connection), fields=('stream_id',))
     rewards = RewardSettings(RewardRepository(store.connection, donations))
     boards = LeaderboardRepository(store.connection)
     streamlabs = StreamlabsConnection(settings, donations)
@@ -73,9 +78,9 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
         register(actions, store.credit_owed_once)
     reads = read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
                         community, challenges, rewards, lambda: REACT_ENTRY, camera_feed, overlay_previews, registration,
-                        streamlabs, boards)
+                        streamlabs, desktop, boards)
     return build_handler(settings, store.session, reads, actions,
-                         partial(handle_event, store, settings.eventsub_secret), action_error, camera_feed)
+                         partial(handle_event, store, settings.eventsub_secret), action_error, camera_feed, desktop)
 
 
 def main(*, bind_host='127.0.0.1'):

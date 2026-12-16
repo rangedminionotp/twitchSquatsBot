@@ -1,5 +1,7 @@
 """Cloud read routes, pages, and OAuth redirects."""
 from pathlib import Path
+from io import BytesIO
+from zipfile import ZipFile, ZIP_DEFLATED
 from urllib.parse import parse_qs
 import re
 
@@ -33,7 +35,7 @@ SHARED_UI = {
 
 
 def read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
-                community, challenges, rewards, react_entry, camera_feed, overlay_previews, registration, streamlabs, boards):
+                community, challenges, rewards, react_entry, camera_feed, overlay_previews, registration, streamlabs, desktop, boards):
     overlays = OverlayReader(store, overlay_previews)
     ranking_reads = RateLimiter()
 
@@ -169,6 +171,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                              'overlay_link': link, **preview,
                              'overlay_animation': store.overlay_animation(session['user_id']),
                              'camera_feed_url': camera_feed.link(session['user_id']),
+                             'desktop': desktop.public(session['user_id']),
                              'studio': store.guide_state(session['user_id']),
                              **reward_snapshot, 'queue': store.queue(session['user_id']),
                              'stage': 'event-subscription-lifecycle', 'event_listener': store.listener(session['user_id']),
@@ -182,6 +185,21 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                              'streamlabs_connect_available': streamlabs.available,
                              'donation_status': donation_workers.status(session['user_id']) if donation_workers else {},
                              'capture': 'browser_preview'})
+        elif path == '/downloads/Exerfries-Windows.zip':
+            session = store.session(self.cookie(session_cookie))
+            if not session or session['role'] != 'admin':
+                return self.reply(403, {'error':'Broadcaster access required'})
+            root = STATIC.parents[1] / 'scripts'
+            files = ['ExerfriesCameraTest.pyw','streamlabs_test.py','requirements-streamlabs-test.txt',
+                     'install_counter.py', *['streamlabs_counter/'+name+'.py' for name in
+                      ('__init__','app','sync','camera','detector','watcher')]]
+            data = BytesIO()
+            with ZipFile(data,'w',ZIP_DEFLATED) as archive:
+                for name in files:
+                    archive.write(root/name, 'Exerfries/scripts/'+name)
+                archive.write(root.parent/'docs/streamlabs-camera-test.md','Exerfries/README.md')
+            self.reply(200,data.getvalue(),'application/zip',
+                       [('Content-Disposition','attachment; filename="Exerfries-Windows.zip"')])
         elif path == '/api/community':
             try:
                 self.reply(200, community.public())

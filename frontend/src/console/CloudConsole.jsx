@@ -1,7 +1,7 @@
 import copy from '../resourceProvider/CloudConsole.js';
 import {showDonations} from '../../../static/cloud/resourceProvider/rewardRules.js';
 import {Activity, lazy, Suspense, useEffect, useState} from 'react';
-import {cloudLinks, consoleSectionHref, wrappedSection, leaderboardSection, liveSettingsAnchor, dailyLimitAnchor, revealCloudSettings, isOfflinePreview} from '../navigation.js';
+import {cloudLinks, consoleSectionHref, wrappedSection, recapSection, leaderboardSection, liveSettingsAnchor, dailyLimitAnchor, revealCloudSettings, isOfflinePreview} from '../navigation.js';
 import {ConsoleView} from './ConsoleView.jsx';
 import {ConsoleTopbar} from './ConsoleTopbar.jsx';
 import {useConsoleNavigation} from './useConsoleNavigation.js';
@@ -25,7 +25,7 @@ const showInteractiveChallenges = false;
 export function CloudConsole() {
   const {page, entry, navigate} = useConsoleNavigation(cloudLinks.console, sections);
   const [previewing, setPreviewing] = useState(false);
-  const {snapshot, error, busy, mutate, refresh, loadRewards, loadHistory, loadActivity, loadLeaderboard, shareLeaderboard} = useCloudConsole(page === 'integrations' || previewing);
+  const {snapshot, error, busy, mutate, refresh, loadRewards, loadHistory, loadRecap, loadActivity, loadLeaderboard, shareLeaderboard} = useCloudConsole(page === 'integrations' || previewing);
   const [focus, setFocus] = useState(false);
   const [completedDemo, setCompletedDemo] = useState(null);
   const [overlayCopyStatus, setOverlayCopyStatus] = useState('');
@@ -50,7 +50,7 @@ export function CloudConsole() {
   const data = cloudConsoleData(snapshot);
   const live = page === 'live' || page === 'settings';
   const focused = live && focus;
-  const inHistory = page === 'history' || page === wrappedSection;
+  const inHistory = page === 'history' || page === wrappedSection || page === recapSection;
   const integrations = consoleSectionHref('integrations', cloudLinks.console);
   const saveDaily = settings => mutate('/api/daily-reps', settings);
   const demoCompleted = completedDemo === snapshot.user.id;
@@ -95,7 +95,10 @@ export function CloudConsole() {
       <ConsoleView data={data} error={error} busy={busy} cloud focus={focused} setFocus={setFocus}
       cameraLink={cloudLinks.camera} settingsLink={integrations} overlayLink={integrations}
       onCopyOverlay={snapshot.overlay_link?.url ? ()=>copyOverlay() : undefined} overlayCopyStatus={overlayCopyStatus}
-      viewerRewards={<ViewerRewards key={accountId} editor={rewardEditor}/>}
+      viewerRewards={<><ViewerRewards key={accountId} editor={rewardEditor}/>
+        {snapshot.stream?.state==='offline' && snapshot.stream.started &&
+          <button className="btn btn-text" onClick={()=>navigate(recapSection)}>View last stream recap ›</button>}
+      </>}
       guide={snapshot.studio && <SetupGuide key={accountId} snapshot={snapshot} busy={busy} mutate={mutate} saveDaily={saveDaily} error={error}
         rewardEditor={rewardEditor} setPreviewing={setPreviewing}
         navigate={navigateFromDemo} onCopy={copyOverlay} copyStatus={overlayCopyStatus}/>}
@@ -110,7 +113,7 @@ export function CloudConsole() {
     <Suspense fallback={<p role="status">{copy.loadingStatus}</p>}>
     {inHistory && <HistoryPage key={accountId+':'+entry} login={snapshot.user.login} avatar={snapshot.user.avatar_url}
       page={page} navigate={navigate}
-      loadActivity={loadActivity} loadHistory={loadHistory}/>}
+      loadActivity={loadActivity} loadHistory={loadHistory} loadRecap={loadRecap} stream={snapshot.stream}/>}
     {page === leaderboardSection && <DashboardLeaderboard key={accountId+':'+entry} navigate={navigate}
       load={loadLeaderboard} loadHistory={loadHistory} share={shareLeaderboard}/>}
     {page === 'integrations' && <StreamlabsSetup key={accountId} snapshot={snapshot} busy={busy} mutate={mutate} error={error}/>}

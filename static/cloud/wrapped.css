@@ -16,6 +16,31 @@
   font-weight:700; font-size:18px; appearance:none; color-scheme:dark; text-align:center;
 }
 .wrapped-year option { background:#1d1c21; }
+.recap .recap-select {
+  grid-area:1/1; justify-self:start; width:auto; max-width:100%; min-width:0; font-weight:650;
+  padding:0 14px; color-scheme:dark; appearance:auto; cursor:pointer; font-size:15px;
+}
+.recap-summary {
+  grid-area:2/2; align-self:stretch; border:1px solid #504b59; border-radius:14px;
+  padding:18px 22px; background:linear-gradient(130deg,#211e2a,#19181e);
+}
+.recap-summary h2,.recap-empty h2 { font-size:20px; margin:0; }
+.recap-summary p,.recap-empty p { color:var(--muted); font-size:13px; margin:5px 0; }
+.recap-summary dl { margin:12px 0 0; }
+.recap-summary dl div { display:flex; gap:12px; justify-content:space-between; padding:10px 0; border-top:1px solid #ffffff17; }
+.recap-summary dt { flex:none; }
+.recap-summary dd { text-align:right; margin:0; font-weight:700; overflow-wrap:anywhere; }
+.recap-summary .plus { color:#d8baff; }
+.recap-summary .minus { color:#ffda83; }
+@media (max-width:820px) {
+  .recap-summary { grid-area:3/1/4/-1; }
+}
+@media (max-width:540px) {
+  .wrapped.recap { grid-template-columns:minmax(0,1fr) auto; }
+  .recap .recap-select { font-size:13px; width:100%; padding:0 5px; }
+  .recap-summary { padding:14px; }
+  .history-tabs .history-icon { display:none; }
+}
 .wrapped-year button:disabled { opacity:.34; cursor:default; }
 .wrapped-year :is(select,button:enabled):hover { background:#352c43; }
 .wrapped .wrapped-download {
