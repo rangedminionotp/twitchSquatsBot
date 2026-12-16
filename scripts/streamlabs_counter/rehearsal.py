@@ -145,7 +145,7 @@ async def dry_run(stopped, report, detail, sleep=asyncio.sleep):
     try:
         await watch("offline", lambda: stopped() or finished, progress, lambda: running,
                     reader, SimulatedPose, clock=lambda: clock, sleep=advance,
-                    gate=client, emit=client.event)
+                    gate=client, emit=client.event, emit_rep=lambda n: client.event("rep", n))
     finally:
         client.event("stop")
         await asyncio.to_thread(client.thread.join, 2)

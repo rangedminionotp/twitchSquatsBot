@@ -54,8 +54,8 @@ class StudioTests(unittest.TestCase):
         with ZipFile(BytesIO(raw)) as archive:
             from scripts.install_counter import EXPECTED
             self.assertEqual(len(bytes.fromhex(EXPECTED)),32)
-            self.assertEqual(len(archive.namelist()),19)
-            for module in ('package', 'tray', 'preflight', 'rehearsal', 'view'):
+            self.assertEqual(len(archive.namelist()),20)
+            for module in ('package', 'tray', 'preflight', 'rehearsal', 'view', 'diagnostics'):
                 self.assertIn(f'Exerfries/scripts/streamlabs_counter/{module}.py', archive.namelist())
             self.assertIn('Exerfries/scripts/streamlabs_counter/session.py', archive.namelist())
             self.assertIn('Exerfries/scripts/streamlabs_counter/pose.py', archive.namelist())
@@ -182,6 +182,54 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(sent[0],sent[1])
         self.assertNotEqual(sent[1],sent[2])
         self.assertEqual(self.store.profile('11')['owed'],629)
+
+    def test_concurrent_duplicates_and_stale_replays_are_read_only(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from squat_capture.cloud.challenges import Challenges
+        from squat_capture.cloud.desktop import Desktop
+
+        def snapshot():
+            with self.store.connection() as db:
+                return tuple(db.execute('SELECT * FROM desktop_camera WHERE user_id=?', ('11',)).fetchone())
+
+        self.pair()
+        self.store.set_owed('11', 10)
+        service = Desktop(self.store, Challenges(self.store))
+        ticket = self.sync()['ticket']
+        with patch.object(self.store.overlay_updates, 'notify') as notify:
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                replies = list(pool.map(lambda _: service.sync(self.token, ticket), range(8)))
+            self.assertEqual(replies, [replies[0]] * 8)
+            notify.assert_called_once_with('11')
+        self.assertEqual(self.store.profile('11')['owed'], 9)
+        before = snapshot()
+        restarted = Desktop(self.store, Challenges(self.store))
+        self.assertEqual(restarted.sync(self.token, ticket), replies[0])
+        self.assertEqual(snapshot(), before)
+        second = self.sync(replies[0]['ticket'])
+        before = snapshot()
+        self.assertNotIn('ticket', self.sync(ticket))
+        self.assertEqual(snapshot(), before)
+        self.desktop('off', self.token, {})
+        fresh = self.sync()['ticket']
+        before = snapshot()
+        self.assertNotIn('ticket', self.sync(second['ticket']))
+        self.assertEqual(snapshot(), before)
+        self.sync(fresh)
+        self.assertEqual(self.store.profile('11')['owed'], 7)
+
+    def test_counter_expired_ticket_cannot_claim_new_lease(self):
+        self.pair()
+        original = self.sync()['ticket']
+        with self.store.connection() as db:
+            db.execute('UPDATE desktop_camera SET deadline=0 WHERE user_id=?', ('11',))
+        self.assertNotIn('ticket', self.sync(original))
+        fresh = self.sync()['ticket']
+        self.assertNotEqual(original, fresh)
+        self.assertNotIn('ticket', self.sync(original))
+        self.assertEqual(self.store.profile('11')['lifetime'], 0)
+        self.sync(fresh)
+        self.assertEqual(self.store.profile('11')['lifetime'], 1)
 
     def test_paused_and_revoked_devices_cannot_post_stale_reps(self):
         self.pair()

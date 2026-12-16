@@ -91,22 +91,23 @@ class Sync:
     def allowed(self):
         return time.monotonic() < self.valid_until
 
-    def event(self, value):
+    def event(self, value, sequence=None):
         if value in ('off', 'stop'):
             self.connected = False
             self.released.clear()
-        self.events.put((value,time.monotonic()))
+        self.events.put((value, time.monotonic(), sequence))
 
     def run(self):
         active = False
         opened = False
         ticket = None
         ready = 0
+        last_rep = 0
         while True:
             try:
-                event, when = self.events.get(timeout=4)
+                event, when, sequence = self.events.get(timeout=4)
             except Empty:
-                event, when = 'heartbeat', time.monotonic()
+                event, when, sequence = 'heartbeat', time.monotonic(), None
             if event in ('off','stop'):
                 if opened:
                     try:
@@ -126,9 +127,17 @@ class Sync:
                 opened = True
                 active = True
                 ticket = None
+            if event == 'rep' and sequence is not None:
+                # One watcher per worker. Keep its high-water mark through
+                # reconnects, including skipped reps, without retaining a log.
+                if sequence <= last_rep:
+                    self.report('Duplicate rep ignored')
+                    continue
+                last_rep = sequence
             if not active:
                 continue
-            if event == 'rep' and (not ticket or not self.allowed() or when < ready or time.monotonic()-when > 3):
+            if event == 'rep' and (not ticket or not self.allowed() or not self.released.is_set()
+                                   or when < ready or time.monotonic()-when > 3):
                 self.report('Rep skipped · Not connected')
                 continue
             payload = {'ticket':ticket if event == 'rep' else None}
@@ -144,16 +153,15 @@ class Sync:
                 if not ticket or not result.get('ticket'):
                     ready = time.monotonic()
                 ticket = result.get('ticket')
-                self.report(result['status'])
+                status = result['status']
             except HTTPError as error:
                 ticket = None
-                active = False
-                self.report({401:'Pair again',409:'Another camera or paused set'}.get(error.code,'Sync unavailable'))
+                status = {401:'Pair again',409:'Another camera or paused set'}.get(error.code,'Sync unavailable')
             except (HTTPException, OSError, ValueError, KeyError, TypeError, AttributeError):
                 ticket = None
-                active = False
-                self.report('Sync offline · Camera stopping')
+                status = 'Sync offline · Camera stopping'
             self.valid_until = time.monotonic() + 10 if ticket else 0
             self.connected = bool(ticket) and self.released.is_set()
             if not ticket:
                 active = False
+            self.report(status)

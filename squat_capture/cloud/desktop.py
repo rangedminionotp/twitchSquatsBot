@@ -63,7 +63,7 @@ class Desktop:
                 raise ChallengeConflict('Set a daily limit first.')
             if not enabled:
                 self.release_camera(db,uid)
-            if not db.execute("""UPDATE desktop_camera SET enabled=?,target=?,ticket=NULL,stream=NULL,last_run=NULL
+            if not db.execute("""UPDATE desktop_camera SET enabled=?,target=?,ticket=NULL,last_ticket=NULL,stream=NULL,last_run=NULL
                     WHERE user_id=? AND device IS NOT NULL""", (enabled, target, uid)).rowcount:
                 raise ChallengeConflict('Pair this PC first.')
         return {'enabled':enabled}
@@ -80,7 +80,7 @@ class Desktop:
     def off(self, token):
         with self.store.connection() as db:
             db.execute('BEGIN IMMEDIATE')
-            row = db.execute("""UPDATE desktop_camera SET ticket=NULL,seen=0
+            row = db.execute("""UPDATE desktop_camera SET ticket=NULL,last_ticket=NULL,seen=0
                               WHERE device=? RETURNING user_id""",(digest(token),)).fetchone()
             if not row:
                 raise PermissionError()
@@ -161,25 +161,30 @@ class Desktop:
             if not device:
                 raise PermissionError()
             uid = device['user_id']
-            db.execute('UPDATE desktop_camera SET seen=? WHERE user_id=?',(now,uid))
             def wait(message):
                 self.release_camera(db,uid)
-                db.execute('UPDATE desktop_camera SET ticket=NULL WHERE user_id=?',(uid,))
+                db.execute('UPDATE desktop_camera SET ticket=NULL,last_ticket=NULL,seen=? WHERE user_id=?',(now,uid))
                 return {'status':message}
             reason, stream_id, run = self.readiness(db, device, now)
             if reason:
                 return wait(reason)
             same = stream_id == device['stream'] and (run['id'] if run else None) == device['last_run']
-            if ticket and ticket != device['last_ticket']:
-                if not same or device['ticket'] != ticket or device['deadline'] < now:
-                    return wait('Set changed · Rep skipped')
+            current = same and device['ticket'] and device['deadline'] > now
+            if ticket:
+                # Replaying the last acknowledgement is read-only. A late
+                # request must never release or extend a newer camera lease.
+                if current and ticket == device['last_ticket']:
+                    return {'ticket':device['ticket'], 'status':'Live sync'}
+                if not current or ticket != device['ticket']:
+                    return {'status':'Set changed · Rep skipped'}
+            db.execute('UPDATE desktop_camera SET seen=? WHERE user_id=?',(now,uid))
+            if ticket:
                 if not run:
                     run_id = self.sets._create_run(db,uid,device['target'],True)
                 else:
                     run_id = run['id']
                 claim = self.sets._claim(db,uid,run_id,device['device'])
                 result = self.sets.apply_progress(db, uid, run_id, claim['lease'], claim['run']['accepted']+1)
-                db.execute('UPDATE desktop_camera SET last_ticket=? WHERE user_id=?',(ticket,uid))
                 run = result.get('next_run') or result['run']
                 if run['status'] != 'active' or result.get('daily_limit_reached'):
                     db.execute('UPDATE desktop_camera SET stream=?,last_run=? WHERE user_id=?',(stream_id,run_id,uid))
@@ -191,10 +196,10 @@ class Desktop:
                 if run:
                     self.sets._claim(db,uid,run['id'],device['device'])
             if reply is None:
-                nonce = (device['ticket'] if same and device['ticket'] and device['deadline'] >= now
-                         and ticket != device['ticket'] else secrets.token_urlsafe(24))
-                db.execute('UPDATE desktop_camera SET stream=?,last_run=?,ticket=?,deadline=? WHERE user_id=?',
-                           (stream_id,run['id'] if run else None,nonce,now+12,uid))
+                nonce = device['ticket'] if current and not ticket else secrets.token_urlsafe(24)
+                last = ticket or (device['last_ticket'] if current else None)
+                db.execute('UPDATE desktop_camera SET stream=?,last_run=?,ticket=?,last_ticket=?,deadline=? WHERE user_id=?',
+                           (stream_id,run['id'] if run else None,nonce,last,now+12,uid))
                 reply = {'ticket':nonce,'status':'Live sync'}
         if ticket:
             self.store.overlay_updates.notify(uid)

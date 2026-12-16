@@ -24,7 +24,8 @@ async def monitor(*, live, credential_path, camera, device, model, stopped, repo
     sync = Sync(account["token"], lambda msg: status(f"@{account['login']} · {msg}"))
     try:
         await watch(device, stopped, report, streamlabs_running, camera.shared_reader,
-                    pose, sleep=sleep, gate=sync, emit=sync.event)
+                    pose, sleep=sleep, gate=sync, emit=sync.event,
+                    emit_rep=lambda number: sync.event("rep", number))
     finally:
         sync.event("stop")
         await asyncio.to_thread(sync.thread.join, 8)

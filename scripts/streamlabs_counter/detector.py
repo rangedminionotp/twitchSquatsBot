@@ -42,6 +42,7 @@ class SquatSequence:
     MAX_OCCLUSION = 0.8
     FRAME_TIMEOUT = 0.7
     HOLD = 0.18
+    FINISH_HOLD = 0.15
     MAX_BOTTOM = 5.0
 
     def __init__(self):
@@ -51,6 +52,7 @@ class SquatSequence:
         self.phase = "stand"
         self.candidate = None
         self.held = 0.0
+        self.visible_samples = 0
         self.last_frame = self.last_valid = None
         self.standing = self.bottom_at = None
 
@@ -92,6 +94,8 @@ class SquatSequence:
         if angle is None:
             if not occluded:
                 self.reset()
+            else:
+                self.visible_samples = 0
             return False
 
         pose = self.motion(angle, body)
@@ -100,11 +104,17 @@ class SquatSequence:
             return False
         if pose != self.candidate:
             self.candidate, self.held = pose, 0.0
+            self.visible_samples = 0
         elif previous == self.last_valid:
             # Only adjacent, visible samples establish a stable pose.
             self.held += now - previous
         self.last_valid = now
-        if self.held < self.HOLD:
+        self.visible_samples += 1
+        # At 12.5 Hz three visible frames span 160 ms. Accept a fully tracked
+        # return before a cut, but never shorten the descent or bridge a gap.
+        finish = (self.phase == "up" and pose == "up" and body is not None
+                  and self.standing and self.visible_samples >= 3)
+        if self.held < (self.FINISH_HOLD if finish else self.HOLD):
             return False
         if pose == "up" and body is not None:
             self.standing = (body[1], body[1] - body[0])

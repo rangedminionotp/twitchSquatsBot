@@ -137,7 +137,7 @@ def dialog(root, title):
 
 class CounterView:
     def __init__(self, root, frames, startup, *, change_mode, refresh, toggle,
-                 pair, login, check, update):
+                 pair, login, check, update, export):
         self.root = root
         theme(root)
         root.configure(bg=BG, padx=22, pady=16)
@@ -157,8 +157,12 @@ class CounterView:
         self.link.grid(row=2, sticky="ew", ipady=4, pady=(8, 14))
         self.updates = button(self.settings, "Check for updates", update)
         self.updates.grid(row=3, sticky="ew", ipady=4)
+        self.export = button(self.settings, "Export diagnostics", export)
+        self.export.grid(row=4, sticky="ew", ipady=4, pady=(10, 6))
+        tk.Label(self.settings, text="Local file only · No images or account details",
+                 font=font(13), bg=BG, fg=MUTED).grid(row=5, sticky="w")
         button(self.settings, "Done", self.settings.withdraw, "Primary").grid(
-            row=4, sticky="ew", ipady=4, pady=(20, 0))
+            row=6, sticky="ew", ipady=4, pady=(20, 0))
 
         def row(index, height, gap=0, color=BG):
             frame = tk.Frame(root, bg=color, width=width, height=height)

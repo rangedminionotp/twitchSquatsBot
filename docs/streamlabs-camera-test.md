@@ -16,6 +16,24 @@ the ZIP, run `scripts/install_counter.py` with 64-bit Python 3.12, then open
 `scripts/ExerfriesCameraTest.pyw`. The source installer downloads the model and
 installs dependencies inside the extracted folder. It does not enable startup.
 
+## Local troubleshooting
+
+Open **Settings → Export diagnostics** to save a JSON file in
+`%LOCALAPPDATA%\Exerfries\Diagnostics`. Export works offline. It uses the most
+recent pre-stream check in this session, if available. It does not start a
+new check, access the camera or send anything. The file omits account and
+device names, credentials, frames, rep totals and raw exception text.
+
+- **camera_permission** — allow desktop camera access in Windows Settings.
+- **camera_retry** — check for a blocked or disconnected camera.
+- **sync_lost** or **rep_skipped** — check connectivity and run Pre-stream check.
+- **duplicate_ignored** — the counter discarded a repeated rep.
+- **set_changed** — the request belonged to a previous set or expired session.
+
+The signals are counts of status messages since launch. A single outage
+can cause several messages. A failed live sync check is expected in Test mode
+when live sync is disabled.
+
 ## Before going live
 
 Select your camera and click **Pre-stream check**. The check lists devices,

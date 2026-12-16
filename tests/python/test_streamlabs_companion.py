@@ -12,6 +12,19 @@ from scripts.streamlabs_counter.rehearsal import dry_run
 
 
 class MovementTests(unittest.TestCase):
+    def test_finish_with_short_visible_window_no_bouncing_or_duplicate_frames(self):
+        up = (170, (.20, .45, .70))
+        low = (70, (.42, .68, .72))
+        for finish, expected in [
+            ([up]*2, 0), ([up]*3, 1), ([up]*2 + [(None, None)] + [up]*5, 0),
+            ([up]*12 + [low, up]*10, 1), ([up]*5 + [low]*5 + [up]*5, 2),
+            ([(155, (.3, .55, .70))]*6, 0),
+        ]:
+            with self.subTest(length=len(finish), expected=expected):
+                seq = SquatSequence()
+                self.assertEqual(sum(seq.update(angle, i*.08, body=body)
+                                     for i, (angle, body) in enumerate([up]*6 + [low]*6 + finish)), expected)
+
     def test_only_a_complete_squat_counts(self):
         up = (170, (.20, .45, .70))
         squat = (70, (.42, .68, .72))
@@ -32,6 +45,31 @@ class MovementTests(unittest.TestCase):
 
 
 class RehearsalTests(unittest.IsolatedAsyncioTestCase):
+    def test_duplicate_sequences_through_reconnect(self):
+        from scripts.streamlabs_counter.sync import Sync
+        reports = SimpleQueue()
+        sent = []
+
+        def send(path, _, payload):
+            if path == 'sync' and payload['ticket']:
+                sent.append(payload['ticket'])
+            return dict(status='Ready', ticket=str(len(sent) + 1))
+
+        client = Sync('offline', reports.put, transport=send)
+        try:
+            for event, seq, expected in [
+                ('on', None, 'Ready'), ('rep', 1, 'Ready'), ('rep', 1, 'Duplicate rep ignored'),
+                ('off', None, 'Camera off'), ('on', None, 'Ready'), ('rep', 1, 'Duplicate rep ignored'),
+                ('rep', 2, 'Ready'), ('rep', 1, 'Duplicate rep ignored'),
+            ]:
+                client.event(event, seq)
+                self.assertEqual(reports.get(timeout=2), expected)
+            self.assertEqual(sent, ['1', '2'])
+        finally:
+            client.event('stop')
+            client.thread.join(2)
+        self.assertFalse(client.thread.is_alive())
+
     async def test_dry_run_is_isolated_and_cancellable(self):
         async def tick(_):
             await asyncio.sleep(.005)
@@ -70,9 +108,12 @@ class CounterLayoutTests(unittest.TestCase):
         root.withdraw()
         action = Mock()
         frames = app.cat_frames(root)
+        export = Mock()
         view = CounterView(root, frames, tk.BooleanVar(value=False),
                            change_mode=Mock(), refresh=Mock(), toggle=action,
-                           pair=Mock(), login=Mock(), check=Mock(), update=Mock())
+                           pair=Mock(), login=Mock(), check=Mock(), update=Mock(), export=export)
+        view.export.invoke()
+        export.assert_called_once_with()
         view.set_mode(True, True)
         view.set_status("Camera off · Ready")
         view.set_action("Start camera test", True)
@@ -93,6 +134,43 @@ class CounterLayoutTests(unittest.TestCase):
         self.assertFalse(view.simulations.grid_info())
         self.assertTrue(view.auto.grid_info())
         action.assert_called_once()
+
+
+class DiagnosticsTests(unittest.TestCase):
+    def test_report_only_contains_local_allowlisted_fields(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from scripts.streamlabs_counter.diagnostics import Diagnostics
+
+        log = Diagnostics()
+        secret = '@private-name · token=secret C:/user/private-camera'
+        log.checked([('Camera', secret, True), ('Live sync', secret, False), (secret, secret, True)])
+        log.observe('sync', '@private-name · Duplicate rep ignored')
+        log.observe('sync', secret)
+        log.observe('progress', (secret, 123456789))
+        log.observe('progress', ('Camera unavailable or busy · Retrying', 123456789))
+        log.dry_run = 'running'
+        log.observe('error', secret)
+        log.observe('idle', None)
+        options = dict(paired=True, selected=True, test_mode=True, running=False)
+        with TemporaryDirectory() as folder, patch('scripts.streamlabs_counter.sync.send',
+                                                    side_effect=AssertionError('No network')):
+            path = log.export(Path(folder), **options)
+            raw = path.read_text(encoding='utf-8')
+            for text in ('private', 'secret', 'token', '123456789', 'C:/'):
+                self.assertNotIn(text, raw)
+            result = json.loads(raw)
+            self.assertEqual(result['dry_run'], 'failed')
+            self.assertEqual(result['signals'], dict(camera_retry=1, duplicate_ignored=1, worker_failed=1))
+            self.assertEqual(result['last_preflight'], dict(camera=True, live_sync=False))
+            log.dry_run = 'running'
+            log.observe('passed', None)
+            log.observe('idle', None)
+            self.assertEqual(log.dry_run, 'passed')
+            with self.assertRaises(OSError):
+                log.export(path, **options)
+            self.assertEqual(path.read_text(encoding='utf-8'), raw)
 
 
 class PreflightTests(unittest.TestCase):

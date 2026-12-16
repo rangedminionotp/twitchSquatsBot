@@ -12,6 +12,7 @@ from tkinter import messagebox, simpledialog
 import winreg
 
 from . import package, preflight
+from .diagnostics import Diagnostics
 from .rehearsal import dry_run
 from .session import demo, monitor
 from .sync import ORIGIN, pair
@@ -119,6 +120,7 @@ def run(model, login, camera, *, verify=False):
     root.title(APP)
     from .view import BG, WHITE, MUTED, GREEN, CounterView, button, dialog, font
     messages = SimpleQueue()
+    diagnostics = Diagnostics()
     tray = Tray(messages, CAT)
     stop = Event()
     choices = []
@@ -257,6 +259,8 @@ def run(model, login, camera, *, verify=False):
                 except OSError as exc:
                     messagebox.showerror(APP, str(exc))
                     return
+        if rehearsal:
+            diagnostics.dry_run = 'running'
         stop.clear()
         view.set_action("Stop counter" if live else "Stop test", True, running=True)
         count = 0
@@ -355,6 +359,17 @@ def run(model, login, camera, *, verify=False):
         button(check_window, "Close", check_window.destroy, "Primary", width=12).grid(
             row=21, column=1, sticky="e", ipady=8)
 
+    def export_diagnostics():
+        try:
+            path = diagnostics.export(SETTINGS.parent / 'Diagnostics',
+                                      paired=not verify and DEVICE.is_file(), selected=chooser.current() >= 0,
+                                      test_mode=mode.get() == 'test', running=counting)
+        except OSError:
+            messagebox.showerror(APP, "Could not save the report. Check folder permissions and free space.",
+                                 parent=view.settings)
+            return
+        messagebox.showinfo(APP, f"Saved locally. Nothing was uploaded.\n\n{path}", parent=view.settings)
+
     def check_updates():
         nonlocal updating
         if not updating:
@@ -405,6 +420,7 @@ def run(model, login, camera, *, verify=False):
             kind, data = messages.get()
             if closing and kind != "idle":
                 continue
+            diagnostics.observe(kind, data)
             if kind == "tray":
                 tray_action(data)
                 if closing and not active:
@@ -414,6 +430,7 @@ def run(model, login, camera, *, verify=False):
                 selected, rows = data
                 if selected != (choices[chooser.current()] if chooser.current() >= 0 else None):
                     rows = [("Camera changed", "Check again", False)]
+                diagnostics.checked(rows)
                 render_checks(rows)
             elif kind == "updates":
                 updating = False
@@ -456,7 +473,8 @@ def run(model, login, camera, *, verify=False):
         root.after(100, poll)
 
     view = CounterView(root, frames, startup, change_mode=change_mode, refresh=rescan,
-                       toggle=toggle, pair=link_pc, login=toggle_login, check=inspect_setup, update=check_updates)
+                       toggle=toggle, pair=link_pc, login=toggle_login, check=inspect_setup, update=check_updates,
+                       export=export_diagnostics)
     chooser, refresh, action = view.chooser, view.refresh, view.action
     preview, rehearse, modes = view.preview, view.rehearse, view.modes
     link, updates, hide, auto = view.link, view.updates, view.hide, view.auto

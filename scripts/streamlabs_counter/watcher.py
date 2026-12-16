@@ -25,7 +25,7 @@ def streamlabs_running():
 
 
 async def watch(device_id, stopped, report, running, open_reader, make_pose,
-                clock=monotonic, sleep=asyncio.sleep, emit=lambda event: None, gate=None):
+                clock=monotonic, sleep=asyncio.sleep, emit=lambda event: None, gate=None, emit_rep=None):
     if not device_id:
         raise ValueError("Select a camera first")
     reps = 0
@@ -85,7 +85,10 @@ async def watch(device_id, stopped, report, running, open_reader, make_pose,
                             if gate and (not running() or not getattr(gate, "connected", True)):
                                 break
                             reps += 1
-                            emit('rep')
+                            if emit_rep is None:
+                                emit('rep')
+                            else:
+                                emit_rep(reps)
                         hint = {"stand": "Stand tall", "down": "Ready · Squat down",
                                 "up": "Rise to finish the rep"}[sequence.phase]
                         if angle is None:
