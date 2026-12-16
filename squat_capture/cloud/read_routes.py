@@ -6,16 +6,15 @@ import re
 from squat_capture.cloud.http_safety import RateLimiter
 from squat_capture.cloud.leaderboard import leaderboard
 from squat_capture.cloud.dashboard_paths import CONSOLE_PATHS, DASHBOARD_PATHS
-
 from squat_capture.cloud.community import CommunityConflict
 from squat_capture.cloud.overlay_stream import OverlayReader
 from squat_capture.cloud.registration import RegistrationDenied
 from squat_capture.cloud.challenge_types import CHALLENGE_TEMPLATES
-from squat_capture.cloud.store import SESSION_SECONDS
+from squat_capture.cloud.account_repository import SESSION_SECONDS
 from squat_capture.cloud.streamlabs_oauth import CALLBACK as STREAMLABS_CALLBACK
 from squat_capture.cloud.subscriptions import SCOPES, desired
 from squat_capture.cloud.twitch_data import RewardError
-from squat_capture.control_panel import REACT_URL, react_page
+from squat_capture.control_panel import react_asset, react_page
 from squat_capture.ui_templates import render_view
 
 STATIC = Path(__file__).resolve().parents[2] / 'static' / 'cloud'
@@ -34,22 +33,17 @@ SHARED_UI = {
 
 
 def read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
-                community, challenges, donations, react_entry, camera_feed, overlay_previews, registration, streamlabs):
+                community, challenges, rewards, react_entry, camera_feed, overlay_previews, registration, streamlabs, boards):
     overlays = OverlayReader(store, overlay_previews)
     ranking_reads = RateLimiter()
 
     def shared_board(handler, parsed):
         match = re.fullmatch(r'(/api)?/leaderboard/([A-Za-z0-9_-]{32})', parsed.path)
-        channel = None
-        if match:
-            with store.connection() as db:
-                channel = db.execute('SELECT user_id FROM leaderboard_links WHERE public_id=?',
-                                     (match[2],)).fetchone()
-        if not channel:
+        uid = boards.owner(match[2]) if match else None
+        if uid is None:
             return handler.reply(404, b'This leaderboard link is unavailable.', 'text/plain; charset=utf-8')
         if not match[1]:
             return handler.reply(200, (STATIC / 'leaderboard.html').read_bytes(), 'text/html; charset=utf-8')
-        uid = channel[0]
         if not ranking_reads.allow(uid, 600):
             return handler.reply(429, {'error': 'Please try again in a minute.'})
         try:
@@ -63,7 +57,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             offset = filters.get('offset', '0')
             if not re.fullmatch('[0-9]{1,9}', offset):
                 raise ValueError
-            data = leaderboard(store, uid, filters.get('metric','added'), period,
+            data = leaderboard(boards, uid, filters.get('metric','added'), period,
                                filters.get('search',''), int(offset), public=True,
                                avatars=getattr(twitch_data, 'viewer_avatars', None))
         except ValueError:
@@ -148,7 +142,8 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             except ValueError:
                 scopes = None
             link = store.overlay_link(session['user_id'], settings.origin)
-            rules = store.rules(session['user_id'])
+            reward_snapshot = rewards.read(session['user_id'])
+            rules = reward_snapshot['rules']
             interactions = store.interactions.snapshot(session['user_id'])
             kinds = desired(rules, any(item['reward_id'] for item in interactions['types']))
             preview = {}
@@ -158,13 +153,13 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                              **registration.controls(session['user_id']),
                              'event_permissions': None if scopes is None else sorted(set(scopes) & set(SCOPES.values())),
                              'required_event_permissions': sorted({SCOPES[kind] for kind in kinds}),
-                             'studio': store.guide_state(session['user_id']),
                              'authorization': store.auth_health(session['user_id']),
                              'onboarding_pending': store.onboarding_pending(session['user_id']),
                              'overlay_link': link, **preview,
                              'overlay_animation': store.overlay_animation(session['user_id']),
                              'camera_feed_url': camera_feed.link(session['user_id']),
-                             'rules': rules, 'queue': store.queue(session['user_id']),
+                             'studio': store.guide_state(session['user_id']),
+                             **reward_snapshot, 'queue': store.queue(session['user_id']),
                              'stage': 'event-subscription-lifecycle', 'event_listener': store.listener(session['user_id']),
                              'events_available': settings.events_for(session['user_id']),
                              'challenge': challenges.state(session['user_id']),
@@ -173,7 +168,6 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                              'can_edit_set_target': True,
                              'daily_reps': challenges.daily.state(session['user_id']),
                              'stream': store.stream_summary(session['user_id']),
-                             'donations': donations.public(session['user_id']),
                              'streamlabs_connect_available': streamlabs.available,
                              'donation_status': donation_workers.status(session['user_id']) if donation_workers else {},
                              'capture': 'browser_preview'})
@@ -237,7 +231,10 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                 self.redirect('/?session=expired' if session_token and not session else '/')
                 return
             name = 'dashboard.html' if path in CONSOLE_PATHS and react_entry().is_file() else 'index.html'
-            self.reply(200, render_view(STATIC / name).encode('utf-8'), 'text/html; charset=utf-8')
+            page = render_view(STATIC / name)
+            if name == 'index.html' and not react_entry().is_file():
+                page = page.replace('<body ', '<body data-legacy-rewards ')
+            self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8')
         elif path == '/camera':
             session = store.session(self.cookie(session_cookie))
             if not session or session['role'] != 'admin':
@@ -253,14 +250,16 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             page = react_page(render_view(STATIC / (path.removeprefix('/') + '.html')))
             self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8')
         elif path in ('/assets/camera.js', '/assets/capture-core.mjs', '/assets/pose.mjs', '/assets/camera.css',
+                      '/assets/activity.css', '/assets/leaderboard.css', '/assets/wrapped.css',
+                      '/assets/api.js', '/assets/legacyRewards.js', '/assets/rewardRules.css',
                       '/assets/rewardRules.js', '/assets/rewardMath.mjs', '/assets/resourceProvider/rewardRules.js',
                       '/assets/donations.js', '/assets/viewer.js', '/assets/viewer-core.mjs', '/assets/viewer.css',
                       '/assets/legal.css'):
             name = path.removeprefix('/assets/')
             mime = 'text/css' if name.endswith('.css') else 'text/javascript'
             self.reply(200, (STATIC / name).read_bytes(), mime + '; charset=utf-8')
-        elif path == REACT_URL and react_entry().is_file():
-            self.reply(200, react_entry().read_bytes(), 'text/javascript; charset=utf-8')
+        elif path.startswith('/assets/react/') and (asset := react_asset(path, react_entry())):
+            self.reply(200, asset.read_bytes(), 'text/javascript; charset=utf-8')
         elif path in SHARED_UI:
             asset = STATIC.parent / SHARED_UI[path]
             mime = {'.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml',

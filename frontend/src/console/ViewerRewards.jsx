@@ -1,3 +1,4 @@
+import {quickRates} from '../features/rewardRules/quickRates.js';
 import copy from '../resourceProvider/ViewerRewards.js';
 import {useState} from 'react';
 import {cloudSetupLinks, liveSettingsAnchor} from '../navigation.js';
@@ -17,14 +18,6 @@ function RewardIcon({kind}) {
   return <svg className="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24">
     <path d={iconPaths[kind === 'pointsQueue' ? 'points' : kind]}/>
   </svg>;
-}
-
-const amountFields = {sub:'sub_reps', gift:'gift_reps', bits:'bits_reps', 'bits-bundle':'bits_bundle_reps', points:'reward_reps', fries:'fries_reps'};
-
-// Both entry points share unsaved edits, even when another setup panel is open.
-export function useRewardEditor(rewards, busy, error, onSave) {
-  const [amounts,setAmounts] = useState({});
-  return {rewards,busy,error,onSave,amounts,setAmounts};
 }
 
 export function ViewerRewards({editor, onClose}) {
@@ -47,11 +40,8 @@ export function ViewerRewards({editor, onClose}) {
 
   async function save(event) {
     event.preventDefault();
-    const changes = Object.fromEntries(rewards.flatMap(rule => {
-      if (rule.bonus || amounts[rule.id] == null) return [];
-      const value = Number(amounts[rule.id]);
-      return value === Math.abs(rule.reps) ? [] : [[amountFields[rule.id] ?? rule.id, value]];
-    }));
+    if (editor.stale) return;
+    const changes = quickRates(rewards, amounts);
     if (!Object.keys(changes).length || await onSave(changes)) {
       finish();
       setSaved(true);
@@ -93,7 +83,7 @@ export function ViewerRewards({editor, onClose}) {
       {inline && <a className="setup-more" href={cloudSetupLinks.rules}>Advanced rules ↗</a>}
       {editing && <>
         <button type="button" className="btn btn-text" disabled={busy} onClick={finish}>{copy.cancelButton}</button>
-        <button type="submit" className="btn btn-primary" disabled={busy}>{inline ? 'Save' : copy.saveButton}</button>
+        <button type="submit" className="btn btn-primary" disabled={busy || editor.stale}>{inline ? 'Save' : copy.saveButton}</button>
       </>}
     </div>}
     </form>

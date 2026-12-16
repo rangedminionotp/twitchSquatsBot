@@ -1,10 +1,42 @@
-import {useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {Icon} from './HistoryIcon.jsx';
 import {rankingQuery} from './historyQuery.js';
 
+function CopyLink({url}) {
+  const field = useRef(null);
+  const reset = useRef(null);
+  const [feedback,setFeedback] = useState('');
+  const copied = feedback==='copied';
+  useEffect(()=>()=>clearTimeout(reset.current),[]);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      if (!field.current) return;
+      clearTimeout(reset.current);
+      setFeedback('copied');
+      reset.current = setTimeout(()=>setFeedback(''),2000);
+    } catch {
+      clearTimeout(reset.current);
+      field.current?.select();
+      setFeedback('manual');
+    }
+  }
+
+  return <>
+    <div className="board-copy">
+      <input className="control" aria-label="Public leaderboard link" readOnly value={url} ref={field}
+        onFocus={event=>event.target.select()}/>
+      <button type="button" className="btn btn-primary" onClick={copy} aria-live="polite">
+        <Icon name={copied ? 'check' : 'copy'}/>{copied ? 'Copied!' : 'Copy link'}
+      </button>
+    </div>
+    {feedback==='manual' && <p role="alert">Copy the selected link manually.</p>}
+  </>;
+}
+
 export function ShareLeaderboard({manage,period,metric}) {
   const dialog = useRef(null);
-  const field = useRef(null);
   const [path,setPath] = useState(null);
   const [busy,setBusy] = useState(false);
   const [confirm,setConfirm] = useState(false);
@@ -29,16 +61,6 @@ export function ShareLeaderboard({manage,period,metric}) {
     }
   }
 
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url);
-      setNotice('Link copied!');
-    } catch {
-      field.current?.select();
-      setNotice('Select and copy the link above.');
-    }
-  }
-
   return <>
     <button type="button" className="btn btn-secondary ranking-share" aria-haspopup="dialog"
       disabled={busy} onClick={()=>{dialog.current.showModal();update('status');}}>
@@ -46,32 +68,32 @@ export function ShareLeaderboard({manage,period,metric}) {
     </button>
     <dialog ref={dialog} className="board-share-dialog" aria-labelledby="share-board-title">
       <header>
-        <h2 id="share-board-title">Share leaderboard</h2>
+        <h2 id="share-board-title"><Icon name="link"/>{confirm ? 'Disable link?' : 'Share leaderboard'}</h2>
         <button type="button" className="close-share" aria-label="Close" onClick={()=>dialog.current.close()}>
           <Icon name="close"/>
         </button>
       </header>
-      <p>Anyone with the link can see names, avatars, ranks and squat totals on both leaderboards for any period. Your dashboard and activity history stay private.</p>
       {busy ? <p role="status">Loading…</p> : failed ? <>
-        <p role="alert">Couldn’t check sharing status.</p>
+        <p role="alert">Couldn’t confirm sharing status. Check again to see whether the link is active.</p>
         <button type="button" className="btn btn-secondary" onClick={()=>update('status')}>Retry</button>
       </> : confirm ? <>
-        <p>Disable this link for everyone? You’ll need to share a new link to give access again.</p>
+        <p>Everyone with this link will lose access. To share again, you’ll need to create a new link.</p>
         <footer>
-          <button type="button" className="btn btn-secondary" onClick={()=>setConfirm(false)}>Cancel</button>
+          <button type="button" autoFocus className="btn btn-secondary" onClick={()=>setConfirm(false)}>Cancel</button>
           <button type="button" className="btn stop-sharing" onClick={()=>update('disable')}>Disable link</button>
         </footer>
-      </> : url ? <>
-        <div className="board-copy">
-          <input className="control" aria-label="Public leaderboard link" readOnly value={url} ref={field}
-            onFocus={event=>event.target.select()}/>
-          <button type="button" className="btn btn-primary" onClick={copy}>Copy link</button>
-        </div>
-        <footer>
-          <a href={url} target="_blank" rel="noopener noreferrer" aria-label="Open leaderboard">Open leaderboard ↗</a>
+      </> : <>
+        {url && <div className="board-access">
+          <strong>Anyone with the link</strong><span>View only</span>
+        </div>}
+        <p>{url ? 'Viewers' : 'Anyone with the link'} can see names, avatars, ranks and squat totals on both leaderboards for any date range.</p>
+        {url && <CopyLink key={url} url={url}/>}
+        <p className="board-privacy"><Icon name="lock"/>Your dashboard and activity history stay private.</p>
+        {url ? <footer>
+          <a href={url} target="_blank" rel="noopener noreferrer">Preview leaderboard <Icon name="external"/></a>
           <button type="button" className="stop-sharing" onClick={()=>setConfirm(true)}>Disable link</button>
-        </footer>
-      </> : <button type="button" className="btn btn-primary" onClick={()=>update('create')}>Create public link</button>}
+        </footer> : <button type="button" className="btn btn-primary" onClick={()=>update('create')}>Create public link</button>}
+      </>}
       {notice && <p role="status">{notice}</p>}
     </dialog>
   </>;

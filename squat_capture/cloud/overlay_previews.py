@@ -3,7 +3,7 @@ import secrets
 import time
 from threading import Lock
 
-from squat_capture.cloud.store import digest
+from squat_capture.cloud.token_hash import digest
 
 
 class OverlayPreviews:

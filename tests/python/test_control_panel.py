@@ -1,3 +1,4 @@
+from pathlib import Path
 """Regression coverage for the static control panel and asset boundary."""
 import http.client
 import json
@@ -8,7 +9,7 @@ import unittest
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 
-from squat_capture.control_panel import ASSETS, CONTROL_HTML, POPUP_HTML, OVERLAY_HTML, STATIC_ROOT, react_page, static_asset
+from squat_capture.control_panel import ASSETS, CONTROL_HTML, POPUP_HTML, OVERLAY_HTML, STATIC_ROOT, react_asset, react_page, static_asset
 from squat_capture import twitch_eventsub_listener as server_module
 from squat_capture.twitch_eventsub_listener import EventSubHandler
 from squat_capture.app_stats import PersistentStats
@@ -47,6 +48,21 @@ class ControlPanelTests(unittest.TestCase):
             self.assertEqual(service.supporter_avatars(['100', '200']), expected)
             self.assertEqual(service.supporter_avatars(['100', '200']), expected)
             lookup.assert_called_once()
+
+    def test_only_built_react_chunks_are_served(self):
+        with tempfile.TemporaryDirectory() as folder:
+            entry = Path(folder) / 'app.js'
+            chunk = entry.parent / 'chunks' / 'CloudConsole-aB_3-x97.js'
+            chunk.parent.mkdir()
+            chunk.touch()
+            prefix = '/assets/react/chunks/'
+            self.assertIsNone(react_asset(prefix + chunk.name, entry))
+            entry.touch()
+            self.assertEqual(react_asset('/assets/react/app.js', entry), entry)
+            self.assertEqual(react_asset(prefix + chunk.name, entry), chunk)
+            for bad in ('../app.js', 'nested/' + chunk.name, chunk.name + '.map',
+                        'missing-abcd1234.js', 'app.js', '..%2Fapp.js'):
+                self.assertIsNone(react_asset(prefix + bad, entry))
 
     def test_react_mount_and_no_build_fallback(self):
         with patch('squat_capture.control_panel.REACT_ENTRY') as entry:

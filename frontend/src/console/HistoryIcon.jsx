@@ -2,6 +2,10 @@ import {supportIconPath} from '../../../static/control/js/state.js';
 
 const icons = {
   share:'M12 15V3m-5 5 5-5 5 5M5 11H3v10h18V11h-2',
+  link:'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7',
+  copy:'M10 9h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM5 15a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1',
+  lock:'M5 10h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM7 10V7a5 5 0 0 1 10 0v3',
+  external:'M14 3h7v7M21 3 11 13M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5',
   close:'M6 6l12 12M18 6 6 18',
   activity:'M3 17l6-7 4 4 8-9m-6 0h6v6',
   star:supportIconPath('subs'), gift:supportIconPath('gift_subs'), tip:supportIconPath('donation'),

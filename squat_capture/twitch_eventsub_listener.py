@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlparse
 
 from squat_capture.app_config import APP_CONFIG
 from squat_capture.app_stats import APP_STATS
-from squat_capture.control_panel import CAMERA_FEED_HTML, CONTROL_HTML, POPUP_HTML, OVERLAY_HTML, REACT_ENTRY, REACT_URL, react_page, static_asset, render_refresh_page
+from squat_capture.control_panel import CAMERA_FEED_HTML, CONTROL_HTML, POPUP_HTML, OVERLAY_HTML, REACT_ENTRY, react_asset, react_page, static_asset, render_refresh_page
 from squat_capture.camera_feed import CAMERA_FEED, SIGNAL_PATH
 from squat_capture.camera_overlay import CAMERA_CONTROL
 from squat_capture.twitch_eventsub_websocket import TwitchService
@@ -904,8 +904,8 @@ class EventSubHandler(BaseHTTPRequestHandler):
         if parsed_path.path == "/camera-feed":
             self.serve_popup_page(CAMERA_FEED_HTML)
             return
-        if parsed_path.path == REACT_URL and REACT_ENTRY.is_file():
-            body = REACT_ENTRY.read_bytes()
+        if asset := react_asset(parsed_path.path, REACT_ENTRY):
+            body = asset.read_bytes()
             self.send_response(200)
             self.send_header('Content-Type', 'text/javascript; charset=utf-8')
             self.send_header('Content-Length', str(len(body)))

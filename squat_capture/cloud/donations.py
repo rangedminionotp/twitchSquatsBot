@@ -5,12 +5,11 @@ import time
 from decimal import InvalidOperation
 
 from squat_capture.cloud.debt_rules import donation_change
-from squat_capture.cloud.activity import record_tip
-from squat_capture.cloud.bonus_rules import validate_tip_unit
+from squat_capture.cloud.activity_records import record_tip
+from squat_capture.cloud.bonus_rules import PROVIDERS, validate_tip_unit
 from squat_capture.squat_rates import DEFAULT_SQUATS_PER_USD, number
 from squat_capture.support_events import SupportService, SUPPORT_DEFAULTS
 
-PROVIDERS=('streamlabs','streamelements')
 
 
 class Donations:
@@ -60,9 +59,13 @@ class Donations:
         return {'donations': self.public(uid)}
 
     def public(self, uid):
+        with self.store.connection() as db:
+            return self.public_in(db, uid)
+
+    def public_in(self, db, uid):
         result={}
         for source in PROVIDERS:
-            _,config=self.read(uid,source)
+            _,config=self._read(db,uid,source)
             result[source]={k:config[k] for k in ('enabled','unit','squats','currency','channel')}
             result[source]['token_configured']=bool(config['token'])
             result[source]['rate_enabled']=config.get('rate_enabled', True)
@@ -86,6 +89,12 @@ class Donations:
                 self._write(db, uid, source, config)
 
     def save(self, uid, source, values):
+        with self.store.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            self.write_settings(db, uid, source, values)
+            return self.public_in(db, uid)
+
+    def write_settings(self, db, uid, source, values):
         if source not in PROVIDERS:raise ValueError('Unknown donation provider')
         required={'enabled','unit','squats','currency','token','channel','clear_token'}
         if set(values)!=required or type(values['enabled']) is not bool or type(values['clear_token']) is not bool:raise ValueError('Invalid settings')
@@ -97,15 +106,12 @@ class Donations:
             if not isinstance(values[key],str) or len(values[key])>(8192 if key=='token' else 100):raise ValueError('Invalid credential')
         config={k:values[k] for k in ('enabled','unit','squats','currency','token','channel')}
         config['currency']=currency.upper()
-        with self.store.connection() as db:
-            db.execute('BEGIN IMMEDIATE')
-            _,old=self._read(db,uid,source)
-            if 'rate_enabled' in old:
-                config['rate_enabled'] = old['rate_enabled']
-            config['token']='' if values['clear_token'] else values['token'] or old['token']
-            if config['enabled'] and (not config['token'] or source=='streamelements' and not config['channel']):raise ValueError('Provider credentials required')
-            self._write(db, uid, source, config)
-        return self.public(uid)
+        _,old=self._read(db,uid,source)
+        if 'rate_enabled' in old:
+            config['rate_enabled'] = old['rate_enabled']
+        config['token']='' if values['clear_token'] else values['token'] or old['token']
+        if config['enabled'] and (not config['token'] or source=='streamelements' and not config['channel']):raise ValueError('Provider credentials required')
+        self._write(db, uid, source, config)
 
     def receive(self, uid, source, revision, event_id, amount, currency, *, viewer=None):
         if not isinstance(event_id,(str,int)) or not 1<=len(str(event_id))<=200:return False

@@ -1,7 +1,8 @@
+import {publicRanking} from '../../../static/cloud/api.js';
 import {useCallback, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import {ShareLeaderboard} from './ShareLeaderboard.jsx';
 import {useFilterPopup} from './useFilterPopup.js';
-import {ViewerAvatar} from '../ViewerAvatar.jsx';
+import {SupporterAvatar} from './SupporterAvatar.jsx';
 import {RankingCat} from './RankingCat.jsx';
 import {Icon} from './HistoryIcon.jsx';
 import {signedCount} from './wrappedReport.js';
@@ -9,17 +10,6 @@ import {signedCount} from './wrappedReport.js';
 import {rankingFilters, rankingQuery} from './historyQuery.js';
 import {Pagination, usePageTarget} from './Pagination.jsx';
 import {endSearchEdit, updateQuery} from './useConsoleNavigation.js';
-
-export function SupporterAvatar({person:p}) {
-  return <span className="wrapped-avatar">
-    <ViewerAvatar avatar={p.avatar} viewerRef={p.viewer_ref} anonymous={p.anonymous}/>
-    {p.twitch && <svg className="wrapped-twitch" viewBox="0 0 24 24" role="img" aria-label="Twitch">
-      <path fill="white" d="M4 3h17v11l-5 5h-4l-4 4v-4H4z"/>
-      <path fill="#762ee5" d="M7 5h12v8l-4 4h-4l-2 2v-2H7z"/>
-      <path stroke="white" strokeWidth="2" d="M11 8v5m5-5v5"/>
-    </svg>}
-  </span>;
-}
 
 function Crown() {
   return <svg aria-hidden="true" viewBox="0 0 20 16" fill="currentColor">
@@ -87,13 +77,7 @@ export function PublicLeaderboard({endpoint}) {
     window.addEventListener('popstate',restore);
     return ()=>window.removeEventListener('popstate',restore);
   },[]);
-  const load = useCallback(async filters=>{
-    const response = await fetch(endpoint+'?'+new URLSearchParams(filters), {
-      credentials:'omit',cache:'no-store',
-    });
-    if (!response.ok) throw Object.assign(new Error('Unavailable'), {status:response.status});
-    return response.json();
-  },[endpoint]);
+  const load = useCallback(filters => publicRanking(endpoint, filters), [endpoint]);
   return <div className="shell react-console public-board">
     <Leaderboard key={entry} load={load} shared/>
   </div>;

@@ -10,8 +10,10 @@ except ImportError:
     Fernet = None
 if Fernet:
     from squat_capture.cloud.activity import ActivityHistory
+    from squat_capture.cloud.year_in_review import year_in_review
+    from squat_capture.cloud.activity_queries import ActivityQueries
     from squat_capture.cloud.leaderboard import leaderboard
-    from squat_capture.cloud.history import ChannelHistory
+    from squat_capture.cloud.leaderboard_repository import LeaderboardRepository
     from squat_capture.cloud.challenges import Challenges
     from squat_capture.cloud.store import Store
     from squat_capture.cloud.events import REDEMPTION, GIFT, SUBSCRIPTION, RESUBSCRIPTION, CHEER
@@ -24,6 +26,8 @@ class ActivityTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.key = Fernet.generate_key()
         self.store = Store(Path(tmp.name) / 'test.db', self.key)
+        self.boards = LeaderboardRepository(self.store.connection)
+        self.queries = ActivityQueries(self.store.connection)
         self.store.login(dict(user_id='11',login='channel'), {})
         self.rules = dict(self.store.rules('11'), trigger_mode='both', reward_id='plus',
                           reward_reps=2, fries_reward_id='minus', fries_reps=3,
@@ -32,7 +36,7 @@ class ActivityTests(unittest.TestCase):
         self.store.save_rules('11', self.rules)
 
     def read(self, **args):
-        return ActivityHistory(self.store).page('11', **dict(
+        return ActivityHistory(self.queries).page('11', **dict(
             dict(month='', viewer='', filter_by='all', before=None), **args))
 
     def event(self, kind, key, **fields):
@@ -53,7 +57,7 @@ class ActivityTests(unittest.TestCase):
         def avatars(uid, ids):
             profiles.append(ids)
             return {'41':'tiny.png'}
-        added = leaderboard(self.store,'11','added','all','',0,avatars=avatars)
+        added = leaderboard(self.boards,'11','added','all','',0,avatars=avatars)
         self.assertEqual(profiles,[{'41','42'}])
         self.assertEqual([(p['viewer'],p['added']) for p in added['leaders']],
                          [('Cat',18),('Anonymous',10),('Tiny',1)])
@@ -62,7 +66,7 @@ class ActivityTests(unittest.TestCase):
         for person in added['leaders']:
             rows = self.read(viewer_ref=person['viewer_ref'],filter_by='added')['entries']
             self.assertEqual(sum(r['amount'] for r in rows),person['added'])
-        saved, = leaderboard(self.store,'11','forgiven','all','',0)['leaders']
+        saved, = leaderboard(self.boards,'11','forgiven','all','',0)['leaders']
         self.assertEqual((saved['viewer_ref'],saved['forgiven']),(added['leaders'][0]['viewer_ref'],1))
         self.assertEqual(self.store.profile('11')['owed'],balance)
 
@@ -70,13 +74,13 @@ class ActivityTests(unittest.TestCase):
         for i in range(27):
             self.event(GIFT,str(i),user_id=str(i+100),user_name=f'Cat{i:02}',total=1)
         self.event(GIFT,'renamed',user_id='100',user_name='Renamed',total=1)
-        first = leaderboard(self.store,'11','added','all','',0)
-        second = leaderboard(self.store,'11','added','all','',len(first['leaders']))
+        first = leaderboard(self.boards,'11','added','all','',0)
+        second = leaderboard(self.boards,'11','added','all','',len(first['leaders']))
         self.assertEqual((first['total'],len(second['leaders'])),(27,2))
         self.assertEqual(first['leaders'][-1]['rank'],2)
         self.assertEqual([(r['viewer'],r['rank']) for r in second['leaders']],[('Cat25',2),('Cat26',2)])
-        self.assertEqual(leaderboard(self.store,'11','added','all','@cat26',0)['leaders'],second['leaders'][1:])
-        renamed, = leaderboard(self.store,'11','added','all','Cat00',0)['leaders']
+        self.assertEqual(leaderboard(self.boards,'11','added','all','@cat26',0)['leaders'],second['leaders'][1:])
+        renamed, = leaderboard(self.boards,'11','added','all','Cat00',0)['leaders']
         self.assertEqual((renamed['viewer'],renamed['added']),('Renamed',6))
 
     def test_ties_share_rank_and_sort_by_display_name_on_both_boards(self):
@@ -89,10 +93,10 @@ class ActivityTests(unittest.TestCase):
         for metric in ('added','forgiven'):
             for public in (True,False):
                 with self.subTest(metric=metric,public=public):
-                    board = leaderboard(self.store,'11',metric,'all','',0,public=public)
+                    board = leaderboard(self.boards,'11',metric,'all','',0,public=public)
                     self.assertEqual([(p['viewer'],p['rank']) for p in board['leaders']],
                                      [('alpha',1),('Beta',1),('Zoe',1),('Ace',4)])
-                    filtered = leaderboard(self.store,'11',metric,'all','Ace',0,public=public)
+                    filtered = leaderboard(self.boards,'11',metric,'all','Ace',0,public=public)
                     self.assertEqual(filtered['leaders'],board['leaders'][3:])
 
     def test_sets_group_resumed_reps_and_split_automatic_sets(self):
@@ -127,9 +131,9 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(self.read(filter_by='forgiven')['entries'],[])
         self.assertEqual(self.read(viewer='channel')['entries'],[])
         self.assertEqual(self.store.profile('11'),profile)
-        self.assertEqual(ChannelHistory(self.store).history('11',2026)['daily'],{'2026-12-15':13})
+        self.assertEqual(year_in_review(self.store.connection, '11',2026)['daily'],{'2026-12-15':13})
         self.store.login(dict(user_id='22',login='other'), {})
-        self.assertEqual(ActivityHistory(self.store).page('22','','','all',None)['entries'],[])
+        self.assertEqual(ActivityHistory(self.queries).page('22','','','all',None)['entries'],[])
         self.store.delete_account('11')
         with self.store.connection() as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM broadcaster_rep_log').fetchone()[0],0)
@@ -149,7 +153,7 @@ class ActivityTests(unittest.TestCase):
             self.assertTrue(row['split'])
             self.assertEqual(row['reps'],reps)
             self.assertEqual(page['workout']['reps'],reps)
-            self.assertEqual(ChannelHistory(self.store).history('11',int(day[:4]))['daily'][day],reps)
+            self.assertEqual(year_in_review(self.store.connection, '11',int(day[:4]))['daily'][day],reps)
         self.assertEqual(len({row['id'] for row in self.read()['entries']}),2)
 
     def test_mixed_page_ties_keep_daily_summary_and_filter_sets(self):
@@ -195,7 +199,7 @@ class ActivityTests(unittest.TestCase):
             db.execute("UPDATE broadcaster_rep_log SET reps=1 WHERE rowid=(SELECT MAX(rowid) FROM broadcaster_rep_log)")
         self.store = Store(self.store.path,self.key)
         self.assertEqual([r['reps'] for r in self.read()['entries']],[5,5])
-        unknown = ActivityHistory(self.store).page('22','','','all',None,day='2026-12-15')
+        unknown = ActivityHistory(self.queries).page('22','','','all',None,day='2026-12-15')
         self.assertEqual(unknown['workout'],dict(reps=10,sets=0,ungrouped=True))
         self.assertIsNone(unknown['entries'][0]['number'])
         self.assertEqual(unknown['entries'][0]['reps'],10)
@@ -244,9 +248,9 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(entry['details'],dict(before=100,after=50))
         self.assertIsNone(entry['viewer_ref'])
         self.assertIsNone(self.read(viewer='Cat')['audit'])
-        self.assertEqual(leaderboard(self.store,'11','forgiven','all','',0)['total'],0)
+        self.assertEqual(leaderboard(self.boards,'11','forgiven','all','',0)['total'],0)
         self.store.login(dict(user_id='12',login='other'), {})
-        self.assertEqual(ActivityHistory(self.store).page('12','','','all',None)['total'],0)
+        self.assertEqual(ActivityHistory(self.queries).page('12','','','all',None)['total'],0)
         with self.store.connection() as db:
             db.execute("UPDATE users SET owed=67 WHERE id='11'")
         self.assertFalse(self.read()['audit']['balance']['matches'])
@@ -275,7 +279,7 @@ class ActivityTests(unittest.TestCase):
         self.assertTrue(audit['matches'])
         self.assertEqual((audit['added_unknown'],audit['forgiven_unknown'],audit['legacy']),(10,30,32))
         self.assertEqual(self.read(month='2026-01')['audit']['legacy'],0)
-        self.assertNotIn('unattributed',leaderboard(self.store,'11','added','all','',0,public=True))
+        self.assertNotIn('unattributed',leaderboard(self.boards,'11','added','all','',0,public=True))
 
     def test_bits_bundle_with_bonus_preserves_rate_and_provider_time(self):
         from squat_capture.cloud.events import debt_notification
@@ -333,7 +337,7 @@ class ActivityTests(unittest.TestCase):
         def avatars(uid,ids):
             self.assertEqual((uid,ids),('11',{'55','42'}))
             return {'55':'https://static-cdn.jtvnw.net/avatar.png'}
-        rows = ActivityHistory(self.store,avatars).page('11','','','all',None)['entries']
+        rows = ActivityHistory(self.queries,avatars).page('11','','','all',None)['entries']
         self.assertEqual(rows[0]['reward_kind'],'fries')
         self.assertNotIn('avatar',rows[1])
         self.assertTrue(rows[1]['anonymous'])
@@ -363,9 +367,9 @@ class ActivityTests(unittest.TestCase):
         def avatars(uid,keys):
             calls.append(keys)
             return {'123':'id.png','login:old_cat':'login.png','login:fries':'fries.png'}
-        baseline = leaderboard(self.store,'11','added','all','',0)['leaders']
-        private = leaderboard(self.store,'11','added','all','',0,avatars=avatars)['leaders']
-        public = leaderboard(self.store,'11','added','all','',0,avatars=avatars,public=True)['leaders']
+        baseline = leaderboard(self.boards,'11','added','all','',0)['leaders']
+        private = leaderboard(self.boards,'11','added','all','',0,avatars=avatars)['leaders']
+        public = leaderboard(self.boards,'11','added','all','',0,avatars=avatars,public=True)['leaders']
         self.assertEqual(calls,[{'123','login:old_cat','login:missing'}]*2)
         self.assertEqual([(p['viewer_ref'],p['rank'],p['added']) for p in private],
                          [(p['viewer_ref'],p['rank'],p['added']) for p in baseline])
@@ -375,7 +379,7 @@ class ActivityTests(unittest.TestCase):
         self.assertTrue(all(p['twitch']==('avatar' in p) for p in public))
         self.assertNotIn('login:',str(public))
         self.assertNotIn('viewer_ref',str(public))
-        rows = ActivityHistory(self.store,avatars).page('11','','','all',None)['entries']
+        rows = ActivityHistory(self.queries,avatars).page('11','','','all',None)['entries']
         self.assertEqual(calls[-1],{'123','login:old_cat','login:missing','login:fries'})
         self.assertEqual({p['source']:p['avatar'] for p in rows if 'avatar' in p},
                          {'manual-leaderboard-resub':'id.png','manual-prime-sub':'login.png',
@@ -400,7 +404,7 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(len(self.read(viewer_ref=ref,filter_by='subs')['entries']),1)
         self.store.login(dict(user_id='22',login='other'), {})
         self.store.receive_event('22',GIFT,'gift',dict(broadcaster_user_id='22',user_id='55',user_name='NewName',total=1))
-        self.assertEqual(ActivityHistory(self.store).page('22','','','all',None,viewer_ref=ref)['entries'],[])
+        self.assertEqual(ActivityHistory(self.queries).page('22','','','all',None,viewer_ref=ref)['entries'],[])
         with self.assertRaises(ValueError):
             self.read(viewer_ref='bad')
 

@@ -1,6 +1,6 @@
 import copy from '../resourceProvider/CloudConsole.js';
 import {showDonations} from '../../../static/cloud/resourceProvider/rewardRules.js';
-import {Activity, useEffect, useState} from 'react';
+import {Activity, lazy, Suspense, useEffect, useState} from 'react';
 import {cloudLinks, consoleSectionHref, wrappedSection, leaderboardSection, liveSettingsAnchor, dailyLimitAnchor, revealCloudSettings, isOfflinePreview} from '../navigation.js';
 import {ConsoleView} from './ConsoleView.jsx';
 import {ConsoleTopbar} from './ConsoleTopbar.jsx';
@@ -8,13 +8,15 @@ import {useConsoleNavigation} from './useConsoleNavigation.js';
 import {useCloudConsole} from './useCloudConsole.js';
 import {cloudConsoleData, cloudQueueAction, channelRewardRules} from './cloudConsoleData.js';
 import {DailyRepLimit} from './DailyRepLimit.jsx';
-import {ViewerRewards, useRewardEditor} from './ViewerRewards.jsx';
+import {ViewerRewards} from './ViewerRewards.jsx';
+import {useRewardEditor} from '../features/rewardRules/useRewardEditor.js';
 import {FirstSquatDemo} from './FirstSquatDemo.jsx';
-import {StreamlabsSetup} from './StreamlabsSetup.jsx';
 import {InteractionChallenges} from './InteractionChallenges.jsx';
 import {SetupGuide} from './SetupGuide.jsx';
 import {setupProgress} from './setupProgress.js';
-import {HistoryPage} from './ActivityHistory.jsx';
+const HistoryPage = lazy(() => import('./ActivityHistory.jsx').then(m => ({default:m.HistoryPage})));
+
+const StreamlabsSetup = lazy(() => import('./StreamlabsSetup.jsx').then(m => ({default:m.StreamlabsSetup})));
 
 const {sections} = copy;
 const showInteractiveChallenges = false;
@@ -33,7 +35,7 @@ export function CloudConsole() {
   }, [overlayCopyStatus]);
   const accountId = snapshot?.user.id;
   const rewardEditor = useRewardEditor(channelRewardRules(snapshot?.rules, showDonations ? snapshot?.donations : undefined),
-    busy, error, amounts => mutate('/api/reward-rates', {amounts}));
+    snapshot?.rules_revision, busy, error, payload => mutate('/api/reward-rates', payload));
   useEffect(() => {
     if (!accountId || focus || page === 'integrations') return;
     const anchor = page === 'settings' ? liveSettingsAnchor : location.hash;
@@ -104,9 +106,11 @@ export function CloudConsole() {
         completed={demoCompleted} onComplete={finishDemo} onSetup={startSetup}/>}
       change={(_kind, fields) => mutate(...cloudQueueAction(snapshot.challenge, fields, crypto.randomUUID()))}/>
     </Activity>
+    <Suspense fallback={<p role="status">{copy.loadingStatus}</p>}>
     {inHistory && <HistoryPage key={accountId+':'+entry} login={snapshot.user.login} avatar={snapshot.user.avatar_url}
       page={page} navigate={navigate}
       loadActivity={loadActivity} loadHistory={loadHistory} loadLeaderboard={loadLeaderboard} shareLeaderboard={shareLeaderboard}/>}
     {page === 'integrations' && <StreamlabsSetup key={accountId} snapshot={snapshot} busy={busy} mutate={mutate} error={error}/>}
+    </Suspense>
   </div>;
 }

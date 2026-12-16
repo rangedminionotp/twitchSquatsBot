@@ -5,6 +5,7 @@
 <link rel="stylesheet" href="/static/control/css/components.css">
 <link rel="stylesheet" href="/static/control/css/layout.css">
 <link rel="stylesheet" href="/assets/cloud.css">
+<link rel="stylesheet" href="/assets/rewardRules.css">
 <script type="module" src="/assets/cloud.js"></script><script type="module" src="/assets/react/app.js"></script></head>
 <body class="account-settings-shell">
 <div id="account-topbar-root" class="shell react-console"></div>
@@ -89,18 +90,26 @@
 </div>
   </section>
   <section class="account-panel" id="reward-rules" data-account-panel="reward-rules" aria-label="{{rulesNav}}" hidden>
+  <template id="legacyRewardFields">
   <div class="account-row account-mode-row">
     <h1>{{rulesNav}}</h1>
-    <div class="account-mode-switch" role="group" aria-label="{{modeLabel}}">
-      <button type="button" data-rule-mode="paid" aria-pressed="false">{{paidModeLabel}}</button>
-      <button type="button" data-rule-mode="points" aria-pressed="false">{{pointsModeLabel}}</button>
-      <button type="button" data-rule-mode="both" aria-pressed="false">{{bothModeLabel}}</button>
+    <div class="account-controls">
+      <button id="discardRules" type="button" aria-label="{{discardChangesButton}}" title="{{discardChangesButton}}" hidden>
+        <svg class="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 .6 6"/></svg>
+        <span>{{discardChangesButton}}</span>
+      </button>
+      <button id="saveRules" type="submit" form="rules" title="{{rulesApplyNote}}" disabled>{{saveChangesButton}}</button>
     </div>
+    <p id="rulesMessage" role="status"></p>
   </div>
   <aside class="rule-preview" id="previewCard" aria-label="{{previewTitle}}">
     <div class="preview-heading"><h2>{{previewTitle}}</h2><span>{{simulatedEvent}}</span></div>
     <div class="preview-body">
       <div class="preview-cat" id="previewCat" aria-hidden="true"></div>
+      <output for="previewKind previewQuantity" aria-live="polite" aria-atomic="true">
+        <strong id="previewTotal"></strong>
+        <span id="previewDetail"></span>
+      </output>
       <div class="preview-controls">
         <label>{{viewerActionLabel}}
           <select id="previewKind" aria-label="{{previewEvent}}">
@@ -115,20 +124,12 @@
           <input id="previewQuantity" type="number" min="1" max="1000000" step="1" value="5" required aria-label="{{previewQuantity}}">
         </label>
       </div>
-      <output for="previewKind previewQuantity" aria-live="polite" aria-atomic="true">
-        <strong id="previewTotal"></strong>
-        <span id="previewDetail"></span>
-      </output>
     </div>
   </aside>
-<form id="rules" data-missing-fries="{{missingFriesLabel}}" data-missing-points="{{missingPointsLabel}}" data-saved="{{rulesSavedLabel}}" data-pending="{{rulesPending}}" data-note="{{rulesApplyNote}}">
-  <select id="triggerMode" hidden>
-    <option value="paid">{{paidModeLabel}}</option>
-    <option value="points">{{pointsModeLabel}}</option>
-    <option value="both">{{bothModeLabel}}</option>
-  </select>
+<form id="rules" data-missing-fries="{{missingFriesLabel}}" data-missing-points="{{missingPointsLabel}}" data-saved="{{rulesSavedLabel}}" data-pending="{{rulesPending}}">
   <div id="paidRuleFields" class="account-block rule-card">
     <h2>{{paidModeLabel}}</h2>
+    <div class="rule-columns" aria-hidden="true"><span>{{viewerActionLabel}}</span><span>{{quantityLabel}}</span><span>{{squatsLabel}}</span><span>{{activeLabel}}</span></div>
     <div class="account-trigger">
       <label for="subEnabled"><svg class="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/></svg>{{subscriptionLabel}}</label>
       <input id="subUnit" type="number" min="1" max="100000" aria-label="{{subscriptionLabel}} · {{everyLabel}}" required>
@@ -158,8 +159,14 @@
     <div id="tipRules"></div>
   </div>
   <div class="account-block rule-card">
-  <h2>{{pointsModeLabel}}</h2>
-  <p id="legacyRulesNotice" hidden>{{legacyRulesNotice}}</p>
+  <div class="account-row">
+    <h2>{{pointsModeLabel}}</h2>
+    <button type="button" class="account-text-button" id="manageLinks" aria-controls="linkedRewards" aria-expanded="false">
+      <svg class="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9.5 14.5l5-5M7 11l-2 2a4.95 4.95 0 0 0 7 7l3-3a5 5 0 0 0 0-7M17 13l2-2a4.95 4.95 0 0 0-7-7L9 7a5 5 0 0 0 0 7"/></svg>{{linkedRewardsLabel}}
+    </button>
+  </div>
+  <p id="legacyRulesNotice" hidden>{{legacyRulesNotice}} <button type="submit" id="migrateRules" hidden>{{saveRulesButton}}</button></p>
+  <div class="rule-columns" aria-hidden="true"><span>{{viewerActionLabel}}</span><span>{{quantityLabel}}</span><span>{{squatsLabel}}</span><span>{{activeLabel}}</span></div>
   <div id="pointsRuleFields">
     <div class="account-trigger">
       <button type="button" class="reward-name" aria-controls="linkedRewards" title="{{chooseRewardLabel}}">
@@ -180,8 +187,7 @@
       <input type="checkbox" role="switch" data-rule-switch="fries_enabled" id="friesEnabled" aria-labelledby="friesRewardName" aria-controls="friesUnit friesReps">
     </div>
   </div>
-  <details id="linkedRewards">
-    <summary>{{linkedRewardsLabel}}</summary>
+  <div id="linkedRewards" hidden>
   <div id="rewardAccess" hidden>
     <p id="rewardStatus" role="status" data-disabled="{{eventsDisabled}}" data-authorize="{{rewardPermissionHelp}}"
        data-reconnect="{{rewardReconnectHelp}}" data-ineligible="{{rewardEligibilityHelp}}" data-limited="{{rewardRateHelp}}"
@@ -197,34 +203,47 @@
       <label for="friesPicker">{{friesPickerLabel}}</label><select id="friesPicker" disabled><option value="">{{rewardPlaceholder}}</option></select>
       <details><summary>{{manualRewardLabel}}</summary><label for="friesRewardId">{{friesRewardIdLabel}}</label><input id="friesRewardId" maxlength="100"></details>
     </div>
-  </details>
   </div>
-  <div id="bonusGroup" class="rule-disclosure">
-    <details id="bonusPanel">
-      <summary>{{bonusTitle}} <span class="account-binding-name">· <span id="bonusCount">0</span></span></summary>
-      <div id="bonusRules"></div>
-      <p id="noBonuses" class="account-muted">{{bonusEmpty}}</p>
+  <div id="rewardDailyLimitGroup">
+    <div class="limit-copy">
+      <label for="rewardDailyLimit">{{rewardDailyLimitLabel}}</label>
+      <button type="button" id="limitInfo" aria-label="{{limitInfoLabel}}" aria-describedby="rewardDailyLimitHelp">
+        <svg class="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>
+      </button>
+      <div id="rewardDailyLimitHelp" role="tooltip">{{rewardDailyLimitHelp}} {{countingHelp}}</div>
+      <span class="account-muted">{{sharedLimitTitle}}</span>
+    </div>
+    <input id="rewardDailyLimit" type="number" min="0" max="100000" aria-describedby="rewardDailyLimitHelp" required>
+  </div>
+  <button id="chooseExtraRewards" type="button" hidden>{{chooseExtraRewardsButton}}</button>
+  </div>
+  <div id="bonusGroup" class="account-block rule-card">
+    <div class="account-row">
+      <h2>{{bonusTitle}}</h2>
       <button type="button" class="account-text-button" id="addBonus" disabled>{{addBonusButton}}</button>
-    </details>
-  </div>
-  <details id="rewardDailyLimitGroup" class="rule-disclosure">
-    <summary>{{sharedLimitTitle}} <span class="account-binding-name" id="rewardLimitSummary" data-unlimited="{{unlimitedLabel}}" data-per-viewer="{{perViewerLabel}}"></span></summary>
-    <div class="account-rule-fields">
-      <label for="rewardDailyLimit">{{rewardDailyLimitLabel}}</label><input id="rewardDailyLimit" type="number" min="0" max="100000" aria-describedby="rewardDailyLimitHelp" required>
     </div>
-    <p id="rewardDailyLimitHelp">{{rewardDailyLimitHelp}}</p>
-    <p class="account-muted">{{countingHelp}}</p>
-  </details>
-  <div class="account-row account-rules-actions">
-    <p id="rulesMessage" role="status">{{rulesApplyNote}}</p>
-    <div class="account-controls">
-      <button id="discardRules" type="button" hidden>{{discardChangesButton}}</button>
-      <button id="chooseExtraRewards" type="button" hidden>{{chooseExtraRewardsButton}}</button>
-      <button id="saveRules" type="submit" disabled>{{saveChangesButton}}</button>
-    </div>
+    <template id="bonusLine">
+      <div class="bonus-line">
+        <span class="bonus-event"></span>
+        <strong></strong>
+        <button type="button" class="edit-bonus">
+          <svg class="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5 4 4M4 16 17 3a2.83 2.83 0 0 1 4 4L8 20l-5 1z"/></svg>
+        </button>
+      </div>
+    </template>
+    <div id="bonusRules"></div>
+    <p id="noBonuses" class="account-muted">{{bonusEmpty}}</p>
   </div>
+  <label class="rule-source">{{modeLabel}}
+    <select id="triggerMode">
+      <option value="paid">{{paidModeLabel}}</option>
+      <option value="points">{{pointsModeLabel}}</option>
+      <option value="both">{{bothModeLabel}}</option>
+    </select>
+  </label>
   <a id="listenerSetup" href="/dashboard/settings/live-events" hidden>{{listenerSetupLabel}}</a>
 </form>
+  </template>
   </section>
   <section class="account-panel" id="donation-integrations" data-account-panel="donations" aria-label="{{donationsNav}}" hidden>
 <h1>{{donationTitle}}</h1>

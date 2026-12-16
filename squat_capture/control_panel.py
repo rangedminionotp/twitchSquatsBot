@@ -13,6 +13,17 @@ OVERLAY_HTML = render_view(STATIC_ROOT / "overlay/index.html")
 REFRESH_HTML = render_view(STATIC_ROOT / "overlay/refresh.html")
 
 
+def react_asset(path, entry):
+    """Serve only the entry and Vite's flat, content-hashed JS chunks."""
+    if path == REACT_URL:
+        return entry if entry.is_file() else None
+    match = re.fullmatch(r'/assets/react/chunks/([A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}\.js)', path)
+    if not match:
+        return None
+    chunk = entry.parent / 'chunks' / match[1]
+    return chunk if entry.is_file() and chunk.is_file() else None
+
+
 def react_page(html, *, surface=''):
     """Keep the working legacy page available on checkouts without a JS build."""
     if not REACT_ENTRY.is_file():

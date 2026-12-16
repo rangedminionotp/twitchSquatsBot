@@ -1,20 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-
-async function request(path, payload, csrf) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6000);
-  try {
-    const response = await fetch(path, {cache:'no-store', signal:controller.signal, ...(payload !== undefined && {
-      method:'POST', headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},
-      body:JSON.stringify(payload),
-    })});
-    const data = await response.json();
-    if (!response.ok) throw Object.assign(new Error(data.error || 'Request failed'), {status:response.status});
-    return data;
-  } finally {
-    clearTimeout(timer);
-  }
-}
+import {request} from '../../../static/cloud/api.js';
 
 export function useCloudConsole(includeOverlay = false) {
   const [snapshot, setSnapshot] = useState(null);
@@ -54,10 +39,14 @@ export function useCloudConsole(includeOverlay = false) {
     try {
       const data = await request(path, payload, snapshot.csrf);
       if (path === '/api/logout') location.assign('/');
-      else await refresh();
+      else {
+        if (data.rules_revision) setSnapshot(current => current && {...current,
+          rules:data.rules, donations:data.donations, rules_revision:data.rules_revision});
+        await refresh();
+      }
       return data;
     } catch (failure) {
-      if (failure.status === 401 || failure.status === 403) await refresh();
+      if (failure.status === 401 || failure.status === 403 || failure.code === 'rules_conflict') await refresh();
       setError(failure.message);
     } finally {
       pending.current = false;

@@ -5,7 +5,7 @@ from urllib.parse import parse_qs
 
 from squat_capture.camera_feed import CameraFeedSignaling, TOKEN_PATTERN
 from squat_capture.cloud.http_safety import RateLimiter
-from squat_capture.cloud.store import digest
+from squat_capture.cloud.token_hash import digest
 
 
 class CloudCameraFeed:

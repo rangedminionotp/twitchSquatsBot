@@ -1,0 +1,225 @@
+.account-mode-row { margin-bottom:20px; }
+.account-mode-row .account-controls { gap:8px; margin-left:auto; }
+.account-mode-row button, #rules #chooseExtraRewards, #rules #migrateRules {
+  margin:0; padding:9px 16px; font-size:14px; font-weight:650; color:#21182d; border-radius:8px;
+}
+#discardRules svg { display:none; }
+.account-mode-row #discardRules, #saveRules:disabled {
+  background:#242329; border-color:#413f49; color:var(--account-muted); opacity:1;
+}
+#discardRules:hover { color:white; }
+#saveRules:enabled:hover { background:#e1cfff; }
+#rulesMessage { margin:0; font-size:13px; flex-basis:100%; }
+.rule-preview {
+  align-self:start;
+  padding:18px;
+  background:linear-gradient(130deg,#272231,#211c2a);
+  border:1px solid #574961;
+  border-radius:13px;
+  margin:0 0 18px;
+}
+.preview-heading, .preview-body { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.preview-heading h2 { margin:0; font-size:17px; }
+.preview-heading span {
+  font-size:12px; color:#e6dcf5; border-radius:8px; padding:3px 9px;
+  background:#d3afff1a; border:1px solid #d3afff30;
+}
+.preview-body { margin-top:12px; }
+.preview-cat { width:76px; flex:none; image-rendering:pixelated; background-repeat:no-repeat; }
+.preview-controls { display:grid; grid-template-columns:minmax(0,1fr) 78px; gap:12px; width:min(100%,280px); }
+.preview-controls label { display:grid; min-width:0; margin:0; gap:6px; color:#e1dce7; font-size:13px; }
+.preview-controls :is(input,select) { margin:0; padding-block:6px; height:37px; border-radius:7px; font-size:14px; width:100%; min-width:0; }
+.preview-controls input { font-variant-numeric:tabular-nums; }
+.rule-preview output {
+  display:grid; text-align:center; gap:4px; font-size:13px; color:var(--account-muted);
+  font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+}
+#previewTotal { font-size:24px; letter-spacing:-.035em; color:#ddc0ff; line-height:1.2; }
+#previewTotal[data-negative=true] { color:#ffda85; }
+@media (min-width:1100px) {
+  .account-layout:has(#reward-rules:not([hidden])) {
+    column-gap:max(32px, (100% - var(--nav-width) - var(--content-width) - var(--preview-width) - 20px) / 2);
+  }
+  #reward-rules {
+    display:grid;
+    max-width:none;
+    grid-template-columns:minmax(0,var(--content-width)) var(--preview-width);
+    column-gap:20px;
+  }
+  #rules, .account-mode-row { grid-column:1; min-width:0; }
+  .rule-preview {
+    grid-column:2; grid-row:2;
+    position:sticky; top:88px; margin:0;
+  }
+  .preview-body { flex-direction:column; margin-top:18px; gap:12px; }
+  .preview-cat { width:128px; }
+  .preview-controls { padding-top:16px; margin-top:7px; border-top:1px solid #ffffff38; width:100%; }
+  .rule-preview output { min-height:59px; align-content:center; width:100%; }
+  #previewTotal { font-size:30px; }
+}
+#rules {
+  --rule-grid:minmax(0,1.15fr) minmax(165px,1fr) minmax(76px,.67fr) 46px;
+  --rule-gap:12px;
+  --rule-field:72px;
+  --rule-line:#383640;
+}
+#rules .rule-card {
+  margin:0 0 18px; padding:15px 20px 7px;
+  background:#1c1b21; border:1px solid #46444e; border-radius:12px;
+}
+#rules .rule-card h2 { margin:0; font-size:17px; letter-spacing:-.015em; }
+#rules .account-text-button, #rules .edit-bonus, #rules #limitInfo {
+  display:inline-flex; align-items:center; gap:8px; margin:0;
+  font-size:13px; font-weight:600; border:0; background:transparent; color:var(--accent);
+}
+#rules .account-text-button:hover, #rules .edit-bonus:hover, #rules #manageLinks[aria-expanded=true] { color:white; }
+#rules .account-text-button svg, #rules #limitInfo svg { width:17px; height:17px; color:inherit; }
+.account-trigger, .rule-columns, .bonus-line {
+  display:grid;
+  grid-template-columns:var(--rule-grid);
+  align-items:center;
+  gap:var(--rule-gap);
+  font-size:14px;
+}
+.account-trigger, .bonus-line {
+  border-top:1px solid var(--rule-line);
+  min-height:51px;
+  padding:6px 0;
+}
+.rule-columns { padding:12px 0 9px; color:var(--account-muted); font-size:12px; font-weight:600; }
+.rule-columns :nth-child(3) { width:var(--rule-field); text-align:center; }
+.rule-columns :last-child, #rules [role=switch] { justify-self:center; }
+.account-trigger label, .rule-amount {
+  margin:0; display:flex; align-items:center; gap:10px;
+  font-weight:650; font-variant-numeric:tabular-nums;
+}
+.account-trigger label[for] { cursor:pointer; overflow-wrap:anywhere; }
+.account-trigger .reward-rule-icon { width:19px; height:19px; color:var(--accent); }
+.account-trigger .rule-unit { color:#d7d4df; font-size:13px; font-weight:400; flex-wrap:wrap; gap:3px 10px; }
+.rule-amount { color:var(--accent); }
+#rules .account-trigger .rule-amount, #rules .rule-unit input, #rewardDailyLimitGroup input {
+  width:var(--rule-field); min-width:0; margin:0; padding:0 3px;
+  height:34px; border:1px solid #55515e; border-radius:7px;
+  background:#16151b; text-align:center; color:inherit;
+  font-size:14px; font-variant-numeric:tabular-nums;
+}
+#rules .account-trigger .rule-amount { color:var(--accent); gap:0; justify-content:center; cursor:text; }
+#rules .account-fries .rule-amount { color:#ffcf72; }
+#rules .rule-unit input { color:#faf7fd; }
+#rules .account-trigger .rule-amount input {
+  margin:0; padding:0; width:var(--digits); min-width:0; height:100%;
+  background:transparent; border:0; color:inherit; outline:0; font-weight:inherit;
+}
+#rules input[type=number] { appearance:textfield; }
+#rules input::-webkit-inner-spin-button, #rules input::-webkit-outer-spin-button { appearance:none; margin:0; }
+#rules :is(.rule-amount,.rule-unit input,#rewardDailyLimit):hover { border-color:#9485ab; }
+#rules .account-trigger .rule-amount:focus-within { outline:2px solid var(--accent); outline-offset:2px; }
+#rules .rule-amount:has(:user-invalid), #rules input:user-invalid { border-color:#ff8695; }
+.account-trigger:has([role=switch]:not(:checked)) :is(.rule-unit,.rule-amount,.reward-rule-icon),
+.bonus-line:has([role=switch]:not(:checked)) :is(.bonus-event,strong) { opacity:.52; }
+#rules :where(details) { border:0; margin:0; padding:0; }
+#rules .reward-name {
+  display:flex; align-items:center; max-width:100%; width:fit-content;
+  margin:0; padding:5px 0; border:0; background:transparent;
+  color:inherit; text-align:left; font-weight:650; gap:10px;
+}
+.reward-name span:first-child { flex:none; width:19px; text-align:center; font-size:16px; }
+.reward-name span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#rules .reward-name:hover { color:var(--accent); }
+#linkedRewards {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));
+  gap:14px; padding:14px; margin:6px 0 14px; background:#16151b; border-radius:9px;
+}
+#rewardAccess { grid-column:1/-1; font-size:13px; }
+.reward-binding { min-width:0; font-size:13px; }
+.reward-binding label { margin:0 0 6px; }
+.reward-binding select { width:100%; margin-bottom:8px; }
+.reward-binding summary { color:var(--account-muted); font-weight:500; }
+.reward-binding details[open] summary { margin-bottom:8px; }
+.reward-binding input { width:100%; }
+.tip-name { display:flex; align-items:center; flex-wrap:wrap; gap:0 9px; }
+#rules .tip-connect { font-size:12px; color:var(--accent); text-decoration:none; }
+#rules .tip-connect:hover { text-decoration:underline; }
+#rewardDailyLimitGroup {
+  display:flex; align-items:center; justify-content:space-between;
+  gap:10px; padding:12px 4px 7px 0; margin-top:4px; border-top:1px solid #514d59;
+}
+.limit-copy { position:relative; display:flex; flex-wrap:wrap; align-items:center; }
+.limit-copy label { font-size:14px; font-weight:650; margin:0; }
+.limit-copy .account-muted { flex-basis:100%; }
+#rules #limitInfo { padding:4px 6px; }
+#rewardDailyLimitHelp {
+  position:absolute; z-index:2; bottom:calc(100% + 6px); left:0;
+  padding:12px 14px; background:#302a3b; border:1px solid #685977; border-radius:9px;
+  font-size:13px; font-weight:400; box-shadow:0 5px 20px #0006; width:min(340px,75vw);
+}
+#limitInfo:not(:hover,:focus) + #rewardDailyLimitHelp { display:none; }
+#rules #chooseExtraRewards { margin:6px 0; }
+#bonusRules { margin-top:12px; }
+.bonus-line { grid-template-columns:minmax(0,1.5fr) minmax(90px,.8fr) .25fr 46px; font-weight:650; }
+.bonus-event { overflow-wrap:anywhere; word-spacing:1px; }
+.bonus-line strong { color:var(--accent); font-variant-numeric:tabular-nums; }
+#rules .edit-bonus { padding:7px; justify-self:center; }
+#rules .edit-bonus[aria-expanded=true], #rules .edit-bonus:hover { background:#d1b6ff15; }
+.bonus-editor {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px;
+  margin:0 0 8px; padding:12px; background:#15141a; border-radius:9px; font-size:14px;
+}
+.bonus-editor label { margin:0; display:inline-flex; align-items:center; gap:6px; }
+.bonus-editor input[type=number], .bonus-editor select { margin:0; padding-block:7px; min-width:0; }
+.bonus-editor input[type=number] { width:5rem; color:inherit; }
+.bonus-editor output { flex:1 1 65%; color:var(--account-muted); font-size:13px; }
+#rules .bonus-editor button { color:#ffacb3; margin-left:auto; }
+#rules .rule-source { display:flex; align-items:center; gap:10px; font-size:13px; color:var(--account-muted); margin:0 0 12px; }
+.rule-source select { padding-block:6px; }
+@media (max-width:600px) {
+  .account-mode-row { margin-bottom:14px; }
+  .account-mode-row h1 { font-size:clamp(19px,6vw,24px); }
+  .account-mode-row button { padding:8px; font-size:13px; }
+  #discardRules span { display:none; }
+  #discardRules svg { display:block; width:18px; height:18px; }
+  .account-mode-row.account-row, .account-mode-row .account-controls { gap:6px; }
+  .rule-preview { padding:14px; }
+  .preview-body { display:grid; grid-template-columns:auto 1fr; }
+  .preview-cat { width:70px; }
+  .preview-controls { grid-column:1/-1; width:100%; }
+  #rules { --rule-grid:minmax(0,1fr) 58px 58px 38px; --rule-gap:6px; --rule-field:58px; }
+  #rules .rule-card { padding:12px 10px 5px; }
+  .account-trigger, .bonus-line { font-size:13px; }
+  .account-trigger :is(label,.rule-unit), #rules .reward-name { gap:4px; }
+  .rule-columns :nth-child(2) { text-align:center; }
+  .account-trigger .rule-unit span { display:none; }
+  .bonus-line { grid-template-columns:minmax(0,1fr) auto 34px 38px; }
+  .bonus-editor select { width:100%; }
+  .bonus-editor output { flex-basis:100%; }
+  .tip-name .tip-connect { margin-left:23px; }
+  #rules .account-trigger .rule-amount { font-size:12px; padding-inline:1px; }
+  #rules .account-trigger .rule-amount input { font-size:inherit; }
+}
+.account-page #rules input[role=switch] {
+  appearance:none;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  width:36px;
+  height:21px;
+  padding:3px;
+  margin:0;
+  border:0;
+  border-radius:16px;
+  background:#56515e;
+  color:#eeeaf4;
+}
+#rules input[role=switch]::before {
+  content:"";
+  width:15px;
+  height:15px;
+  background:currentColor;
+  border-radius:50%;
+}
+.account-page #rules input[role=switch]:checked { background:var(--accent); color:#282031; }
+#rules input[role=switch]:checked::before { margin-inline-start:auto; }
+@media (forced-colors:active) {
+  .account-page #rules input[role=switch] { appearance:auto; }
+  #rules input[role=switch]::before { display:none; }
+}

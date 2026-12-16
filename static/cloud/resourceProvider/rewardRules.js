@@ -8,15 +8,16 @@ export default {
   number,
   unit(kind, value) {
     if (kind === 'bits' || kind === 'bits_bundle') return 'Bits';
-    const noun = {gift:'gift sub', sub:'sub', reward:'redeem', fries:'redeem'}[kind];
+    const noun = {gift:'gift sub', sub:'sub', reward:'redemption', fries:'redemption'}[kind];
     return Number(value) === 1 ? noun : noun + 's';
   },
   tipName: source => providers[source] + ' tips',
-  bonusSummary(kind, unit, reps, currency) {
+  bonusEvent(kind, unit, currency) {
     const event = currency ? '💵 ' + number(unit) + ' ' + currency + ' · ' + providers[kind]
       : (kind === 'gift' ? '🎁 ' : '💎 ') + number(unit) + ' ' + this.unit(kind, unit);
-    return event + ' → +' + number(reps) + ' bonus';
+    return event + ' at once';
   },
+  editLabel: 'Edit bonus',
   every: 'Every',
   bonus: 'bonus',
   eventLabel: 'Bonus event',
@@ -31,7 +32,7 @@ export default {
   previewOff: 'Rule off',
   previewLimit: 'Daily redemption limit applied',
   previewInvalid: 'Check the rule values',
-  previewQuantity: 'Enter a valid quantity',
+  invalidQuantity: 'Enter a valid quantity',
   previewBreakdown: (base, bonus) => `${number(base)} base + ${number(bonus)} bonus`,
   previewTip: kind => `＄ ${providers[kind]}`,
   previewResult: total => `${total < 0 ? '−' : total > 0 ? '+' : ''}${number(Math.abs(total))} ${Math.abs(total) === 1 ? 'squat' : 'squats'}`,
@@ -39,6 +40,6 @@ export default {
   preview(kind, unit, currency, {base, bonus, total}) {
     const action = kind === 'gift' ? `${number(unit)} gift sub${unit === 1 ? '' : 's'}`
       : kind === 'bits' ? `${number(unit)} Bits` : `${number(unit)} ${currency} tip`;
-    return `${action} at once → ${number(total)} squat${total === 1 ? '' : 's'} (${number(base)} + ${number(bonus)} bonus)`;
+    return `${action} at once · ${number(total)} squat${total === 1 ? '' : 's'} (${number(base)} + ${number(bonus)} bonus)`;
   },
 };

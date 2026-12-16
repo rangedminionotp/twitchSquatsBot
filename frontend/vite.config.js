@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {localBackendProxy} from './devProxy.js';
 
 export default defineConfig({
+  base: './',
   plugins: [react()],
   server: {
     host: '127.0.0.1',
@@ -13,7 +14,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: 'src/main.jsx',
-      output: {entryFileNames: 'app.js', inlineDynamicImports: true},
+      output: {entryFileNames: 'app.js', chunkFileNames: 'chunks/[name]-[hash].js'},
     },
   },
 });

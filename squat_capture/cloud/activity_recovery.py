@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from squat_capture.cloud.activity import LABELS
+from squat_capture.cloud.activity_labels import LABELS
 from squat_capture.cloud.backup import backup
 from squat_capture.cloud.events import REDEMPTION
 from squat_capture.cloud.subscription_rules import RESUBSCRIPTION, SUBSCRIPTION

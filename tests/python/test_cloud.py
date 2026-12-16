@@ -17,11 +17,11 @@ except ImportError:
     Fernet = None
 
 if Fernet:
+    from squat_capture.cloud.year_in_review import year_in_review
     from squat_capture.cloud.store import Store, digest
     from squat_capture.cloud.server import Settings, make_handler, ThreadingHTTPServer
     from squat_capture.cloud.oauth import TwitchOAuth
     from squat_capture.cloud.twitch_data import TwitchData
-    from squat_capture.cloud.history import ChannelHistory
     from squat_capture.cloud.community import Community
 
 
@@ -247,7 +247,7 @@ class CloudTests(unittest.TestCase):
             'broadcaster_user_id':'11','user_id':'33333','user_name':'Cat','is_gift':False})
         avatars = Mock(return_value={'33333':'https://example.com/cat.png'})
         year = datetime.now(timezone.utc).year
-        leader, = ChannelHistory(self.store).history('11',year,avatars=avatars)['leaders']
+        leader, = year_in_review(self.store.connection, '11',year,avatars=avatars)['leaders']
         avatars.assert_called_once_with('11',{'33333'})
         self.assertEqual((leader['viewer'], leader['added']), ('Cat', 5))
         self.assertTrue(leader['twitch'])
@@ -309,7 +309,7 @@ class CloudTests(unittest.TestCase):
         self.assertNotIn('public_registration', data)
         self.assertEqual(self.call('/api/owed', 'POST', friend, {'owed':7})[0], 200)
         rules = dict(reward_id='friend',reward_reps=1,sub_reps=3,gift_reps=5,bits_unit=100,bits_reps=1)
-        self.assertEqual(self.call('/api/rules', 'POST', friend, rules)[0], 200)
+        self.assertEqual(self.reward_post('/api/rules', friend, rules)[0], 200)
         self.assertEqual(self.store.rules('11')['reward_id'], '')
         self.assertEqual(self.store.rules('33')['reward_id'], 'friend')
         self.assertEqual(self.call('/api/overlay/rotate', 'POST', friend, {})[0], 200)
@@ -420,13 +420,64 @@ class CloudTests(unittest.TestCase):
         self.assertEqual((self.store.profile('11')['owed'], self.store.profile('11')['lifetime']), (42, 0))
         self.assertFalse(self.store.queue('11'))
 
+    def reward_post(self, path, token, values, headers=None):
+        revision = json.loads(self.call('/api/me', token=token)[1])['rules_revision']
+        return self.call(path, 'POST', token, dict(values, rules_revision=revision), headers)
+
+    def test_stale_reward_edit_cannot_overwrite_quick_changes(self):
+        self.store.save_rules('11', {**self.store.rules('11'), 'gift_reps': 3})
+        initial = json.loads(self.call('/api/me', token=self.a)[1])
+        revision = initial['rules_revision']
+        quick = {'amounts': {'gift_reps': 5}, 'rules_revision': revision}
+        self.assertEqual(self.call('/api/reward-rates', 'POST', self.b, quick)[0], 409)
+        self.store.set_owed('11', 42)
+        self.assertEqual(self.call('/api/reward-rates', 'POST', self.a, quick)[0], 200)
+        stale = {**initial['rules'], 'reward_daily_limit': 7, 'rules_revision': revision}
+        status, body, _ = self.call('/api/rules', 'POST', self.a, stale)
+        self.assertEqual((status, json.loads(body)['code']), (409, 'rules_conflict'))
+        self.assertEqual(self.call('/api/rules', 'POST', self.a, initial['rules'])[0], 409)
+        self.assertEqual(self.store.rules('11'), {**initial['rules'], 'gift_reps': 5})
+        self.assertEqual(self.store.profile('11')['owed'], 42)
+
+    def test_full_save_invalidates_quick_and_tip_edits(self):
+        initial = json.loads(self.call('/api/me', token=self.a)[1])
+        revision = initial['rules_revision']
+        status, body, _ = self.call('/api/rules', 'POST', self.a, {
+            **initial['rules'], 'gift_reps': 78, 'rules_revision': revision})
+        self.assertEqual(status, 200)
+        self.assertNotEqual(json.loads(body)['rules_revision'], revision)
+        self.assertEqual(self.call('/api/reward-rates', 'POST', self.a,
+            {'amounts': {'gift_reps': 6}, 'rules_revision': revision})[0], 409)
+        self.assertEqual(self.call('/api/donations', 'POST', self.a,
+            {'settings': {}, 'source': 'streamlabs', 'rules_revision': revision})[0], 409)
+        self.assertEqual(self.store.rules('11')['gift_reps'], 78)
+
+    def test_reward_assets_and_unbuilt_editor(self):
+        for path in ('api.js', 'legacyRewards.js', 'rewardRules.css', 'activity.css', 'leaderboard.css', 'wrapped.css'):
+            self.assertEqual(self.call('/assets/' + path)[0], 200)
+        with patch('squat_capture.cloud.server.REACT_ENTRY') as entry:
+            for built in (False, True):
+                entry.is_file.return_value = built
+                body = self.call('/dashboard/settings/rewards', token=self.a)[1]
+                self.assertEqual(b'data-legacy-rewards' in body, not built)
+
+    def test_simultaneous_reward_edits_have_one_winner(self):
+        from concurrent.futures import ThreadPoolExecutor
+        revision = json.loads(self.call('/api/me', token=self.a)[1])['rules_revision']
+        def change(value):
+            return self.call('/api/reward-rates', 'POST', self.a,
+                             {'rules_revision': revision, 'amounts': {'gift_reps': value}})[0]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(change, [91, 92])), [200, 409])
+        self.assertIn(self.store.rules('11')['gift_reps'], [91, 92])
+
     def test_rules_api_uses_session_owner(self):
         values = dict(reward_id='r1',reward_reps=12,sub_reps=5,gift_reps=6,bits_unit=100,bits_reps=1)
-        self.assertEqual(self.call('/api/rules','POST',self.a,values)[0],200)
+        self.assertEqual(self.reward_post('/api/rules', self.a,values)[0],200)
         self.assertEqual(self.store.rules('11')['reward_id'],'r1')
         self.assertEqual(self.store.rules('22')['reward_id'],'')
-        self.assertEqual(self.call('/api/rules','POST',self.a,{**values,'user_id':'22'})[0],400)
-        self.assertEqual(self.call('/api/rules','POST',self.a,values,{'X-CSRF-Token':''})[0],403)
+        self.assertEqual(self.reward_post('/api/rules', self.a,{**values,'user_id':'22'})[0],400)
+        self.assertEqual(self.reward_post('/api/rules', self.a,values,{'X-CSRF-Token':''})[0],403)
         data = json.loads(self.call('/api/me',token=self.a)[1])
         self.assertEqual(data['rules']['sub_reps'],5)
         self.assertEqual(data['queue'],[])
@@ -442,7 +493,7 @@ class CloudTests(unittest.TestCase):
         bonus = dict(kind='streamlabs', unit='0.30', reps=3, enabled=True)
         values = {**self.store.rules('11'), 'trigger_mode':'paid', 'bonuses':[bonus],
                   'tip_rates':{'streamlabs':rate}}
-        status, body, _ = self.call('/api/rules','POST',self.a,values)
+        status, body, _ = self.reward_post('/api/rules', self.a,values)
         self.assertEqual(status, 200)
         self.assertNotIn(b'test-socket', body)
         revision, config = repo.read('11','streamlabs')
@@ -452,10 +503,10 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.store.profile('11')['owed'], 18)
         for patch in ({'bonuses':[{**bonus,'kind':'sub'}]}, {'bonuses':[{**bonus,'unit':'NaN'}]},
                       {'bonuses':[bonus]*33}, {'tip_rates':{'streamlabs':{**rate,'currency':'EUR'}}}):
-            self.assertEqual(self.call('/api/rules','POST',self.a,{**values,'gift_unit':3,**patch})[0], 400)
+            self.assertEqual(self.reward_post('/api/rules', self.a,{**values,'gift_unit':3,**patch})[0], 400)
             self.assertEqual(self.store.rules('11')['gift_unit'], 1)
         rate['rate_enabled'] = False
-        self.assertEqual(self.call('/api/rules','POST',self.a,values)[0], 200)
+        self.assertEqual(self.reward_post('/api/rules', self.a,values)[0], 200)
         revision, config = repo.read('11','streamlabs')
         self.assertTrue(config['enabled'])
         self.assertTrue(repo.receive('11','streamlabs',revision,'id2','0.30','USD'))
@@ -463,13 +514,13 @@ class CloudTests(unittest.TestCase):
 
     def test_quick_edit_zero_pauses_only_the_selected_bits_tier(self):
         original = self.store.rules('11')
-        response = self.call('/api/reward-rates', 'POST', self.a, {'amounts': {'bits_reps': 0}})
+        response = self.reward_post('/api/reward-rates', self.a, {'amounts': {'bits_reps': 0}})
         self.assertEqual(response[0], 200)
         updated = json.loads(self.call('/api/me', token=self.a)[1])['rules']
         self.assertEqual(updated, {**original, 'bits_enabled':False})
         self.store.receive_event('11', 'channel.cheer', 'large', {'broadcaster_user_id':'11', 'bits':1500})
         self.assertEqual(self.store.profile('11')['owed'], 30)
-        self.assertEqual(self.call('/api/reward-rates', 'POST', self.a, {'amounts': {'gift_reps': False}})[0], 400)
+        self.assertEqual(self.reward_post('/api/reward-rates', self.a, {'amounts': {'gift_reps': False}})[0], 400)
 
     def test_quick_reward_edit_preserves_bindings_and_rolls_back_together(self):
         original = self.store.save_rules('11', {
@@ -478,15 +529,15 @@ class CloudTests(unittest.TestCase):
         })
         settings = {'enabled': True, 'unit': '5', 'currency': 'USD', 'squats': 7,
                     'token': 'TEST-DONATION-TOKEN', 'channel': '', 'clear_token': False}
-        self.assertEqual(self.call('/api/donations', 'POST', self.a,
+        self.assertEqual(self.reward_post('/api/donations', self.a,
                                    {'source': 'streamlabs', 'settings': settings})[0], 200)
         self.store.set_owed('11', 42)
-        response = self.call('/api/reward-rates', 'POST', self.a,
+        response = self.reward_post('/api/reward-rates', self.a,
                              {'amounts': {'sub_reps': 3, 'streamlabs': 9}})
         self.assertEqual(response[0], 200)
         self.assertEqual(self.store.rules('11'), {**original, 'sub_reps': 3})
         self.assertEqual(self.store.profile('11')['owed'], 42)
-        self.assertEqual(self.call('/api/reward-rates', 'POST', self.a,
+        self.assertEqual(self.reward_post('/api/reward-rates', self.a,
                                    {'amounts': {'sub_reps': 4, 'streamlabs': 0}})[0], 400)
         self.assertEqual(self.store.rules('11')['sub_reps'], 3)
         _, raw, _ = self.call('/api/me', token=self.a)
@@ -791,7 +842,7 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.call('/api/capture/end','POST',self.b,{'run_id':run})[0],409)
         self.assertEqual(self.call('/api/capture/end','POST',self.a,{'run_id':run})[0],200)
         values=dict(enabled=False,unit='1',squats=2,currency='USD',token='TEST-PRIVATE-TOKEN',channel='',clear_token=False)
-        status,raw,_=self.call('/api/donations','POST',self.a,{'source':'streamlabs','settings':values})
+        status,raw,_=self.reward_post('/api/donations', self.a,{'source':'streamlabs','settings':values})
         self.assertEqual(status,200);self.assertNotIn(b'TEST-PRIVATE-TOKEN',raw)
         self.assertEqual(self.call('/api/account/delete','POST',self.a,{'confirm':'no'})[0],400)
         self.assertEqual(self.call('/api/account/delete','POST',self.a,{'confirm':'DELETE'},{'X-CSRF-Token':''})[0],403)
@@ -1034,7 +1085,7 @@ class CloudTests(unittest.TestCase):
         bind = '/api/interactions/bind'
         self.assertEqual(self.call(bind, 'POST', self.a, {'kind':'hydrate', 'reward_id':'extra-squats'})[0], 409)
         self.assertEqual(self.call(bind, 'POST', self.a, {'kind':'hydrate', 'reward_id':'water'})[0], 200)
-        self.assertEqual(self.call('/api/rules', 'POST', self.a, {**rules, 'reward_id':'water'})[0], 400)
+        self.assertEqual(self.reward_post('/api/rules', self.a, {**rules, 'reward_id':'water'})[0], 400)
         kind = 'channel.channel_points_custom_reward_redemption.add'
         payload = {'broadcaster_user_id':'11', 'id':'hydrate-1', 'user_name':'Jade', 'reward':{'id':'water'}}
         self.assertTrue(self.store.receive_event('11', kind, 'message-1', payload))

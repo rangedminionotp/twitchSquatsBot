@@ -1,6 +1,8 @@
 """Per-event extras. No session state or carry between batches."""
 from decimal import Decimal, InvalidOperation
 
+PROVIDERS = ('streamlabs', 'streamelements')
+
 
 def validate_bonuses(rows):
     if not isinstance(rows, list) or len(rows) > 32:
@@ -11,7 +13,7 @@ def validate_bonuses(rows):
         if type(row['enabled']) is not bool or type(row['reps']) is not int or not 1 <= row['reps'] <= 100000:
             raise ValueError('Invalid bonus amount')
         unit = row['unit']
-        if row['kind'] in ('streamlabs', 'streamelements'):
+        if row['kind'] in PROVIDERS:
             validate_tip_unit(unit)
         elif row['kind'] not in ('gift', 'bits') or type(unit) is not int or not 1 <= unit <= 100000:
             raise ValueError('Invalid bonus threshold')

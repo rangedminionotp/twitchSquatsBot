@@ -1,6 +1,6 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {mascot} from '../../../static/cloud/mascot.js';
-import {SupporterAvatar} from './Leaderboard.jsx';
+import {SupporterAvatar} from './SupporterAvatar.jsx';
 import {drawWrappedSky} from './wrappedSky.js';
 import {calendarMonths, completedLabel, firstSquatLabel, signedCount, supportLabel, yearlyHighlights} from './wrappedReport.js';
 import {reviewYear} from './historyQuery.js';

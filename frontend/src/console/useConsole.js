@@ -1,15 +1,11 @@
+import {request as send} from '../../../static/cloud/api.js';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {consoleData} from './data.js';
 
 const paths = {queue:'/api/queue', camera:'/api/camera', stats:'/api/stats', settings:'/api/settings'};
 
-export async function request(path, body, signal = AbortSignal.timeout(10000)) {
-  const response = await fetch(path, {signal, cache:'no-store', ...(body && {
-    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body),
-  })});
-  const data = await response.json();
-  if (!response.ok) throw Error(data.error || `HTTP ${response.status}`);
-  return data;
+export function request(path, body, signal) {
+  return send(path, body, undefined, {signal,timeout:10000});
 }
 
 export function useConsole() {

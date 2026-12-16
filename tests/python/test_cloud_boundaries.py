@@ -1,0 +1,47 @@
+"""Dependency contracts for the cloud reward and reporting features."""
+import ast
+from pathlib import Path
+import unittest
+
+CLOUD = Path(__file__).resolve().parents[2] / 'squat_capture' / 'cloud'
+
+
+def dependencies(name):
+    tree = ast.parse((CLOUD / (name + '.py')).read_text(encoding='utf-8'))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            yield from (alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ''
+            if module in ('squat_capture.cloud', ''):
+                yield from ('squat_capture.cloud.' + alias.name for alias in node.names)
+            else:
+                yield module
+
+
+class CloudBoundaries(unittest.TestCase):
+    def test_repositories_do_not_depend_on_the_store_facade(self):
+        for name in ('account_repository', 'listener_repository', 'overlay_repository',
+                     'event_repository', 'reward_repository', 'leaderboard_repository'):
+            with self.subTest(module=name):
+                self.assertNotIn('squat_capture.cloud.store', set(dependencies(name)))
+
+    def test_domain_and_reward_commands_are_storage_independent(self):
+        for name in ('reward_rates', 'bonus_rules', 'debt_rules', 'activity', 'receipt_identity', 'leaderboard', 'read_routes'):
+            with self.subTest(module=name):
+                for module in dependencies(name):
+                    self.assertNotIn(module.split('.')[-1], {
+                        'sqlite3', 'reward_repository', 'server', 'donations',
+                        'http_handler', 'read_routes', 'core_actions'})
+                    if name != 'read_routes':
+                        self.assertNotIn(module.split('.')[-1], {'store', 'activity_queries', 'leaderboard_repository'})
+                tree = ast.parse((CLOUD / (name + '.py')).read_text(encoding='utf-8'))
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Attribute):
+                        self.assertNotIn(node.attr, {'execute', 'executemany', 'executescript', 'cipher'})
+
+    def test_activity_and_leaderboard_only_share_lower_level_modules(self):
+        for name in ('activity', 'leaderboard', 'activity_records', 'receipt_queries', 'ranking', 'year_in_review', 'activity_queries'):
+            with self.subTest(module=name):
+                self.assertFalse(set(dependencies(name)) & {
+                    'squat_capture.cloud.activity', 'squat_capture.cloud.leaderboard'})

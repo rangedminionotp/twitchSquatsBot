@@ -11,9 +11,7 @@ function inlineRule(threshold, amount, kind, currency) {
   threshold.before(trigger);
   trigger.append(threshold, unit);
   return () => {
-    for (const input of [threshold, amount]) {
-      input.style.setProperty('--digits', Math.max(1, input.value.length) + 'ch');
-    }
+    amount.style.setProperty('--digits', Math.max(1, amount.value.length) + 'ch');
     unit.textContent = currency || copy.unit(kind, threshold.value);
   };
 }
@@ -83,14 +81,14 @@ function createRulePreview() {
     }
     if (!quantity.validity.valid || invalid.has(kind)) {
       total.textContent = '—';
-      detail.textContent = invalid.has(kind) ? copy.previewInvalid : copy.previewQuantity;
+      detail.textContent = invalid.has(kind) ? copy.previewInvalid : copy.invalidQuantity;
       return;
     }
     const result = rulePreview(kind, quantity.valueAsNumber, rules, rates);
     total.dataset.negative = String(result.total < 0);
     total.textContent = copy.previewResult(result.total);
     detail.textContent = result.off ? copy.previewOff : result.limited ? copy.previewLimit
-      : kind === 'fries' ? '' : copy.previewBreakdown(result.base, result.bonus);
+      : result.bonus ? copy.previewBreakdown(result.base, result.bonus) : '';
   }
   select.onchange = render;
   quantity.oninput = () => {
@@ -123,7 +121,8 @@ export function createRateEditor(readBase) {
   let draft;
   const updatePreview = createRulePreview();
   const add = $('addBonus');
-  const panel = $('bonusPanel');
+  const panel = $('bonusGroup');
+  let bonusId = 0;
   const baseRows = Array.from(document.querySelectorAll('[data-rule-switch]'), toggle => {
     const [threshold, amount] = toggle.closest('.account-trigger').querySelectorAll('input[type=number]');
     return inlineRule(threshold, amount, toggle.dataset.ruleSwitch.replace(/_enabled$/, ''));
@@ -163,15 +162,28 @@ export function createRateEditor(readBase) {
   function appendBonus(initial, open = false) {
     const item = document.createElement('div');
     item.className = 'bonus-item';
-    const details = document.createElement('details');
-    details.open = open;
-    const summary = document.createElement('summary');
+    const line = $('bonusLine').content.firstElementChild.cloneNode(true);
+    const summary = line.querySelector('.bonus-event');
+    const extra = line.querySelector('strong');
+    const edit = line.querySelector('button');
     const event = document.createElement('select');
     event.setAttribute('aria-label', copy.eventLabel);
     for (const [kind, title] of Object.entries(copy.options)) event.add(new Option(title, kind));
     for (const [kind, tip] of tips) event.add(new Option(tip.title, kind));
     event.value = initial.kind;
     const {row, threshold, amount, toggle} = rateRow(event, initial.unit, initial.reps, initial.enabled);
+    row.id = 'bonusEditor' + ++bonusId;
+    edit.setAttribute('aria-controls', row.id);
+    function setOpen(value) {
+      row.hidden = !value;
+      edit.setAttribute('aria-expanded', String(value));
+    }
+    setOpen(open);
+    edit.onclick = () => {
+      setOpen(row.hidden);
+      if (!row.hidden && !event.disabled) event.focus();
+    };
+    row.addEventListener('invalid', () => setOpen(true), true);
     threshold.setAttribute('aria-label', copy.thresholdLabel);
     amount.setAttribute('aria-label', copy.extraLabel);
     toggle.setAttribute('aria-label', copy.toggleLabel);
@@ -192,6 +204,7 @@ export function createRateEditor(readBase) {
     event.onchange = () => {
       if (!tips.has(event.value) && !threshold.validity.valid) threshold.value = 1;
       update();
+      panel.dispatchEvent(new Event('bonusesChanged', {bubbles:true}));
     };
     row.className = 'bonus-editor';
     const every = document.createElement('label');
@@ -199,9 +212,9 @@ export function createRateEditor(readBase) {
     row.insertBefore(every, amount.parentElement);
     amount.parentElement.append(' ', copy.bonus);
     row.append(preview, remove);
-    details.append(summary, row);
-    item.append(details, toggle);
-    bonuses.set(row, {event, threshold, amount, toggle, preview, initial, summary, details});
+    line.append(toggle);
+    item.append(line, row);
+    bonuses.set(row, {event, threshold, amount, toggle, preview, initial, summary, extra, edit});
     $('bonusRules').append(item);
     return event;
   }
@@ -229,7 +242,6 @@ export function createRateEditor(readBase) {
 
   function update() {
     const paused = $('bonusGroup').hidden;
-    $('bonusCount').textContent = bonuses.size;
     $('noBonuses').hidden = bonuses.size > 0;
     baseRows.forEach(refresh => refresh());
     add.disabled = paused || bonuses.size >= draft.capacity;
@@ -251,14 +263,17 @@ export function createRateEditor(readBase) {
     }
     for (const [kind, {row, threshold, amount, toggle, config, refresh}] of tips) {
       refresh();
-      row.hidden = kind !== 'streamlabs' && !config.token_configured && !rules.bonuses.some(rule => rule.kind === kind);
+      row.hidden = !config.token_configured && !rules.bonuses.some(rule => rule.kind === kind);
       threshold.disabled = amount.disabled = paused || row.hidden || !toggle.checked;
       if (row.querySelector('input:invalid')) invalid.add(kind);
     }
-    for (const [index, {preview, threshold, amount, toggle, summary}] of [...bonuses.values()].entries()) {
+    for (const [index, {preview, threshold, amount, toggle, summary, extra, edit}] of [...bonuses.values()].entries()) {
       const {kind, unit, reps} = rules.bonuses[index];
-      summary.textContent = copy.bonusSummary(kind, unit, reps, rates[kind]?.currency);
-      toggle.setAttribute('aria-label', copy.toggleLabel + ' · ' + summary.textContent);
+      summary.textContent = copy.bonusEvent(kind, unit, rates[kind]?.currency);
+      extra.textContent = '+' + copy.number(reps) + ' ' + copy.bonus;
+      const description = ' · ' + summary.textContent + ' · ' + extra.textContent;
+      edit.setAttribute('aria-label', copy.editLabel + description);
+      toggle.setAttribute('aria-label', copy.toggleLabel + description);
       preview.hidden = !toggle.checked || !threshold.validity.valid || !amount.validity.valid;
       if (toggle.checked && preview.hidden) invalid.add(kind);
       if (!preview.hidden) {
@@ -271,16 +286,15 @@ export function createRateEditor(readBase) {
   }
 
   add.onclick = () => {
-    panel.open = true;
-    panel.dispatchEvent(new Event('bonusesChanged', {bubbles:true}));
     const event = appendBonus({kind:'gift', unit:5, reps:3, enabled:true}, true);
     update();
+    panel.dispatchEvent(new Event('bonusesChanged', {bubbles:true}));
     event.focus();
   };
   return {
     load(rules, settings) {
       setTips(settings);
-      const expanded = Array.from(bonuses.values(), row => row.details.open);
+      const expanded = Array.from(bonuses.keys(), row => !row.hidden);
       bonuses.clear();
       $('bonusRules').replaceChildren();
       draft = bonusDraft(rules.bonuses, new Set([...Object.keys(copy.options), ...tips.keys()]));

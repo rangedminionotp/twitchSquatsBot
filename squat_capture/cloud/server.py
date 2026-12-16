@@ -4,8 +4,12 @@ from http.server import ThreadingHTTPServer  # Existing callers import this here
 
 from squat_capture.cloud.oauth import TwitchOAuth
 from squat_capture.cloud.store import Store
-from squat_capture.cloud.history import ChannelHistory
-from squat_capture.cloud.leaderboard import leaderboard, share_link
+from squat_capture.cloud.year_in_review import year_in_review
+from squat_capture.cloud.activity_queries import ActivityQueries
+from squat_capture.cloud.leaderboard_repository import LeaderboardRepository
+from squat_capture.cloud.reward_repository import RewardRepository
+from squat_capture.cloud.reward_rates import RewardSettings
+from squat_capture.cloud.leaderboard import leaderboard
 from squat_capture.cloud.activity import ActivityHistory
 from squat_capture.cloud.events import handle_event
 from squat_capture.cloud.tokens import TokenService
@@ -38,15 +42,17 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     donations = donation_workers.repository if donation_workers else Donations(store)
     community = community or Community(store, settings.community_owner_id, settings.community_timezone)
     actions = ActionRegistry()
+    rewards = RewardSettings(RewardRepository(store.connection, donations))
+    boards = LeaderboardRepository(store.connection)
     streamlabs = StreamlabsConnection(settings, donations)
     streamlabs.register(actions)
     actions.command('/api/studio/guide', store.guide, fields=('action',))
     avatars = getattr(twitch_data, 'viewer_avatars', None)
-    actions.command('/api/studio/history', partial(ChannelHistory(store).history, avatars=avatars), fields=('year',))
-    actions.command('/api/studio/leaderboard', partial(leaderboard, store, avatars=avatars),
+    actions.command('/api/studio/history', partial(year_in_review, store.connection, avatars=avatars), fields=('year',))
+    actions.command('/api/studio/leaderboard', partial(leaderboard, boards, avatars=avatars),
                     fields=('metric', 'period', 'search', 'offset'))
-    actions.command('/api/studio/leaderboard/share', partial(share_link, store), fields=('action',))
-    actions.command('/api/studio/activity', ActivityHistory(store, avatars).page,
+    actions.command('/api/studio/leaderboard/share', boards.share_link, fields=('action',))
+    actions.command('/api/studio/activity', ActivityHistory(ActivityQueries(store.connection), avatars).page,
                     accepts=lambda payload: payload.keys() - {'day', 'week', 'viewer_ref', 'calendar_year', 'year', 'offset'} ==
                     {'month', 'viewer', 'filter_by', 'before'})
     registration = Registration(settings, store)
@@ -62,12 +68,12 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     actions.command('/api/interactions/start', store.interactions.start, fields=('item_id', 'seconds'))
     actions.command('/api/interactions/create', store.interactions.create, fields=('request_id', 'title', 'completion', 'target'))
     actions.command('/api/interactions/progress', store.interactions.progress, fields=('item_id', 'count'))
-    register_core_actions(actions, settings, store, challenges, donations, community)
+    register_core_actions(actions, settings, store, challenges, rewards, community)
     for register in features:
         register(actions, store.credit_owed_once)
     reads = read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
-                        community, challenges, donations, lambda: REACT_ENTRY, camera_feed, overlay_previews, registration,
-                        streamlabs)
+                        community, challenges, rewards, lambda: REACT_ENTRY, camera_feed, overlay_previews, registration,
+                        streamlabs, boards)
     return build_handler(settings, store.session, reads, actions,
                          partial(handle_event, store, settings.eventsub_secret), action_error, camera_feed)
 

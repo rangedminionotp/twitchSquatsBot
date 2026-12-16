@@ -1,10 +1,8 @@
 import copy from '../resourceProvider/CloudConsole.js';
 import {cloudLinks, consoleSectionHref} from '../navigation.js';
 import {ConsoleTopbar} from './ConsoleTopbar.jsx';
-import {useCloudConsole} from './useCloudConsole.js';
 
-export function CloudAccountTopbar({pageLabel}) {
-  const {snapshot, busy, mutate, refresh} = useCloudConsole();
+export function CloudAccountTopbar({pageLabel, snapshot, busy, mutate, refresh}) {
   const account = {
     connected: !!snapshot,
     username: snapshot?.user.login,

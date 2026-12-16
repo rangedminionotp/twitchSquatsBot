@@ -1,4 +1,5 @@
 export default {
+  conflict:'Reward settings changed elsewhere. Cancel to load the latest settings.',
   title: 'Viewer rewards',
   editRules: 'Edit rules',
   saveButton: 'Save changes',

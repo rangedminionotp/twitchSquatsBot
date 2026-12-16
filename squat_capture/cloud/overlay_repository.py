@@ -1,0 +1,169 @@
+"""Stream sessions, private link management and consistent overlay snapshots."""
+import secrets
+import time
+
+from squat_capture.cloud import supporter_queries
+from squat_capture.cloud.calendar_periods import calendar_starts
+from squat_capture.cloud.token_hash import digest
+
+
+class OverlayRepository:
+    def __init__(self, connection, cipher, interactions):
+        self.connection = connection
+        self.cipher = cipher
+        self.interactions = interactions
+
+    def observe_stream(self, uid, stream):
+        with self.connection(notify_uid=uid) as db:
+            db.execute('BEGIN IMMEDIATE')
+            if stream is not None:
+                if stream.get('user_id') != uid or not isinstance(stream.get('id'),str) or not stream['id'] or not isinstance(stream.get('started_at'),str):
+                    raise ValueError('Invalid stream identity')
+                db.execute('INSERT OR IGNORE INTO stream_sessions(user_id,stream_id,started) VALUES(?,?,?)',
+                           (uid,stream['id'],stream['started_at']))
+                db.execute('UPDATE stream_sessions SET ended=NULL WHERE user_id=? AND stream_id=? AND ended IS NOT NULL',
+                           (uid, stream['id']))
+                db.execute("INSERT INTO stream_state VALUES(?,?,'live',?) ON CONFLICT(user_id) DO UPDATE SET stream_id=excluded.stream_id,state='live',checked=excluded.checked",(uid,stream['id'],time.time()))
+            else:
+                now = time.time()
+                db.execute('UPDATE stream_sessions SET ended=? WHERE rowid = ('
+                           'SELECT rowid FROM stream_sessions WHERE user_id=? ORDER BY started DESC, rowid DESC LIMIT 1'
+                           ') AND ended IS NULL', (now, uid))
+                db.execute("INSERT INTO stream_state VALUES(?,NULL,'offline',?) ON CONFLICT(user_id) DO UPDATE SET state='offline',checked=excluded.checked",(uid,now))
+
+    def stream_unavailable(self, uid):
+        with self.connection(notify_uid=uid) as db:
+            db.execute("INSERT INTO stream_state VALUES(?,NULL,'unavailable',?) ON CONFLICT(user_id) DO UPDATE SET state='unavailable',checked=excluded.checked",(uid,time.time()))
+
+    def stream_summary(self, uid):
+        with self.connection() as db:
+            return self._stream_summary(db, uid)
+
+    @staticmethod
+    def _stream_summary(db, uid):
+        row = db.execute('SELECT s.state,s.checked,r.started,COALESCE(r.completed,0) AS completed FROM stream_state s LEFT JOIN stream_sessions r ON r.user_id=s.user_id AND r.stream_id=s.stream_id WHERE s.user_id=?',(uid,)).fetchone()
+        result = dict(row) if row else {'state':'checking','checked':0,'started':None,'completed':0}
+        if time.time()-result['checked']>120:
+            result['state']='checking'
+        return result
+
+    def rotate_overlay(self, uid):
+        token = secrets.token_urlsafe(32)
+        with self.connection(notify_uid=uid) as db:
+            db.execute('INSERT INTO overlays(hash,user_id,encrypted_token) VALUES(?,?,?) '
+                       'ON CONFLICT(user_id) DO UPDATE SET hash=excluded.hash,encrypted_token=excluded.encrypted_token',
+                       (digest(token), uid, self.cipher.encrypt(token.encode())))
+        return token
+
+    def overlay_hash(self, uid):
+        with self.connection() as db:
+            row = db.execute('SELECT hash FROM overlays WHERE user_id=?', (uid,)).fetchone()
+            return row['hash'] if row else None
+
+    def overlay_owner(self, token):
+        with self.connection() as db:
+            row = db.execute('SELECT user_id FROM overlays WHERE hash=?', (digest(token),)).fetchone()
+            return row['user_id'] if row else None
+
+    def overlay_link(self, uid, origin):
+        with self.connection() as db:
+            row = db.execute('SELECT encrypted_token FROM overlays WHERE user_id=?', (uid,)).fetchone()
+        if row is None:
+            return {'url': None, 'legacy': False}
+        if row['encrypted_token'] is None:
+            return {'url': None, 'legacy': True}
+        return {'url': origin + '/overlay/' + self.cipher.decrypt(row['encrypted_token']).decode(),
+                'legacy': False}
+
+    @staticmethod
+    def read_overlay_animation(db, uid):
+        row = db.execute('SELECT animation FROM overlay_preferences WHERE user_id=?', (uid,)).fetchone()
+        return row['animation'] if row else 'both'
+
+    def overlay_animation(self, uid):
+        with self.connection() as db:
+            return self.read_overlay_animation(db, uid)
+
+    def save_overlay_animation(self, uid, animation):
+        if animation not in ('both', 'surprise', 'fries', 'off'):
+            raise ValueError('Invalid overlay animation')
+        with self.connection(notify_uid=uid) as db:
+            db.execute('INSERT INTO overlay_preferences VALUES(?,?) ON CONFLICT(user_id) '
+                       'DO UPDATE SET animation=excluded.animation', (uid, animation))
+        return animation
+
+    def overlay(self, token, include_stream=False, include_challenge=False):
+        return self._overlay_snapshot('SELECT users.id,owed,lifetime FROM users JOIN overlays ON users.id=overlays.user_id '
+                                      'WHERE overlays.hash=?', digest(token), include_stream, include_challenge)
+
+    def broadcaster_overlay(self, uid):
+        """Read the signed-in broadcaster's overlay without issuing a Browser Source token."""
+        return self._overlay_snapshot('SELECT id,owed,lifetime FROM users WHERE id=?', uid,
+                                      include_stream=True, include_challenge=True)
+
+    def _overlay_snapshot(self, query, key, include_stream, include_challenge):
+        with self.connection() as db:
+            # Read totals, progress and rankings from one committed snapshot.
+            db.execute('BEGIN')
+            row = db.execute(query, (key,)).fetchone()
+            if not row:
+                return None
+            result = {'owed':row['owed'],'lifetime':row['lifetime']}
+            if include_stream:
+                summary = self._stream_summary(db, row['id'])
+                result['stream'] = {key:summary[key] for key in ('state','completed')}
+                if include_challenge:
+                    period = summary if summary['state'] == 'live' else db.execute(
+                        'SELECT started,completed,ended FROM stream_sessions WHERE user_id=? '
+                        'ORDER BY started DESC,rowid DESC LIMIT 1', (row['id'],)
+                    ).fetchone()
+                    if period and summary['state'] != 'live':
+                        result['stream']['last_completed'] = period['completed']
+                    if period and period['started']:
+                        result['stream'].update(supporter_queries.stream_debt_totals(db, row['id'], dict(period)))
+                    result['supporters'] = supporter_queries.stream_supporters(db, row['id'], dict(period)) if period else []
+                    latest = supporter_queries.latest_supporter(db, row['id'])
+                    if latest:
+                        result['latest_supporter'] = latest
+                    zone = db.execute('SELECT timezone FROM broadcaster_rep_limits WHERE user_id=?', (row['id'],)).fetchone()
+                    now = time.time()
+                    starts = calendar_starts(now, zone['timezone'] if zone else None)
+                    result['supporter_periods'] = {
+                        key: supporter_queries.supporters_between(db, row['id'], starts[key], now)
+                        for key in ('weekly', 'monthly')
+                    }
+                    result['completed_periods'] = dict(db.execute('''
+                        SELECT COALESCE(SUM(CASE WHEN recorded>=:today THEN reps END),0) AS today,
+                               COALESCE(SUM(CASE WHEN recorded>=:weekly THEN reps END),0) AS weekly,
+                               COALESCE(SUM(CASE WHEN recorded>=:monthly THEN reps END),0) AS monthly
+                        FROM broadcaster_rep_log WHERE user_id=:uid AND recorded BETWEEN :earliest AND :now
+                    ''', {**starts, 'uid': row['id'], 'earliest': min(starts.values()), 'now': now}).fetchone())
+            if include_challenge:
+                challenge = db.execute(
+                    "SELECT r.status,c.done,c.target FROM capture_runs r JOIN challenges c ON c.seq=r.challenge_seq "
+                    "WHERE r.user_id=? AND r.status IN ('active','paused')",
+                    (row['id'],),
+                ).fetchone()
+                result['challenge'] = dict(challenge) if challenge else None
+                interaction = self.interactions.overlay(db, row['id'])
+                if interaction:
+                    result['interaction'] = interaction
+                cutoff = time.time() - 6
+                result['animation'] = self.read_overlay_animation(db, row['id'])
+                fries = db.execute(
+                    'SELECT event_key AS id,viewer,removed,created FROM fries_alerts WHERE user_id=? AND created>?',
+                    (row['id'], cutoff),
+                ).fetchone()
+                if fries:
+                    result['fries'] = {**dict(fries), 'id': digest(fries['id'])}
+                support = db.execute(
+                    "SELECT r.event_key, v.viewer, r.amount AS added, r.created FROM event_receipts r "
+                    "LEFT JOIN support_receipt_viewers v USING (user_id,event_key) "
+                    "WHERE r.user_id=? AND r.created>? AND r.amount>0 AND "
+                    "(r.kind LIKE 'channel.%' OR r.kind IN ('streamlabs','streamelements')) "
+                    "ORDER BY r.created DESC, r.event_key DESC LIMIT 1", (row['id'], cutoff),
+                ).fetchone()
+                if support:
+                    result['support'] = {'id':digest(support['event_key']), 'viewer':support['viewer'],
+                                         'added':support['added'], 'created':support['created']}
+            return result

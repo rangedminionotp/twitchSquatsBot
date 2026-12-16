@@ -61,7 +61,9 @@ function providerCard(root, source, request) {
     actions.hidden = false;
   }
 
+  let currentRevision;
   function edit() {
+    const editRevision = currentRevision;
     const setup = !isLabs && !config.token_configured;
     form.replaceChildren();
     result.textContent = '';
@@ -89,7 +91,7 @@ function providerCard(root, source, request) {
     }, 'tip-secondary'));
     form.onsubmit = event => {
       event.preventDefault();
-      submit('/api/donations', {source, settings:{
+      submit('/api/donations', {source, rules_revision:editRevision, settings:{
         unit:unit.value, currency:currency.value.trim().toUpperCase(), squats:Number(reps.value),
         token:token?.value.trim() || '', channel:channel?.value.trim() ?? config.channel,
         clear_token:false, enabled:setup || config.enabled,
@@ -113,17 +115,18 @@ function providerCard(root, source, request) {
       card.dispatchEvent(new CustomEvent('ratesChanged', {bubbles:true, detail:data.donations}));
       const next = data.donations[source];
       if (!isLabs && !next.token_configured) card.open = false;
-      update(next, '', available);
+      update(next, '', available, data.rules_revision);
       result.textContent = message;
-    } catch {
-      result.textContent = message ? copy.failed : copy.connectFailed;
+    } catch (error) {
+      result.textContent = error.code === 'rules_conflict' ? error.message : message ? copy.failed : copy.connectFailed;
     } finally {
       busy = false;
       for (const button of buttons) button.disabled = false;
     }
   }
 
-  function update(value, worker, canConnect) {
+  function update(value, worker, canConnect, revision) {
+    currentRevision = revision;
     const linked = value.token_configured;
     const enabled = value.enabled && linked;
     const live = enabled && worker === 'Listening';
@@ -148,7 +151,7 @@ function providerCard(root, source, request) {
     if (linked && !enabled) {
       actions.append(control(copy.enable, () => {
         const {unit, squats, currency, channel} = config;
-        submit('/api/donations', {source, settings:{unit, squats, currency, channel,
+        submit('/api/donations', {source, rules_revision:currentRevision, settings:{unit, squats, currency, channel,
           enabled:true, token:'', clear_token:false}}, copy.saved);
       }));
     }
@@ -158,8 +161,8 @@ function providerCard(root, source, request) {
     }, 'tip-secondary'));
     actions.hidden = !form.hidden || !actions.childElementCount;
   }
-  return (value, worker, canConnect) => {
-    if (!busy) update(value, worker, canConnect);
+  return (value, worker, canConnect, revision) => {
+    if (!busy) update(value, worker, canConnect, revision);
   };
 }
 
@@ -176,6 +179,6 @@ export function renderDonations(data, request) {
   }
   warning.hidden = data.rules.trigger_mode !== 'points';
   for (const [source, update] of cards) {
-    update(data.donations[source], data.donation_status[source], data.streamlabs_connect_available);
+    update(data.donations[source], data.donation_status[source], data.streamlabs_connect_available, data.rules_revision);
   }
 }

@@ -1,11 +1,13 @@
 """Built-in cloud command routes and domain error mappings."""
 from squat_capture.cloud.community import CommunityConflict
 from squat_capture.cloud.rep_rules import ChallengeConflict, DailyLimitReached
-from squat_capture.cloud.reward_rates import save_reward_rates, save_reward_rules
+from squat_capture.cloud.reward_rates import RewardConflict
 from squat_capture.cloud.subscriptions import SCOPES, desired
 
 
 def action_error(error):
+    if isinstance(error, RewardConflict):
+        return 409, {'error': str(error), 'code': 'rules_conflict'}
     if isinstance(error, DailyLimitReached):
         return 409, {'error': str(error), 'code': 'daily_rep_limit'}
     if isinstance(error, (ChallengeConflict, CommunityConflict)):
@@ -13,7 +15,7 @@ def action_error(error):
     return None
 
 
-def register_core_actions(actions, settings, store, challenges, donations, community):
+def register_core_actions(actions, settings, store, challenges, rewards, community):
     ok = actions.command
 
     def finish_onboarding(uid):
@@ -64,9 +66,9 @@ def register_core_actions(actions, settings, store, challenges, donations, commu
        fields=('limit', 'timezone'))
     ok('/api/onboarding/finish', finish_onboarding)
     actions.add('/api/rules', lambda session, payload, _token: (
-        200, save_reward_rules(store, donations, session['user_id'], payload), False
+        200, rewards.save_rules(session['user_id'], payload), False
     ), accepts=lambda _payload: True, max_body=16384)
-    ok('/api/reward-rates', lambda uid, amounts: save_reward_rates(store, uid, amounts), fields=('amounts',))
+    ok('/api/reward-rates', rewards.save_rates, fields=('amounts', 'rules_revision'))
     ok('/api/challenge/start', lambda uid, request_id: {'challenge': challenges.start(uid, request_id)},
        fields=('request_id',))
     ok('/api/capture/free', lambda uid, request_id, target, auto_continue=False: {
@@ -75,8 +77,8 @@ def register_core_actions(actions, settings, store, challenges, donations, commu
     ok('/api/capture/end', lambda uid, run_id: {'challenge': challenges.end_free(uid, run_id)}, fields=('run_id',))
     ok('/api/capture/target', lambda uid, run_id, target: {'challenge': challenges.set_target(uid, run_id, target)},
        fields=('run_id', 'target'))
-    ok('/api/donations', lambda uid, source, settings: {'donations': donations.save(uid, source, settings)},
-       accepts=lambda payload: payload.keys() == {'source', 'settings'} and isinstance(payload['settings'], dict))
+    ok('/api/donations', rewards.configure,
+       accepts=lambda payload: payload.keys() == {'source', 'settings', 'rules_revision'} and isinstance(payload['settings'], dict))
     ok('/api/challenge/pause', lambda uid, run_id: {'challenge': challenges.pause(uid, run_id)}, fields=('run_id',))
     ok('/api/capture/begin', challenges.begin_capture,
        fields=('request_id', 'page_id', 'run_id', 'target', 'auto_continue', 'queue_seq'))

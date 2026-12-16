@@ -1,3 +1,4 @@
+import {request} from '../../../static/cloud/api.js';
 import {useEffect, useState} from 'react';
 import {supporterAvatarsUrl} from './data.js';
 
@@ -7,7 +8,7 @@ export function useSupporterAvatars(viewers) {
   useEffect(() => {
     if (!url) return;
     const controller = new AbortController();
-    fetch(url, {signal:controller.signal}).then(response => response.ok ? response.json() : {})
+    request(url, undefined, undefined, {signal:controller.signal})
       .then(result => { if (!controller.signal.aborted && result.avatars) setAvatars(previous => ({...previous, ...result.avatars})); })
       .catch(() => {});
     return () => controller.abort();

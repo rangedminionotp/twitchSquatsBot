@@ -4,6 +4,34 @@ This is an **experimental, separate entry point**, not a production deployment.
 The existing `python -m squat_capture` local app and local data remain unchanged.
 Do not expose the local app's port 8080 through a public tunnel.
 
+## Storage boundaries
+
+`Store` keeps its public API for callers and owns the connection lifecycle.
+Account, listener, overlay and event repositories share its connection factory.
+The event repository commits the receipt, counter and alerts together. An
+overlay notification is emitted only after a successful commit with changes.
+
+## Reward edits and channel reports
+
+The handler factory in `server.py` wires the use cases to SQLite adapters.
+`reward_rates.py` owns the edit policy. `reward_repository.py` owns the transaction
+and delegates credential handling to the donation adapter. The editor captures
+`rules_revision` from `GET /api/me` with the fields it displays. Send that same
+revision with `POST /api/rules`, `/api/reward-rates` and `/api/donations`.
+A stale revision returns HTTP 409 with code `rules_conflict`. Keep the draft and
+let the user reload the current values before editing again. Never replay a
+stale payload with a fresh revision. Progress and live events do not change
+the revision. Clients open during an upgrade should reload before editing.
+
+`activity_records.py` records event details in the event transaction.
+`activity.py` validates inputs and assembles results returned by `ActivityQueries`.
+The leaderboard and annual report share the same ranking query and viewer
+identity rules. Public ranking years come from contribution receipts only.
+The HTTP layer never queries the sharing table directly.
+
+Run `python -m unittest discover -s tests/python` to exercise the dependency
+checks and simultaneous editing tests along with the rest of the suite.
+
 ## Adding a cloud feature
 
 Put the feature's rules and use case in its own module. Keep it independent of
@@ -219,6 +247,36 @@ does not revoke the authorization on Streamlabs.
 
 StreamElements still uses manual setup in its own expandable section. Avoid
 connecting the same tip feed through both platforms.
+
+## Dashboard links
+
+Open these links while signed in as a broadcaster. A copied link restores the
+filters within the signed-in channel. It does not grant access to another channel.
+
+| Page | Example path |
+| --- | --- |
+| Live control | `/dashboard` |
+| Activity | `/dashboard/history?month=2026-12` |
+| Year in review | `/dashboard/history/wrapped?year=2026` |
+| Leaderboard | `/dashboard/history/leaderboard?year=2026&type=feeders` |
+| Streamlabs | `/dashboard/streamlabs` |
+| Account settings | `/dashboard/settings` |
+| Live events | `/dashboard/settings/live-events` |
+| Reward rules | `/dashboard/settings/rewards` |
+| Privacy | `/dashboard/settings/privacy` |
+
+Activity and Leaderboard show 25 entries per page. Use `page=2` for entries 26–50.
+Changing filters returns to the first page. Activity accepts one of `day`, `week`
+(the Monday date), `month`, or `year`. Repeat `event` for multiple
+choices, e.g. `?event=gifts&event=bits`. Selecting a viewer by name in the list
+adds a channel-specific `viewer_ref` for exact matches. The leaderboard accepts
+`type=challengers` or `type=feeders` (older `type=rescuers` links still work), a fixed `year` or a rolling `period`
+(`today`, `week`, `month`, `year`, `all`) and a `viewer` search. Today starts at
+midnight and this week starts on Monday in the channel's timezone.
+
+The Python server serves known dashboard paths after checking the broadcaster
+session. Keep `dashboard_paths.py` in sync with the client when adding pages.
+Legacy dashboard fragments and `/account` bookmarks are updated in place.
 
 ## Remaining work before inviting streamers
 

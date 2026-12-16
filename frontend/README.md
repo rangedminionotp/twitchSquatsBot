@@ -29,3 +29,25 @@ With a build present, the original local OBS URLs, cloud token-based overlay, an
 `src/navigation.js` owns browser routes and destination URLs. Each feature keeps its view in a JSX file, formatting and derivations in `data.js`, and server effects in a hook. Camera inference and mascot animation reuse the existing browser modules.
 
 Remaining React work includes local capture and popup pages and the cloud dashboard and broadcaster camera. Keep the legacy routes available until migrated flows pass tests and real-device checks.
+
+## Cloud reward rules
+
+The account shell mounts the React editor in the settings panel. It stays
+mounted across sidebar navigation and shares a snapshot with the top bar.
+The feature lives under `src/features/rewardRules`. Keep conversion and
+serialization in `data.js`, server interaction in hooks, and rendering in JSX.
+The quick editor pins its own revision on the first change. The full editor
+keeps its original draft until save or discard. Both use `static/cloud/api.js`
+and the same versioned backend commands. The public leaderboard omits credentials.
+
+Without a React build, Python selects the compatibility adapter in
+`static/cloud/legacyRewards.js`. Only this adapter activates the legacy form
+template. Both editors use the shared math in `static/cloud/rewardMath.mjs`.
+Keep shared copy in the cloud resource provider. Feature styles for rules,
+activity, leaderboard and Wrapped are loaded by their respective HTML pages.
+
+Run `npm test` from `frontend` for draft, transport and boundary tests.
+
+The stable entry at `/assets/react/app.js` loads route modules on demand.
+Ship the entire `frontend/dist` directory together, including `chunks/`.
+Both Python entry points use the same allowlist for versioned JavaScript.
