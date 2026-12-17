@@ -242,11 +242,18 @@ button.ranking-entry:hover .ranking-person,.ranking-entry b { color:var(--accent
   font-weight: 600;
   max-width: 65%;
 }
-.ranking-channel svg { width: 18px; height: 18px; flex: none; color: var(--mint); }
+.ranking-channel { --channel-size: 32px; min-height: var(--channel-size); gap: 11px; margin-bottom: 4px; }
+.ranking-channel .wrapped-avatar { --avatar-size: var(--channel-size); display: flex; flex: none; }
+.ranking-channel .viewer-avatar { border-color: #e3d2ff80; }
+.public-board .ranking-channel .wrapped-twitch { width: 13px; height: 13px; right: -2px; bottom: 0; }
+.ranking-handle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .public-board .ranking-banner h1 { font-size: 2.75rem; margin: 2px 0 10px; color: inherit; }
-.ranking-summary { flex-wrap: wrap; gap: 0 12px; color: #e1dbef; font-weight: 500; }
-.ranking-summary b { color: white; }
-.ranking-summary span + span::before { content: '·'; margin-right: 12px; font-weight: 800; }
+.ranking-summary { flex-wrap: wrap; gap: 2px 26px; overflow: hidden; color: #e1dbef; font-weight: 500; }
+.ranking-summary b { color: white; font-variant-numeric: tabular-nums; }
+.ranking-summary span { position: relative; }
+/* Keep separators between items on the same line only. */
+.ranking-summary span + span::before { content: '·'; position: absolute; left: -15px; font-weight: 800; }
+.ranking-owed .history-icon { width: 1.25em; height: 1.25em; vertical-align: -.25em; margin-right: 5px; color: var(--mint); }
 .public-toolbar {
   display: flex;
   justify-content: space-between;
@@ -357,9 +364,10 @@ button.ranking-entry:hover .ranking-person,.ranking-entry b { color:var(--accent
   .ranking-banner::before { background: linear-gradient(90deg,#211732fc,#211539c9 43%,transparent 82%); }
   .public-board .ranking-banner h1 { font-size: clamp(1.35rem,7.5vw,1.9375rem); margin: 5px 0 8px; }
   .ranking-banner .ranking-cat { width: 34%; right: 1%; bottom: 12%; }
-  .ranking-channel { font-size: .8125rem; }
-  .ranking-summary { font-size: .75rem; flex-direction: column; align-items: start; min-height: 36px; }
-  .ranking-summary span + span::before { display: none; }
+  .ranking-channel { --channel-size: 28px; font-size: .8125rem; gap: 9px; margin-bottom: 0; }
+  .ranking-summary { font-size: .75rem; gap: 1px 16px; min-height: 36px; }
+  .ranking-summary span + span::before { left: -10px; }
+  .ranking-owed { flex-basis: 100%; }
   .public-toolbar { margin-block: 16px; }
   .public-toolbar .ranking-metrics { width: 100%; }
   .public-toolbar .ranking-metrics button { flex: auto; font-size: .8125rem; padding: 0 4px; gap: 5px; }

@@ -43,6 +43,8 @@ def leaderboard(repository, uid, metric, period, search, offset, *, avatars=None
             row = {key: person[key] for key in fields if key in person}
             row['key'] = hmac.digest(_ROW_SECRET, person['viewer_ref'].encode(), 'sha256').hex()[:24]
             leaders.append(row)
+        avatar = result['channel_avatar'] or ''
         return dict(leaders=leaders, total=result['total'], years=sorted(years, reverse=True),
-                    channel=result['channel'], summary=result['summary'])
+                    channel=result['channel'], owed=result['owed'], summary=result['summary'],
+                    channel_avatar=avatar if avatar.startswith('https://static-cdn.jtvnw.net/') else None)
     return dict(**result, dates=dates)

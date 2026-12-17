@@ -118,17 +118,28 @@ class CloudTests(unittest.TestCase):
         self.assertNotIn(b'cloud-console',html)
         self.assertIn(('X-Robots-Tag','noindex, nofollow'),headers)
         api = '/api'+path
+        self.assertIsNone(json.loads(self.call(api)[1])['channel_avatar'])
+        avatar = 'https://static-cdn.jtvnw.net/jtv_user_pictures/alice.png'
+        self.store.set_avatar('11', avatar)
+        self.store.set_avatar('22', 'https://static-cdn.jtvnw.net/jtv_user_pictures/bob.png')
         for token in (None, self.b, viewer):
             status, raw, _ = self.call(api+'?period=all&search=Peach',token=token)
             self.assertEqual(status,200)
             result = json.loads(raw)
-            self.assertEqual(set(result), {'leaders','years','total','channel','summary'})
+            self.assertEqual(set(result), {'leaders','years','total','channel','channel_avatar','owed','summary'})
+            self.assertEqual(result['owed'], owed)
             self.assertEqual(result['channel'], 'alice')
+            self.assertEqual(result['channel_avatar'], avatar)
             self.assertEqual(result['summary'], {'supporters':1, 'squats':10})
             self.assertRegex(result['leaders'][0].pop('key'), r'^[0-9a-f]{24}$')
             self.assertEqual(result['leaders'],[dict(anonymous=False,twitch=True,viewer='Peach',rank=1,added=10)])
         self.assertEqual(json.loads(self.call(api+'?period=all')[1])['total'],1)
-        self.assertEqual(json.loads(self.call(api+'?metric=forgiven')[1])['total'],0)
+        empty = json.loads(self.call(api+'?metric=forgiven')[1])
+        self.assertEqual(empty['total'],0)
+        self.assertEqual(empty['channel_avatar'], avatar)
+        self.assertEqual(empty['owed'], owed)
+        self.store.set_avatar('11', 'https://static-cdn.jtvnw.net.example.org/private.png')
+        self.assertIsNone(json.loads(self.call(api)[1])['channel_avatar'])
         for bad in ('uid=22','period=bad','offset=-1','metric=owed','search='+'a'*101,'search=a&search=b'):
             self.assertEqual(self.call(api+'?'+bad)[0],400)
         self.assertEqual(self.call(api,'POST',body={'action':'disable'})[0],401)
@@ -143,6 +154,17 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.store.overlay_owner(overlay),'11')
         self.store.delete_account('11')
         self.assertEqual(self.call(replacement)[0],404)
+
+    def test_public_balance_is_current_and_independent_of_rank_filters(self):
+        _, raw, _ = self.call('/api/studio/leaderboard/share', 'POST', self.a, {'action':'create'})
+        api = '/api' + json.loads(raw)['path']
+        self.store.set_owed('22', 90)
+        for balance in (1234, 1233, 0):
+            self.store.set_owed('11', balance)
+            for query in ('?period=all', '?period=2001&metric=forgiven&search=Nobody'):
+                result = json.loads(self.call(api + query, token=self.b)[1])
+                self.assertEqual(result['owed'], balance)
+                self.assertEqual(result['summary'], {'supporters':0, 'squats':0})
 
     def test_activity_is_private_and_read_only(self):
         path = '/api/studio/activity'

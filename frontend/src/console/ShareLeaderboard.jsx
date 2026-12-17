@@ -86,7 +86,7 @@ export function ShareLeaderboard({manage,period,metric}) {
         {url && <div className="board-access">
           <strong>Anyone with the link</strong><span>View only</span>
         </div>}
-        <p>{url ? 'Viewers' : 'Anyone with the link'} can see your channel name, supporter names, avatars, ranks and squat totals on both leaderboards for any date range.</p>
+        <p>{url ? 'Viewers' : 'Anyone with the link'} can see your channel name, avatar and current squats owed, plus supporter names, avatars, ranks and totals on both leaderboards for any date range.</p>
         {url && <CopyLink key={url} url={url}/>}
         <p className="board-privacy"><Icon name="lock"/>Your dashboard and activity history stay private.</p>
         {url ? <footer>

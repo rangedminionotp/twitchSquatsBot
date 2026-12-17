@@ -101,7 +101,7 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
   const {period,metric,search,offset} = filters;
   const [page,setPage] = useState(null);
   const [error,setError] = useState(false);
-  const [channel,setChannel] = useState('');
+  const [channel,setChannel] = useState(null);
   const [changes,setChanges] = useState(null);
   const previous = useRef(null);
   const restore = useRef(history.state?.rankingScroll);
@@ -134,7 +134,7 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
         }
         if (shared) {
           setYears(data.years);
-          setChannel(data.channel);
+          setChannel({login:data.channel, avatar:data.channel_avatar, twitch:true, owed:data.owed});
           timer = setTimeout(refresh,6000);
         }
         received = true;
@@ -145,7 +145,7 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
         if (shared && failure.status===404) {
           document.removeEventListener('visibilitychange',resume);
           setPage(null);
-          setChannel('');
+          setChannel(null);
           setError(404);
           return;
         }
