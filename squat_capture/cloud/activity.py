@@ -11,6 +11,10 @@ from squat_capture.cloud.events import GIFT, CHEER, REDEMPTION
 def _entry(uid, row):
     kind = row['kind']
     details = json.loads(row['facts']) if row['facts'] else {}
+    if row['sub_months']:
+        details['subscription_months'] = row['sub_months']
+    if row['report_only']:
+        details['report_only'] = True
     if row['owed_before'] is not None:
         details.update(before=row['owed_before'], after=row['owed_after'])
     label = row['label'] or LABELS.get(kind, 'Other event')

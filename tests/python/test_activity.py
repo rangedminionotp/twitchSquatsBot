@@ -545,6 +545,58 @@ class ActivityTests(unittest.TestCase):
         self.assertIn('Every 1 USD → +2', tip['reason'])
         self.assertNotIn('private-test', str(tip))
 
+    def test_subscriber_months_are_not_contributions(self):
+        fields = dict(user_id='123', user_name='Cat', tier='1000')
+        self.event(SUBSCRIPTION, 'first', is_gift=False, **fields)
+        self.assertNotIn('subscription_months', self.read()['entries'][0]['details'])
+        self.event(RESUBSCRIPTION, 'share', cumulative_months=5, **fields)
+        self.event(RESUBSCRIPTION, 'retry', cumulative_months=5, **fields)
+        paired, credited = self.read()['entries']
+        self.assertEqual(paired['amount'], 0)
+        self.assertNotIn('subscription_months', paired['details'])
+        self.assertEqual(credited['details']['subscription_months'], 5)
+        self.event(RESUBSCRIPTION, 'later', cumulative_months=6, **fields)
+        self.event(SUBSCRIPTION, 'paired', is_gift=False, **fields)
+        board = leaderboard(LeaderboardRepository(self.store.connection), '11','added','all','',0,public=True)
+        self.assertEqual(board['leaders'][0]['breakdown'], [
+            dict(kind='sub', quantity=2, months=6, squats=2*self.rules['sub_reps'], bonus=0)])
+        self.event(SUBSCRIPTION, 'gifted', is_gift=True, cumulative_months=1, **fields)
+        self.assertNotIn('subscription_months', self.read()['entries'][0]['details'])
+        self.event(SUBSCRIPTION, 'new', is_gift=False, cumulative_months=1, user_id='124', user_name='Kit')
+        self.assertEqual(self.read()['entries'][0]['details']['subscription_months'], 1)
+
+    def test_report_credit_is_limited_to_activity_and_rankings(self):
+        from squat_capture.cloud.ranking import ranking
+        import sqlite3
+        stamp = datetime.fromisoformat('2026-06-02T01:00:00+00:00').timestamp()
+        previous = self.store.profile('11')
+        credit = ('11','report:unique',stamp,'4321','Kit','Prime resub · Manual',5,5)
+        sql = '''INSERT INTO subscription_credits(user_id,event_key,created,twitch_id,viewer,label,amount,months)
+                 VALUES(?,?,?,?,?,?,?,?)'''
+        with self.store.connection() as db:
+            db.execute(sql, credit)
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.execute(sql, credit)
+            self.assertEqual(ranking(db,'11',[])[0]['ranked'],0)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM event_receipts').fetchone()[0],0)
+        self.assertEqual(self.store.profile('11'),previous)
+        self.assertEqual(self.read(month='2026-05')['total'],0)
+        page = self.read(month='2026-06')
+        self.assertTrue(page['audit']['matches'] and page['audit']['balance']['matches'])
+        self.assertEqual(page['audit']['report_only'],5)
+        row, = self.read(filter_by='subs')['entries']
+        self.assertEqual((row['amount'],row['viewer'],row['details']), (5,'Kit',dict(subscription_months=5,report_only=True)))
+        self.assertEqual(self.read(viewer_ref=row['viewer_ref'])['total'],1)
+        repo = LeaderboardRepository(self.store.connection)
+        for public in (False,True):
+            result = leaderboard(repo,'11','added',2026,'',0,public=public)
+            self.assertEqual(result['leaders'][0]['added'],5)
+            self.assertEqual(leaderboard(repo,'11','added',2025,'',0,public=public)['total'],0)
+            self.assertEqual(leaderboard(repo,'11','forgiven','all','',0,public=public)['total'],0)
+        self.assertEqual(result['leaders'][0]['breakdown'],[dict(kind='sub',quantity=1,months=5,squats=5,bonus=0)])
+        self.store.login(dict(user_id='22',login='other'), {})
+        self.assertEqual(leaderboard(repo,'22','added','all','',0,public=True)['total'],0)
+
     def test_subscription_pair_and_batch(self):
         self.store.save_rules('11',dict(self.rules,sub_unit=2))
         fields = dict(user_id='4',tier='1000',user_name='Sam')

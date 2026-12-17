@@ -155,3 +155,18 @@ def install(db):
         confirmed_overlay TEXT, deferred INTEGER NOT NULL DEFAULT 0, setup INTEGER NOT NULL DEFAULT 0)""")
     install_capture(db)
     activity_audit.install(db)
+    install_subscription_reports(db)
+
+
+def install_subscription_reports(db):
+    # Display metadata and report-only credits never participate in counter settlement.
+    db.execute("""CREATE TABLE IF NOT EXISTS subscription_tenure (
+        user_id TEXT NOT NULL, event_key TEXT NOT NULL, months INTEGER NOT NULL CHECK(months BETWEEN 1 AND 12000),
+        PRIMARY KEY(user_id,event_key),
+        FOREIGN KEY(user_id,event_key) REFERENCES event_receipts(user_id,event_key) ON DELETE CASCADE)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS subscription_credits (
+        id INTEGER PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        event_key TEXT NOT NULL, created INTEGER NOT NULL, twitch_id TEXT NOT NULL, viewer TEXT NOT NULL,
+        label TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount>0),
+        months INTEGER NOT NULL CHECK(months BETWEEN 1 AND 12000),
+        UNIQUE(user_id,event_key), UNIQUE(user_id,twitch_id,created))""")

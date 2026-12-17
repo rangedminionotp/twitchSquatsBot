@@ -65,6 +65,9 @@ def add_contribution(groups, row):
         bonus = _legacy_bonus(row['explanation'], quantity, amount)
     group = groups.setdefault(kind, dict(kind=kind, quantity=0, squats=0, bonus=0))
     group['squats'] += amount
+    # Rows arrive newest first. Never add tenure across renewals or substitute a prior month.
+    if kind == 'sub' and group['quantity'] == 0 and row['sub_months']:
+        group['months'] = row['sub_months']
     if type(bonus) is int and 0 < bonus <= row['amount']:
         group['bonus'] += bonus
     # Do not present a partial quantity as the full contribution.

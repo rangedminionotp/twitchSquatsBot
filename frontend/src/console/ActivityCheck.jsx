@@ -20,7 +20,7 @@ export function EventDetails({item,timezone}) {
   const formula = units>0 && base>0 && units*rule.reps===base;
   const explanation = item.amount===0 ? item.reason.split(' · Every ')[0] : item.reason;
   return <dl className="receipt-details">
-    <div><dt>Source</dt><dd>{origin(item.source)}{tier && ' · Tier '+Number(tier)/1000}
+    <div><dt>Source</dt><dd>{item.details?.report_only ? 'Twitch report · Manual' : origin(item.source)}{tier && ' · Tier '+Number(tier)/1000}
       {item.recovered && ' · Name restored'}</dd></div>
     {occurred!=null && <div><dt>{item.source.includes('redemption') ? 'Redeemed' : 'Twitch notification'}</dt>
       <dd>{stamp(occurred,timezone)}</dd></div>}
@@ -29,7 +29,7 @@ export function EventDetails({item,timezone}) {
         <dd>{formula && units+' × '+rule.reps+' = '}{Math.abs(base)}</dd></div>
       {item.amount>0 && <div><dt>Bonus</dt><dd>{bonus>0 ? '+'+bonus : '0'}</dd></div>}
     </>}
-    <div><dt>Squats owed</dt><dd>{before==null ? 'Not recorded' : before+' → '+after}</dd></div>
+    <div><dt>Squats owed</dt><dd>{item.details?.report_only ? 'Unchanged' : before==null ? 'Not recorded' : before+' → '+after}</dd></div>
     {manual ? <div className="receipt-rule"><dt>Balance only</dt><dd>Excluded from rewards and rankings.</dd></div> :
       <div className="receipt-rule"><dt>{item.amount===0 ? 'Reason' : 'Rule at the time'}</dt>
         <dd>{explanation}</dd></div>}
@@ -51,6 +51,7 @@ export function ActivityCheck({audit,timezone}) {
       <div>Completed<strong>{audit.completed}</strong>{audit.matches ? 'Totals match' : 'Check totals'}</div>
     </div>
     <p>All pages in this period · Compared with Wrapped records and both rankings. Manual balance edits are excluded.</p>
+    {audit.report_only>0 && <p>+{audit.report_only} in Activity and rankings only · Excluded from Wrapped and squats owed.</p>}
     {gap>0 && <p>Unranked squats count toward totals, but the viewer is unknown.</p>}
     {legacy>0 && <p>{legacy} older {legacy===1 ? 'event has' : 'events have'} no balance history.</p>}
     {missing_names>0 && <p>{missing_names} {missing_names===1 ? 'event has' : 'events have'} no viewer name.</p>}

@@ -48,7 +48,13 @@ def debt_notification(uid, kind, message_id, payload, notified_at=None):
     else:
         raise ValueError('Unsupported event')
     viewer = None if payload.get('is_anonymous') else payload.get('user_name') or payload.get('user_login')
+    # A subscribe notification can also precede a resub. Never infer month one from its type.
+    months = payload.get('cumulative_months')
+    if (event.kind != 'subscription' or event.is_gift or payload.get('is_anonymous')
+            or type(months) is not int or not 1 <= months <= 12000):
+        months = None
     return DebtNotification(key, kind, event, support_viewer=viewer, support_viewer_id=payload.get('user_id'),
+                            subscription_months=months,
                             subscription_tier=payload.get('tier'), notified_at=notified_at,
                             anonymous=bool(payload.get('is_anonymous')))
 

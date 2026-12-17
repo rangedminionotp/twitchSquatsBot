@@ -79,6 +79,7 @@ class DebtNotification:
     notified_at: float | None = None
     reward_title: str | None = None
     anonymous: bool = False
+    subscription_months: int | None = None
 
 
 def paid_support_enabled(mode):

@@ -134,6 +134,12 @@ class EventRepository:
                 if pair:
                     db.execute('UPDATE subscription_notices SET paired=1 WHERE user_id=? AND event_key=?',
                                (uid, pair['event_key']))
+            if notification.subscription_months is not None:
+                # The first notification owns the contribution, even if the message came second.
+                credited_key = pair['event_key'] if pair else notification.key
+                db.execute('''INSERT INTO subscription_tenure(user_id,event_key,months) VALUES(?,?,?)
+                              ON CONFLICT(user_id,event_key) DO UPDATE SET months=MAX(months,excluded.months)''',
+                           (uid, credited_key, notification.subscription_months))
             if change.points_order:
                 self.record_support_viewer(db, uid, notification.key, notification.queue_viewer, notification.viewer_id)
             elif notification.event.kind != 'reward' and change.amount > 0:

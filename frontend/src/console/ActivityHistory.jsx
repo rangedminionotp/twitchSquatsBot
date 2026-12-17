@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {subscriptionTenure} from './contributionLabel.js';
 import {ActivityCalendar} from './ActivityCalendar.jsx';
 import {useFilterPopup} from './useFilterPopup.js';
 import {activityDayLabel, activityZoneLabel, channelDayFormatter, dateLabel} from './activityCalendar.js';
@@ -100,6 +101,7 @@ function EventRow({item, date, clock, timezone, onViewer}) {
       onClick={()=>setOpen(!open)}><Icon name={eventIcon(item)}/>
       <span className="event-caption">
         <span>{item.event}</span>
+        {item.details?.subscription_months > 0 && <small>{subscriptionTenure(item.details.subscription_months)}</small>}
         {bonus > 0 && <span className="event-bonus"><Icon name="sparkle"/>{signedCount(bonus)} bonus</span>}
         {note && <small>{note}</small>}
       </span>

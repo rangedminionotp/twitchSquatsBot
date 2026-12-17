@@ -6,7 +6,7 @@ from squat_capture.cloud import activity_audit
 from squat_capture.cloud.events import GIFT, CHEER, REDEMPTION
 from squat_capture.cloud.ranking import ranking
 from squat_capture.cloud.receipt_identity import PAGE_SIZE, contribution_reference
-from squat_capture.cloud.receipt_queries import RECEIPTS, RESULTS, activity_bounds
+from squat_capture.cloud.receipt_queries import RESULTS, activity_bounds, report_receipts
 from squat_capture.cloud.subscription_rules import SUBSCRIPTION, RESUBSCRIPTION
 
 EVENT_TYPES = {'subs': (SUBSCRIPTION, RESUBSCRIPTION, 'manual-prime-sub', 'manual-leaderboard-resub'),
@@ -39,17 +39,19 @@ def _activity_filter(value):
 def _timeline(uid, bounds, conditions, kinds):
     # Manual edits belong only to Activity. They never count as rewards in Wrapped or rankings.
     dates = ' AND r.created>=? AND r.created<?' if bounds else ''
+    receipts, args = report_receipts(uid, bounds)
     sql = """SELECT * FROM (
-        SELECT e.*,l.owed_before,l.owed_after,l.facts FROM (""" + RECEIPTS + dates + """) e
+        SELECT e.*,l.owed_before,l.owed_after,l.facts FROM (""" + receipts + """) e
         LEFT JOIN activity_ledger l ON l.user_id=? AND l.event_key=e.event_key
         UNION ALL
-        SELECT -seq,'adjustment:'||seq,created,'manual-adjustment',owed_after-owed_before,
+        SELECT -2*seq,'adjustment:'||seq,created,'manual-adjustment',owed_after-owed_before,
                NULL AS label,NULL AS explanation,NULL AS name,NULL AS quantity,NULL AS currency,
                NULL AS reward_kind,NULL AS twitch_id,NULL AS paired,NULL AS target,NULL AS restored_from,
+               NULL AS sub_months,0 AS report_only,
                owed_before,owed_after,NULL AS facts
         FROM activity_ledger r WHERE r.user_id=? AND r.kind='adjustment'""" + dates + """
         ) r WHERE 1""" + conditions
-    return sql, [uid, *bounds, uid, uid, *bounds, *kinds]
+    return sql, [*args, uid, uid, *bounds, *kinds]
 
 
 def _reconcile(db, uid, bounds, sql, args):
@@ -57,7 +59,7 @@ def _reconcile(db, uid, bounds, sql, args):
     # with the underlying totals used by Wrapped, not the current page or top three.
     activity = dict(db.execute("""SELECT
         COALESCE(SUM(MAX(amount,0)),0) AS added,COALESCE(SUM(MAX(-amount,0)),0) AS forgiven,
-        COUNT(*) FILTER (WHERE owed_before IS NULL) AS legacy,
+        COUNT(*) FILTER (WHERE owed_before IS NULL AND NOT report_only) AS legacy,
         COUNT(*) FILTER (WHERE name IS NULL) AS missing_names,
         COUNT(*) FILTER (WHERE amount=0 AND NOT COALESCE(paired,0) AND NOT COALESCE(target,0)
                          AND COALESCE(explanation,'')='' AND kind NOT LIKE 'manual-%') AS unexplained
@@ -65,13 +67,18 @@ def _reconcile(db, uid, bounds, sql, args):
     dates = ' AND created>=? AND created<?' if bounds else ''
     added, forgiven = db.execute("""SELECT COALESCE(SUM(MAX(amount,0)),0),COALESCE(SUM(MAX(-amount,0)),0)
         FROM event_receipts WHERE user_id=?""" + dates, (uid, *bounds)).fetchone()
+    credits = db.execute("SELECT COALESCE(SUM(amount),0) FROM subscription_credits WHERE user_id=?" + dates,
+                         (uid, *bounds)).fetchone()[0]
+    if credits:
+        activity['report_only'] = credits
+        added += credits
     completed = db.execute("SELECT COALESCE(SUM(reps),0) FROM broadcaster_rep_log WHERE user_id=?" +
                            (' AND recorded>=? AND recorded<?' if bounds else ''), (uid, *bounds)).fetchone()[0]
     activity['completed'] = db.execute("SELECT COALESCE(SUM(reps),0) FROM (" + _set_query(bounds) + ")",
                                        (uid, *bounds, uid)).fetchone()[0]
     activity['matches'] = (added, forgiven, completed) == (activity['added'],activity['forgiven'],activity['completed'])
     for metric in ('added', 'forgiven'):
-        board, _ = ranking(db, uid, bounds, metric, limit=0)
+        board, _ = ranking(db, uid, bounds, metric, limit=0, include_credits=True)
         activity[metric+'_ranked'] = board['ranked']
         activity[metric+'_unknown'] = board['unattributed']
         activity['matches'] &= activity[metric] == board['ranked'] + board['unattributed']

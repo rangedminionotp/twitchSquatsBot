@@ -15,3 +15,12 @@ test('contribution labels count original units independently of the score',()=>{
   assert.equal(label('gift',null),'Gift subs · Quantity unavailable');
   assert.equal(label('bits',null),'Bits · Quantity unavailable');
 });
+
+test('subscription tenure describes the latest event, independent of credited units',()=>{
+  const label = (months,kind='sub')=>contributionLabel({kind,quantity:1,months}).text;
+  assert.equal(label(1),'1 sub · 1 month subscribed');
+  assert.equal(label(5),'1 sub · 5 months subscribed');
+  assert.equal(label(0),'1 sub');
+  assert.equal(label(null),'1 sub');
+  assert.equal(label(7,'gift'),'1 gift sub');
+});

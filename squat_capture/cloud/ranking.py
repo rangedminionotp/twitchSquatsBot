@@ -1,14 +1,13 @@
 """Rank the full filtered population before searching or paginating."""
 from squat_capture.cloud.receipt_identity import PAGE_SIZE, avatar_key, contribution_reference
-from squat_capture.cloud.receipt_queries import RECEIPTS, RESULTS
+from squat_capture.cloud.receipt_queries import RESULTS, report_receipts
 from squat_capture.cloud.ranking_details import add_contribution, contribution_rows
 
 
-def ranking(db, uid, bounds, metric='added', search='', offset=0, limit=PAGE_SIZE, *, public=False):
-    sql = RECEIPTS + ' AND ' + RESULTS[metric]
-    if bounds:
-        sql += ' AND r.created>=? AND r.created<?'
-    args = (uid, *bounds)
+def ranking(db, uid, bounds, metric='added', search='', offset=0, limit=PAGE_SIZE, *, public=False,
+            include_credits=False):
+    receipts, args = report_receipts(uid, bounds, include_credits=include_credits)
+    sql = 'SELECT * FROM (' + receipts + ') r WHERE ' + RESULTS[metric]
     if public:
         sql = ('SELECT e.*, l.facts FROM (' + sql + ') e LEFT JOIN activity_ledger l '
                'ON l.user_id=? AND l.event_key=e.event_key')
@@ -21,7 +20,7 @@ def ranking(db, uid, bounds, metric='added', search='', offset=0, limit=PAGE_SIZ
     matches = set()
     query = search.strip().lstrip('@').casefold()
     totals_only = not limit and not query and not public
-    order = ' ORDER BY e.created DESC, e.receipt_row DESC' if public else ' ORDER BY r.created DESC, r.rowid DESC'
+    order = ' ORDER BY e.created DESC, e.receipt_row DESC' if public else ' ORDER BY r.created DESC, r.receipt_row DESC'
     if totals_only:
         order = ''
     for row in db.execute(sql + order, args):

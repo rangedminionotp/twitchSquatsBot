@@ -36,11 +36,14 @@ class LeaderboardRepository:
             row = db.execute('SELECT timezone FROM broadcaster_rep_limits WHERE user_id=?', (uid,)).fetchone()
             zone = ZoneInfo((row and row[0]) or 'UTC')
             dates = dates_for(zone)
-            result, profiles = ranking(db, uid, activity_bounds(zone, **dates), metric, search, offset, public=public)
+            result, profiles = ranking(db, uid, activity_bounds(zone, **dates), metric, search, offset, public=public,
+                                       include_credits=True)
             if public:
                 # The channel balance is current even on historical or empty boards.
                 result['channel'], result['channel_avatar'], result['owed'] = db.execute(
                     'SELECT login, avatar_url, owed FROM users WHERE id=?', (uid,)).fetchone()
+                for (created,) in db.execute('SELECT created FROM subscription_credits WHERE user_id=?', (uid,)):
+                    years.add(datetime.fromtimestamp(created, zone).year)
                 # Do not use the private Wrapped report (it also includes personal workouts).
                 before = datetime(2101, 1, 1, tzinfo=zone).timestamp()
                 while True:
