@@ -1,6 +1,15 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {activityReason,eventIcon} from '../src/console/activityReason.js';
+import {activityReason,eventIcon,repLabel} from '../src/console/activityReason.js';
+
+test('set progress uses the recorded goal and day totals do not assume one',()=>{
+  assert.equal(repLabel(10,10),'10 / 10 reps');
+  assert.equal(repLabel(6,10),'6 / 10 reps');
+  assert.equal(repLabel(1,10),'1 / 10 reps');
+  assert.equal(repLabel(1,1),'1 / 1 rep');
+  assert.equal(repLabel(1,null),'1 rep');
+  assert.equal(repLabel(10),'10 reps');
+});
 
 const gift = {quantity:'5',amount:18,reason:'Every 1 → +3 · Every 5 → +3 bonus'};
 const plain = {note:'',bonus:0};

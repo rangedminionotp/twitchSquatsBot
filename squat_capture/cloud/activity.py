@@ -43,8 +43,10 @@ def _entry(uid, row):
 def _set_entry(uid, row):
     seq = row['challenge_seq']
     key = f"{uid}:{seq}:{row['day']}"
+    # Keep the day subtotal separate from the full set for midnight splits.
     return dict(id='set-'+hashlib.sha256(key.encode()).hexdigest()[:12],
                 source='sets', created=row['created'], reps=row['reps'],
+                target=row['set_target'], set_reps=row['accepted'],
                 number=row['ordinal'] if seq is not None else None,
                 status=row['status'], split=bool(row['accepted'] and row['accepted'] > row['reps']))
 

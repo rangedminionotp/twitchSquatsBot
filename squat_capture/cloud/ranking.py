@@ -1,21 +1,30 @@
 """Rank the full filtered population before searching or paginating."""
 from squat_capture.cloud.receipt_identity import PAGE_SIZE, avatar_key, contribution_reference
 from squat_capture.cloud.receipt_queries import RECEIPTS, RESULTS
+from squat_capture.cloud.ranking_details import add_contribution, contribution_rows
 
 
 def ranking(db, uid, bounds, metric='added', search='', offset=0, limit=PAGE_SIZE, *, public=False):
     sql = RECEIPTS + ' AND ' + RESULTS[metric]
     if bounds:
         sql += ' AND r.created>=? AND r.created<?'
+    args = (uid, *bounds)
+    if public:
+        sql = ('SELECT e.*, l.facts FROM (' + sql + ') e LEFT JOIN activity_ledger l '
+               'ON l.user_id=? AND l.event_key=e.event_key')
+        args = (*args, uid)
     # Newest display name wins. Keep historical aliases searchable without splitting ranks.
     totals = {}
     unattributed = 0
     identities = {}
+    contributions = {}
     matches = set()
     query = search.strip().lstrip('@').casefold()
     totals_only = not limit and not query and not public
-    order = '' if totals_only else ' ORDER BY r.created DESC, r.rowid DESC'
-    for row in db.execute(sql + order, (uid, *bounds)):
+    order = ' ORDER BY e.created DESC, e.receipt_row DESC' if public else ' ORDER BY r.created DESC, r.rowid DESC'
+    if totals_only:
+        order = ''
+    for row in db.execute(sql + order, args):
         kind, name, identity = row['kind'], row['name'], row['twitch_id']
         ref = contribution_reference(uid, kind, name, identity)
         if not ref:
@@ -33,6 +42,8 @@ def ranking(db, uid, bounds, metric='added', search='', offset=0, limit=PAGE_SIZ
         elif name and not totals[ref]['viewer']:
             totals[ref]['viewer'] = name
         totals[ref][metric] += abs(row['amount'])
+        if public:
+            add_contribution(contributions.setdefault(ref, {}), row)
         if query and not public and query in (name or 'Twitch viewer').casefold():
             matches.add(ref)
     if totals_only:
@@ -56,6 +67,8 @@ def ranking(db, uid, bounds, metric='added', search='', offset=0, limit=PAGE_SIZ
     page = ordered[offset:offset + limit]
     profiles = {}
     for person in page:
+        if public:
+            person['breakdown'] = contribution_rows(contributions[person['viewer_ref']])
         key = identities.get(person['viewer_ref'])
         if key:
             profiles.setdefault(key, []).append(person)

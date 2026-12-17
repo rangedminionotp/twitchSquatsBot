@@ -9,8 +9,8 @@ try:
 except ImportError:
     Fernet = None
 if Fernet:
-    from squat_capture.cloud.activity import ActivityHistory
     from squat_capture.cloud.year_in_review import year_in_review
+    from squat_capture.cloud.activity import ActivityHistory
     from squat_capture.cloud.activity_queries import ActivityQueries
     from squat_capture.cloud.leaderboard import leaderboard
     from squat_capture.cloud.leaderboard_repository import LeaderboardRepository
@@ -87,8 +87,66 @@ class ActivityTests(unittest.TestCase):
         found = leaderboard(self.boards,'11','added','all','Cat26',0,public=True)
         self.assertEqual(found['summary'],shared['summary'])
         self.assertEqual(found['leaders'],shared['leaders'][1:])
+        self.assertEqual(found['leaders'][0]['breakdown'],[dict(kind='gift',quantity=1,squats=3,bonus=0)])
         self.assertNotIn('viewer_ref',found['leaders'][0])
         self.assertNotEqual(found['leaders'][0]['key'],second['leaders'][1]['viewer_ref'])
+
+    def test_public_breakdowns_use_settled_quantities_and_original_bonus(self):
+        viewer = dict(user_id='12345678',user_name='Cat')
+        self.event(GIFT,'first',total=5,**viewer)
+        self.store.save_rules('11',dict(self.rules,gift_reps=5,bonuses=[]))
+        self.event(GIFT,'second',total=2,**viewer)
+        self.event(CHEER,'small',bits=1,**viewer)
+        self.event(CHEER,'large',bits=500,**viewer)
+        self.event(SUBSCRIPTION,'sub',is_gift=False,**viewer)
+        self.event(REDEMPTION,'add',id='a',reward=dict(id='plus'),redeemed_at='2026-12-15T08:00:00Z',**viewer)
+        self.event(REDEMPTION,'feed',id='b',reward=dict(id='minus'),redeemed_at='2026-12-16T08:00:00Z',**viewer)
+        self.event(REDEMPTION,'limit',id='c',reward=dict(id='minus'),redeemed_at='2026-12-16T08:01:00Z',**viewer)
+        before = self.store.profile('11')['owed']
+        person, = leaderboard(self.boards,'11','added','all','',0,public=True)['leaders']
+        self.assertEqual(person['breakdown'], [
+            dict(kind='gift',quantity=7,squats=28,bonus=3),
+            dict(kind='sub',quantity=1,squats=self.rules['sub_reps'],bonus=0),
+            dict(kind='bits',quantity=500,squats=10,bonus=0),
+            dict(kind='points',quantity=1,squats=2,bonus=0)])
+        self.assertEqual(sum(row['squats'] for row in person['breakdown']),person['added'])
+        feeder, = leaderboard(self.boards,'11','forgiven','all','',0,public=True)['leaders']
+        self.assertEqual(feeder['breakdown'],[dict(kind='fries',quantity=1,squats=3,bonus=0)])
+        self.assertEqual(self.store.profile('11')['owed'],before)
+
+    def test_public_bonus_is_part_of_the_total_and_not_recomputed_across_events(self):
+        self.store.save_rules('11',dict(self.rules,bits_bundle_reps=0,
+            bonuses=[dict(kind='bits',unit=1000,reps=10,enabled=True)]))
+        for i,bits in enumerate([500,500,1000]):
+            self.event(CHEER,str(i),user_id='77',user_name='Cat',bits=bits)
+        self.store.save_rules('11',dict(self.rules,bits_reps=1,bonuses=[]))
+        def breakdown():
+            cat, = leaderboard(self.boards,'11','added','all','',0,public=True)['leaders']
+            self.assertEqual(cat['added'],50)
+            return cat['breakdown']
+        self.assertEqual(breakdown(),[dict(kind='bits',quantity=2000,squats=50,bonus=10)])
+        with self.store.connection() as db:
+            db.execute("UPDATE activity_ledger SET facts=NULL WHERE user_id='11'")
+        self.assertEqual(breakdown(),[dict(kind='bits',quantity=2000,squats=50,bonus=10)])
+        with self.store.connection() as db:
+            db.execute("UPDATE event_activity SET explanation='Every 500 → +1 · Every 1000 → +10 bonus'")
+        self.assertEqual(breakdown(),[dict(kind='bits',quantity=2000,squats=50,bonus=0)])
+
+    def test_public_breakdowns_limit_dates_and_hide_unknown_quantities_and_tip_values(self):
+        with self.store.connection() as db:
+            for i,(kind,amount,quantity,year) in enumerate([
+                    (GIFT,5,None,2026),(GIFT,10,2,2026),(GIFT,50,10,2025),
+                    ('streamlabs',3,42,2026),(REDEMPTION,-1,None,2026),(REDEMPTION,-2,None,2026)]):
+                ts = datetime.fromisoformat(f'{year}-06-01T00:00:00+00:00').timestamp()
+                self.store.insert_event_receipt(db,'11',str(i),kind,amount,ts)
+                self.store.record_support_viewer(db,'11',str(i),'Cat','99')
+                if quantity:
+                    self.store.record_support_quantity(db,'11',str(i),quantity,'USD' if kind=='streamlabs' else None)
+        gift,tip = leaderboard(self.boards,'11','added',2026,'',0,public=True)['leaders']
+        self.assertEqual(gift['breakdown'],[dict(kind='gift',quantity=None,squats=15,bonus=0)])
+        self.assertEqual(tip['breakdown'],[dict(kind='tip',quantity=1,squats=3,bonus=0)])
+        feeder, = leaderboard(self.boards,'11','forgiven',2026,'',0,public=True)['leaders']
+        self.assertEqual(feeder['breakdown'],[dict(kind='fries',quantity=2,squats=3,bonus=0)])
 
     def test_ties_share_rank_and_sort_by_display_name_on_both_boards(self):
         with self.store.connection() as db:
@@ -120,7 +178,7 @@ class ActivityTests(unittest.TestCase):
         sets.progress('11', run, lease, 4)
         sets.pause('11', run)
         row, = self.read()['entries']
-        self.assertEqual((row['status'],row['reps']), ('paused',4))
+        self.assertEqual((row['status'],row['reps'],row['target']), ('paused',4,10))
         sets.start('11', 'resume', 10)
         lease = sets.claim('11', run, 'page')['lease']
         now += 1
@@ -133,6 +191,7 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(page['workout'], dict(sets=2, reps=13, ungrouped=False))
         self.assertEqual([(r['number'], r['status'], r['reps']) for r in page['entries']],
                          [(2,'stopped',3),(1,'completed',10)])
+        self.assertEqual([r['target'] for r in page['entries']], [10,10])
         self.assertEqual(page['entries'][1]['id'],row['id'])
         self.assertNotIn(run,str(page))
         self.assertNotIn(lease,str(page))
@@ -148,6 +207,23 @@ class ActivityTests(unittest.TestCase):
         with self.store.connection() as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM broadcaster_rep_log').fetchone()[0],0)
 
+    def test_history_counts_reps_not_reports_and_keeps_each_sets_final_target(self):
+        now = datetime.fromisoformat('2026-12-17T12:00:00+00:00').timestamp()
+        sets = Challenges(self.store, lambda: now)
+        for key, target, counts in [('first',10,[10]), ('second',10,range(1,11)), ('third',10,[6])]:
+            run = sets.start('11',key,target)['id']
+            lease = sets.claim('11',run,'cam')['lease']
+            for count in counts:
+                sets.progress('11',run,lease,count)
+        sets.end_free('11',run)
+        run = sets.start('11','fourth',10)['id']
+        sets.set_target('11',run,15)
+        sets.progress('11',run,sets.claim('11',run,'cam')['lease'],1)
+        page = self.read(day='2026-12-17')
+        self.assertEqual(page['workout'],dict(sets=4,reps=27,ungrouped=False))
+        self.assertEqual([(r['number'],r['status'],r['reps'],r['target']) for r in page['entries']],
+                         [(4,'active',1,15),(3,'stopped',6,10),(2,'completed',10,10),(1,'completed',10,10)])
+
     def test_midnight_set_matches_heatmap_across_years(self):
         now = datetime.fromisoformat('2027-01-01T07:59:58+00:00').timestamp()
         sets = Challenges(self.store, lambda: now)
@@ -162,6 +238,7 @@ class ActivityTests(unittest.TestCase):
             row, = page['entries']
             self.assertTrue(row['split'])
             self.assertEqual(row['reps'],reps)
+            self.assertEqual((row['set_reps'],row['target']), (10,10))
             self.assertEqual(page['workout']['reps'],reps)
             self.assertEqual(year_in_review(self.store.connection, '11',int(day[:4]))['daily'][day],reps)
         self.assertEqual(len({row['id'] for row in self.read()['entries']}),2)
@@ -212,6 +289,7 @@ class ActivityTests(unittest.TestCase):
         unknown = ActivityHistory(self.queries).page('22','','','all',None,day='2026-12-15')
         self.assertEqual(unknown['workout'],dict(reps=10,sets=0,ungrouped=True))
         self.assertIsNone(unknown['entries'][0]['number'])
+        self.assertIsNone(unknown['entries'][0]['target'])
         self.assertEqual(unknown['entries'][0]['reps'],10)
         self.assertEqual(self.store.profile('22')['lifetime'],10)
 

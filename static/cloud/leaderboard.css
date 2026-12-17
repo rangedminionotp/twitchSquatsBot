@@ -325,9 +325,56 @@ button.ranking-entry:hover .ranking-person,.ranking-entry b { color:var(--accent
 .public-board .ranking-panel ol { position: relative; isolation: isolate; }
 .public-board .ranking-panel li { overflow-anchor: none; }
 .public-board .ranking-entry { min-height: 62px; font-size: .9375rem; font-weight: 600; }
-.public-board .ranking-entry[data-place="1"] {
-  background: linear-gradient(100deg,#ad74232f,#ac752418 56%,#9165350a);
+.public-board .ranking-entry b { justify-content: flex-end; }
+.ranking-hint, .ranking-breakdown {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.ranking-hint[aria-hidden=true], .ranking-breakdown[aria-hidden=true] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+.ranking-hint > p, .ranking-breakdown > div { min-height: 0; overflow: hidden; }
+.ranking-hint p { margin: 0; font: var(--caption-font); color: var(--muted); }
+.ranking-hint p::after { content: ''; display: block; height: 12px; }
+.public-board .ranking-entry[aria-expanded=true], .ranking-breakdown {
+  background-color: color-mix(in srgb,var(--mint) 9%,transparent);
+  box-shadow: inset 3px 0 var(--mint);
+}
+.ranking-breakdown {
+  padding-inline: calc(var(--inset) + var(--rank-width)) var(--inset);
+  font: var(--body-font); font-variant-numeric: tabular-nums;
+}
+.ranking-entry[data-place="1"] + .ranking-breakdown {
   box-shadow: inset 3px 0 var(--warning);
+}
+.ranking-breakdown dl { margin: 0 0 12px; }
+.ranking-breakdown dd { margin: 0; }
+.breakdown-head, .ranking-breakdown dl > div {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.breakdown-head { font: var(--caption-font); color: var(--muted); margin: 14px 0 4px; }
+.ranking-breakdown dl > div { min-height: 44px; padding: 6px 0; }
+.ranking-breakdown dl > div + div { border-top: 1px solid var(--line); }
+.ranking-breakdown dt {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  position: relative; padding-left: 28px; overflow-wrap: anywhere;
+}
+.ranking-breakdown .history-icon {
+  position: absolute; left: 0; top: 2px; width: 18px; height: 18px; color: var(--accent);
+}
+.ranking-breakdown dd { font: 700 1rem/1.4 var(--heading); color: var(--accent); }
+.public-board .ranking-entry[data-place="1"] {
+  background-image: linear-gradient(100deg,#ad74232f,#ac752418 56%,#9165350a);
+  box-shadow: inset 3px 0 var(--warning);
+}
+@media (hover: hover) {
+  .public-board button.ranking-entry:hover { background-color: #ffffff0a; }
+  .public-board button.ranking-entry[aria-expanded=true]:hover {
+    background-color: color-mix(in srgb,var(--mint) 14%,transparent);
+  }
+  .public-board button.ranking-entry:hover .ranking-person { color: inherit; }
 }
 .public-board .ranking-person { gap: 14px; }
 .public-board .ranking-person .wrapped-avatar { --avatar-size: 38px; }
@@ -348,6 +395,8 @@ button.ranking-entry:hover .ranking-person,.ranking-entry b { color:var(--accent
 }
 .public-board .history-pagination { padding: 12px var(--inset); }
 @media (prefers-reduced-motion: no-preference) {
+  .ranking-breakdown, .ranking-hint { transition: grid-template-rows 200ms ease, opacity 200ms ease; }
+  .public-board .ranking-entry { transition: background-color 200ms ease; }
   .public-board .ranking-entry small { animation: gain-label 2.4s both; }
   @keyframes gain-label { 80% { opacity: 1; } 100% { opacity: 0; } }
 }
@@ -379,6 +428,9 @@ button.ranking-entry:hover .ranking-person,.ranking-entry b { color:var(--accent
   .public-board .ranking-head span:first-child, .public-board .ranking-number { width: 32px; }
   .public-board .ranking-number svg { left: -9px; width: 14px; }
   .public-board .ranking-entry { min-height: 58px; font-size: .8125rem; }
+  .ranking-breakdown { padding-inline: var(--inset); }
+  .ranking-breakdown dt { font-size: .8125rem; padding-left: 24px; }
+  .ranking-breakdown dd { font-size: .875rem; }
   .public-board .ranking-person { gap: 9px; }
   .public-board .ranking-person .wrapped-avatar { --avatar-size: 31px; }
   .public-board .ranking-entry b { font-size: 1rem; gap: 2px; flex-direction: column-reverse; align-items: end; }

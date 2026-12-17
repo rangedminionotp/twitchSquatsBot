@@ -96,8 +96,9 @@ def _set_query(bounds):
             SELECT *, COUNT(challenge_seq) OVER (PARTITION BY day ORDER BY first_log) AS ordinal
             FROM daily
         )
-        SELECT n.*,r.status,r.accepted FROM numbered n
+        SELECT n.*,r.status,r.accepted,c.target AS set_target FROM numbered n
         LEFT JOIN capture_runs r ON r.challenge_seq=n.challenge_seq AND r.user_id=?
+        LEFT JOIN challenges c ON c.seq=r.challenge_seq AND c.user_id=r.user_id
     """
     return sql
 

@@ -87,6 +87,43 @@ class CloudTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_public_breakdown_and_totals_share_channel_calendar_boundaries(self):
+        from squat_capture.cloud import activity_audit
+        from squat_capture.cloud.events import CHEER, REDEMPTION
+
+        _, raw, _ = self.call('/api/studio/leaderboard/share', 'POST', self.a, {'action':'create'})
+        api = '/api' + json.loads(raw)['path']
+        # Pacific midnight is 08:00 UTC in December. Include both sides of midnight
+        # and the final second before the week, month and year began.
+        stamps = ['2026-12-17T08:00:00Z', '2026-12-17T07:59:59Z', '2026-12-14T07:59:59Z',
+                  '2026-12-01T07:59:59Z', '2026-01-01T07:59:59Z']
+        with self.store.connection() as db:
+            db.execute("INSERT INTO broadcaster_rep_limits VALUES('11',100,'America/Los_Angeles')")
+            for stamp in stamps:
+                for kind, amount in [(CHEER,30), (REDEMPTION,-1)]:
+                    key = kind + stamp
+                    self.store.insert_event_receipt(db,'11',key,kind,amount,datetime.fromisoformat(stamp).timestamp())
+                    self.store.record_support_viewer(db,'11',key,'Peach','333')
+                    if kind == CHEER:
+                        activity_audit.event(db,'11',key,dict(quantity=1000,bonus=10))
+
+        now = datetime.fromisoformat('2026-12-18T01:00:00Z')  # Still Dec 17 in Pacific time
+        with patch('squat_capture.cloud.leaderboard.datetime') as clock:
+            clock.now.side_effect = now.astimezone
+            for period, count in [('today',1), ('week',2), ('month',3), ('year',4),
+                                  ('all',5), ('2026',4), ('2025',1)]:
+                for metric in ('added','forgiven'):
+                    with self.subTest(period=period, metric=metric):
+                        status, raw, _ = self.call(f'{api}?period={period}&metric={metric}')
+                        self.assertEqual(status,200,raw)
+                        board = json.loads(raw)
+                        person, = board['leaders']
+                        expected = (dict(kind='bits',quantity=1000*count,squats=30*count,bonus=10*count)
+                                    if metric == 'added' else dict(kind='fries',quantity=count,squats=count,bonus=0))
+                        self.assertEqual(person['breakdown'],[expected])
+                        self.assertEqual(person[metric],expected['squats'])
+                        self.assertEqual(board['summary'],dict(supporters=1,squats=expected['squats']))
+
     def test_public_leaderboard_is_opt_in_isolated_and_revocable(self):
         manage = '/api/studio/leaderboard/share'
         def share(action, token=self.a):
@@ -132,7 +169,8 @@ class CloudTests(unittest.TestCase):
             self.assertEqual(result['channel_avatar'], avatar)
             self.assertEqual(result['summary'], {'supporters':1, 'squats':10})
             self.assertRegex(result['leaders'][0].pop('key'), r'^[0-9a-f]{24}$')
-            self.assertEqual(result['leaders'],[dict(anonymous=False,twitch=True,viewer='Peach',rank=1,added=10)])
+            self.assertEqual(result['leaders'],[dict(anonymous=False,twitch=True,viewer='Peach',rank=1,added=10,
+                breakdown=[dict(kind='bits',quantity=500,squats=10,bonus=0)])])
         self.assertEqual(json.loads(self.call(api+'?period=all')[1])['total'],1)
         empty = json.loads(self.call(api+'?metric=forgiven')[1])
         self.assertEqual(empty['total'],0)

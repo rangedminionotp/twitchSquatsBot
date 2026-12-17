@@ -1,6 +1,24 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {localDay,calendarDays,dateLabel} from '../src/console/activityCalendar.js';
+import {activityDayLabel,activityZoneLabel,localDay,calendarDays,dateLabel} from '../src/console/activityCalendar.js';
+
+test('activity groups use relative labels, then weekdays and only include older years',()=>{
+  const label = day=>activityDayLabel(day,'2026-12-17');
+  assert.deepEqual(label('2026-12-17'),{primary:'Today',secondary:'Dec 17'});
+  assert.deepEqual(label('2026-12-16'),{primary:'Yesterday',secondary:'Dec 16'});
+  assert.deepEqual(label('2026-12-14'),{primary:'Dec 14',secondary:'Monday'});
+  assert.deepEqual(label('2025-12-12'),{primary:'Dec 12, 2025',secondary:'Friday'});
+});
+
+test('activity uses the channel calendar across New Year and daylight saving transitions',()=>{
+  const day = iso=>localDay('America/Los_Angeles',new Date(iso));
+  assert.deepEqual(activityDayLabel(day('2027-01-01T07:59Z'),day('2027-01-01T08:00Z')),
+    {primary:'Yesterday',secondary:'Dec 31'});
+  assert.equal(activityDayLabel(day('2026-03-08T08:00Z'),day('2026-03-09T07:00Z')).primary,'Yesterday');
+  assert.equal(activityDayLabel(day('2026-11-01T07:00Z'),day('2026-11-02T08:00Z')).primary,'Yesterday');
+  assert.deepEqual(activityZoneLabel('America/Los_Angeles'),{short:'PT',full:'Pacific Time'});
+  assert.equal(activityZoneLabel('America/New_York').short,'ET');
+});
 
 test('labels distinguish day, whole month, leaderboard year and no filter',()=>{
   assert.equal(dateLabel({year:2026,month:'',day:''}),'2026');

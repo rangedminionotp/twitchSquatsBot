@@ -1,4 +1,11 @@
 
+export function repLabel(reps, target) {
+  const count = reps.toLocaleString('en-US');
+  const hasTarget = Number.isInteger(target) && target > 0;
+  const progress = hasTarget ? count+' / '+target.toLocaleString('en-US') : count;
+  return progress + ((hasTarget ? target : reps)===1 ? ' rep' : ' reps');
+}
+
 export function eventIcon({source, amount, event, reward_kind}) {
   if (source === 'manual-adjustment') return 'manual';
   if (source === 'channel.subscription.gift') return 'gift';

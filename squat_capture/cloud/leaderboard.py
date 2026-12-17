@@ -37,7 +37,7 @@ def leaderboard(repository, uid, metric, period, search, offset, *, avatars=None
         uid, lambda zone: _dates(period, zone), metric, search, offset, public)
     resolve_profiles(avatars, uid, profiles)
     if public:
-        fields = ('rank', 'viewer', 'anonymous', 'twitch', 'avatar', metric)
+        fields = ('rank', 'viewer', 'anonymous', 'twitch', 'avatar', metric, 'breakdown')
         leaders = []
         for person in result['leaders']:
             row = {key: person[key] for key in fields if key in person}

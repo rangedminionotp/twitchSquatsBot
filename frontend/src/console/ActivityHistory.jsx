@@ -1,20 +1,18 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityCalendar} from './ActivityCalendar.jsx';
 import {useFilterPopup} from './useFilterPopup.js';
-import {dateLabel} from './activityCalendar.js';
+import {activityDayLabel, activityZoneLabel, channelDayFormatter, dateLabel} from './activityCalendar.js';
 import {signedCount} from './wrappedReport.js';
 import {Wrapped} from './Wrapped.jsx';
 import {leaderboardSection, wrappedSection, recapSection} from '../navigation.js';
 import {StreamRecap} from './StreamRecap.jsx';
 import {activityFilters, activityQuery, rankingQuery} from './historyQuery.js';
 import {updateQuery, endSearchEdit, backToSource} from './useConsoleNavigation.js';
-import {activityReason, eventIcon} from './activityReason.js';
+import {activityReason, eventIcon, repLabel} from './activityReason.js';
 import {ViewerAvatar} from '../ViewerAvatar.jsx';
 import {Icon} from './HistoryIcon.jsx';
 import {Pagination, usePageTarget} from './Pagination.jsx';
 import {EventDetails, ActivityCheck} from './ActivityCheck.jsx';
-
-const dateStyle = {year:'numeric', month:'short', day:'numeric'};
 
 const eventGroups = [
   {label:'Event type', options:[
@@ -112,8 +110,7 @@ function EventRow({item, date, clock, timezone, onViewer}) {
   </div>;
 }
 
-const setStatus = {active:'In progress',paused:'Paused',stopped:'Ended early',completed:'Complete'};
-const repLabel = reps=>reps.toLocaleString('en-US')+(reps===1 ? ' rep' : ' reps');
+const setStatus = {active:'In progress',paused:'Paused',stopped:'Ended early',completed:'Completed'};
 
 function SetRow({item, date, clock, avatar}) {
   return <div className="event-row">
@@ -124,43 +121,68 @@ function SetRow({item, date, clock, avatar}) {
     <span className="event-action"><Icon name="sets"/>
       <span className="event-caption">
         {item.number ? <><span>Set {item.number}</span>
-          {item.split ? <small>Spans midnight · Reps on this day</small> :
-            <span className="set-status">{setStatus[item.status]}</span>}</>
+          {setStatus[item.status] && <span className="set-status">{setStatus[item.status]}</span>}
+          {item.split && <small>Spans midnight{item.set_reps != null &&
+            ' · '+repLabel(item.set_reps,item.target)+' total'}</small>}</>
           : <><span>Squats completed</span><small>Set details unavailable</small></>}
       </span>
     </span>
-    <b data-change="completed">{repLabel(item.reps)}</b>
+    <b className="set-reps" data-change={item.status==='completed' ? 'completed' : 'progress'}>
+      {repLabel(item.reps,item.split ? null : item.target)}
+      {item.split && <small>on this day</small>}
+    </b>
   </div>;
 }
 
+function DayHeading({day,today}) {
+  const {primary,secondary} = activityDayLabel(day,today);
+  return <h4 className="event-day"><Icon name="calendar"/>
+    <time dateTime={day}>{primary} <span>· {secondary}</span></time>
+  </h4>;
+}
+
 function EventList({entries, timezone, onViewer, avatar, workout, setsOnly, onToggleSets}) {
-  const day = new Intl.DateTimeFormat('en-US', {timeZone:timezone, ...dateStyle});
-  const zone = new Intl.DateTimeFormat('en-US', {timeZone:timezone, timeZoneName:'longGeneric'})
-    .formatToParts().find(part=>part.type==='timeZoneName')?.value || timezone;
+  const dayKey = useMemo(()=>channelDayFormatter(timezone),[timezone]);
+  const [today,setToday] = useState(()=>dayKey(new Date()));
+  useEffect(()=>{
+    const refresh = ()=>setToday(dayKey(new Date()));
+    refresh();
+    const timer = setInterval(refresh,60000);
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange',refresh);
+    };
+  },[dayKey]);
+  if (!entries.length) return null;
+  const zone = activityZoneLabel(timezone);
   const clock = new Intl.DateTimeFormat('en-GB', {timeZone:timezone, hour:'2-digit', minute:'2-digit', second:'2-digit'});
   let previous;
-  return entries.map(item => {
-    const date = new Date(item.created * 1000);
-    const heading = day.format(date);
-    const showHeading = previous !== heading;
-    previous = heading;
-    return <div key={item.id}>
-      {showHeading && <>
-        <h4>{heading} <span>{zone}</span></h4>
-        {workout?.reps > 0 && <div className="workout-summary">
-          <Icon name="sets"/>
-          <strong>{!workout.ungrouped && (workout.sets===1 ? '1 set · ' : workout.sets+' sets · ')}
-            {repLabel(workout.reps)}</strong>
-          <button type="button" onClick={onToggleSets}>{setsOnly ? 'Show all events' : 'Show sets only'}</button>
-        </div>}
-        <div className="event-columns" aria-hidden="true">
-          <span>Time</span><span>Who</span><span>Event</span><span>Squats</span>
-        </div>
-      </>}
-      {item.source==='sets' ? <SetRow item={item} date={date} clock={clock} avatar={avatar}/>
-        : <EventRow item={item} date={date} clock={clock} timezone={timezone} onViewer={onViewer}/>}
-    </div>;
-  });
+  return <div className="event-list">
+    <div className="event-columns">
+      <span title={zone.full+' ('+timezone+')'}>Time ({zone.short})</span>
+      <span>Who</span><span>Event</span><span>Squats</span>
+    </div>
+    {entries.map(item => {
+      const date = new Date(item.created * 1000);
+      const day = dayKey(date);
+      const showHeading = previous !== day;
+      previous = day;
+      return <div key={item.id}>
+        {showHeading && <>
+          <DayHeading day={day} today={today}/>
+          {workout?.reps > 0 && <div className="workout-summary">
+            <Icon name="sets"/>
+            <strong>{!workout.ungrouped && (workout.sets===1 ? '1 set · ' : workout.sets+' sets · ')}
+              {repLabel(workout.reps)}</strong>
+            <button type="button" onClick={onToggleSets}>{setsOnly ? 'Show all events' : 'Show sets only'}</button>
+          </div>}
+        </>}
+        {item.source==='sets' ? <SetRow item={item} date={date} clock={clock} avatar={avatar}/>
+          : <EventRow item={item} date={date} clock={clock} timezone={timezone} onViewer={onViewer}/>}
+      </div>;
+    })}
+  </div>;
 }
 
 function ActivityFeed({load,avatar}) {

@@ -8,6 +8,7 @@ import {PublicRankingBanner} from './PublicRankingBanner.jsx';
 import {measureRanking, moveRanking} from './rankingMotion.js';
 import {Icon} from './HistoryIcon.jsx';
 import {signedCount} from './wrappedReport.js';
+import {contributionLabel} from './contributionLabel.js';
 
 import {activityQuery, rankingFilters, rankingQuery} from './historyQuery.js';
 import {Pagination, usePageTarget} from './Pagination.jsx';
@@ -95,6 +96,44 @@ export function PublicLeaderboard({endpoint}) {
   </div>;
 }
 
+const hintKey = 'exerfries:leaderboard:breakdown-seen';
+
+function RankingRow({person,metric,gain,onView,onDiscover}) {
+  const [open,setOpen] = useState(false);
+  const id = useId();
+  const feeders = metric==='forgiven';
+  const details = !onView && person.breakdown?.length > 0;
+  const Entry = onView || details ? 'button' : 'div';
+  const action = onView ? {type:'button',onClick:()=>onView(person),title:'View activity for '+person.viewer}
+    : details ? {type:'button','aria-expanded':open,'aria-controls':id,
+      onClick:()=>{
+        if (!open) onDiscover?.();
+        setOpen(value=>!value);
+      }} : {};
+  return <li className={gain ? 'ranking-gain' : undefined} value={person.rank}>
+    <Entry className="ranking-entry" data-place={person.rank} {...action}>
+      <span className="ranking-number">{person.rank===1 && <Crown/>}{person.rank}</span>
+      <span className="ranking-person"><SupporterAvatar person={person}/><span>{person.viewer}</span></span>
+      <b>{gain && <small>{feeders?'Forgave':'Added'} {gain}</small>}
+        {signedCount(person[metric],feeders)}</b>
+    </Entry>
+    {details && <div className="ranking-breakdown" id={id} aria-hidden={!open}>
+      <div>
+        <div className="breakdown-head"><span>Contribution</span><span>Squats {metric}</span></div>
+        <dl>{person.breakdown.map(group=>{
+          const {icon,text} = contributionLabel(group);
+          return <div key={group.kind}>
+            <dt><Icon name={icon}/><span>{text}</span>
+              {group.bonus>0 && <span className="event-bonus">Includes {signedCount(group.bonus)} bonus</span>}
+            </dt>
+            <dd>{signedCount(group.squats,feeders)}</dd>
+          </div>;
+        })}</dl>
+      </div>
+    </div>}
+  </li>;
+}
+
 export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false}) {
   const [years,setYears] = useState(()=>shared ? [] : history.state?.years);
   const [filters,setFilters] = useState(()=>rankingFilters(location.search));
@@ -103,11 +142,20 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
   const [error,setError] = useState(false);
   const [channel,setChannel] = useState(null);
   const [changes,setChanges] = useState(null);
+  const [showHint,setShowHint] = useState(()=>{
+    if (!shared) return false;
+    try { return !localStorage.getItem(hintKey); }
+    catch { return true; }
+  });
+  function rememberBreakdown() {
+    setShowHint(false);
+    try { localStorage.setItem(hintKey,'1'); }
+    catch { /* Storage disabled: keep the hint dismissed for this visit. */ }
+  }
   const previous = useRef(null);
   const restore = useRef(history.state?.rankingScroll);
   const {list,requestPage} = usePageTarget(page);
   const feeders = metric==='forgiven';
-  const Entry = shared ? 'div' : 'button';
 
   // A direct link has no originating Wrapped report to supply the year list.
   useEffect(()=>{
@@ -133,6 +181,10 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
           return;
         }
         if (shared) {
+          // Expanded rows may have changed the layout since the previous poll.
+          if (previous.current) {
+            for (const item of previous.current.entries.values()) item.top = item.row.offsetTop;
+          }
           setYears(data.years);
           setChannel({login:data.channel, avatar:data.channel_avatar, twitch:true, owed:data.owed});
           timer = setTimeout(refresh,6000);
@@ -231,6 +283,10 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
     </div>
     {tabs}
     </>}
+    {shared && page?.leaders.some(person=>person.breakdown?.length>0) &&
+      <div className="ranking-hint" aria-hidden={!showHint}>
+        <p>Select a supporter to see their contribution breakdown.</p>
+      </div>}
     <section className="ranking-panel" ref={list} tabIndex={-1} aria-label={feeders ? 'Top Feeders' : 'Top Challengers'}>
       {!shared && <div className="ranking-filters">
         {searchBox}
@@ -245,16 +301,10 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
       </p> : !page ? <p role="status">Loading supporters…</p> :
       !page.total ? <p role="status">{search ? 'No matching supporters.' :
         'No ranked supporters in this period.'}</p> :
-      <ol start={offset+1}>{page.leaders.map((p,i)=><li key={p.key ?? p.viewer_ref ?? `${offset+i}:${p.viewer}`}
-        className={changes?.has(p.key) ? 'ranking-gain' : undefined} value={p.rank}>
-        <Entry className="ranking-entry" data-place={p.rank}
-          {...(!shared && {type:'button',onClick:()=>view(p),title:'View activity for '+p.viewer})}>
-          <span className="ranking-number">{p.rank===1 && <Crown/>}{p.rank}</span>
-          <span className="ranking-person"><SupporterAvatar person={p}/><span>{p.viewer}</span></span>
-          <b>{changes?.has(p.key) && <small>{feeders?'Forgave':'Added'} {changes.get(p.key)}</small>}
-            {signedCount(p[metric],feeders)}</b>
-        </Entry>
-      </li>)}</ol>}
+      <ol start={offset+1}>{page.leaders.map((p,i)=><RankingRow key={p.key ?? p.viewer_ref ?? `${offset+i}:${p.viewer}`}
+        person={p} metric={metric} gain={changes?.get(p.key)} onView={shared ? undefined : view}
+        onDiscover={showHint ? rememberBreakdown : undefined}/>
+      )}</ol>}
       {!shared && !search && page?.unattributed>0 && <p className="unranked-note">
         {signedCount(page.unattributed,feeders)} unranked · No viewer was recorded for these squats.
       </p>}
