@@ -6,25 +6,35 @@ import {completedLabel} from './wrappedReport.js';
 
 const number = x => x == null ? '—' : x.toLocaleString('en-US');
 const signed = (x, sign) => x ? sign + number(x) : '0';
-const leader = (person, sign) => person ? person.viewer + '  ' + signed(person.count, sign) +
+export const leader = (person, sign) => person ? person.viewer + '  ' + signed(person.count, sign) +
   (person.tied ? ' (tie)' : '') : '—';
 const balance = r => number(r.before) + ' → ' + number(r.after);
+
+export function datedRecap({report,timezone}) {
+  return report && {...report, date:new Date(report.started*1000)
+    .toLocaleDateString('en-US',{timeZone:timezone,dateStyle:'medium'})};
+}
+
+export function RecapImage({report:r,login,timeZone}) {
+  return <ReportCard key={r.id} report={r} login={login} drawCard={drawRecap} wordmark copyImage
+    filename={'Exerfries-recap-'+new Date(r.started*1000).toLocaleDateString('sv-SE',{timeZone})+'-'+r.id+'.png'}
+    label={['Stream recap',r.date,'@'+login,completedLabel(r.completed),
+      number(r.added)+' added',number(r.forgiven)+' forgiven'].join(' · ')}/>;
+}
 
 export function StreamRecap({load, login, stream}) {
   const [id,setId] = useState(()=>new URLSearchParams(location.search).get('stream') || null);
   const [data,setData] = useState(null);
   const [failed,setFailed] = useState(false);
   const [retry,setRetry] = useState(0);
-  const lastEnd = stream?.state==='offline' ? stream.started : null;
+  const lastEnd = stream?.ended;
   useEffect(()=>{
     let cancelled = false;
     setFailed(false);
     setData(null);
     load(id).then(result=>{
       if (cancelled) return;
-      const {report, timezone:timeZone} = result;
-      const date = report && new Date(report.started*1000).toLocaleDateString('en-US',{timeZone,dateStyle:'medium'});
-      setData({...result,report:report && {...report,date}});
+      setData({...result,report:datedRecap(result)});
     })
       .catch(()=>{if (!cancelled) setFailed(true);});
     return ()=>{cancelled=true;};
@@ -59,10 +69,7 @@ export function StreamRecap({load, login, stream}) {
     <select className="control recap-select" aria-label="Choose stream" value={r.id} onChange={e=>choose(e.target.value)}>
       {sessions.map(s=><option key={s.id} value={s.id}>{date(s.started)} · {clock(s.started)}</option>)}
     </select>
-    <ReportCard key={r.id} report={r} login={login} drawCard={drawRecap} wordmark
-      filename={'Exerfries-recap-'+new Date(r.started*1000).toLocaleDateString('sv-SE',{timeZone})+'-'+r.id+'.png'}
-      label={['Stream recap',start,'@'+login,completedLabel(r.completed),
-        number(r.added)+' added',number(r.forgiven)+' forgiven'].join(' · ')}/>
+    <RecapImage report={r} login={login} timeZone={timeZone}/>
     <section className="recap-summary">
       <h2>Stream totals</h2>
       <p>{clock(r.started)} – {start!==date(r.ended) && date(r.ended)+' '}{clock(r.ended)} · {timeZone}</p>

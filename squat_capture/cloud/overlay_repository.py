@@ -50,8 +50,11 @@ class OverlayRepository:
 
     @staticmethod
     def _stream_summary(db, uid):
-        row = db.execute('SELECT s.state,s.checked,r.started,COALESCE(r.completed,0) AS completed FROM stream_state s LEFT JOIN stream_sessions r ON r.user_id=s.user_id AND r.stream_id=s.stream_id WHERE s.user_id=?',(uid,)).fetchone()
-        result = dict(row) if row else {'state':'checking','checked':0,'started':None,'completed':0}
+        row = db.execute("""SELECT s.state,s.checked,r.stream_id,r.started,r.ended,COALESCE(r.completed,0) AS completed
+                            FROM stream_state s LEFT JOIN stream_sessions r
+                            ON r.user_id=s.user_id AND r.stream_id=s.stream_id WHERE s.user_id=?""", (uid,)).fetchone()
+        result = dict(row) if row else {'state':'checking','checked':0,'started':None,'completed':0,
+                                        'stream_id':None,'ended':None}
         if time.time()-result['checked']>120:
             result['state']='checking'
         return result

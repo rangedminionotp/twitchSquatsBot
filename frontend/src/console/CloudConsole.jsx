@@ -14,6 +14,7 @@ import {FirstSquatDemo} from './FirstSquatDemo.jsx';
 import {InteractionChallenges} from './InteractionChallenges.jsx';
 import {SetupGuide} from './SetupGuide.jsx';
 import {setupProgress} from './setupProgress.js';
+const StreamComplete = lazy(() => import('./StreamComplete.jsx'));
 const HistoryPage = lazy(() => import('./ActivityHistory.jsx').then(m => ({default:m.HistoryPage})));
 const DashboardLeaderboard = lazy(() => import('./Leaderboard.jsx').then(m => ({default:m.DashboardLeaderboard})));
 
@@ -88,6 +89,10 @@ export function CloudConsole() {
     }
   }
   return <div className="shell react-console" data-focus={focused}>
+    {!isOfflinePreview() && <Suspense fallback={null}>
+      <StreamComplete key={accountId} account={accountId} login={snapshot.user.login}
+        stream={snapshot.stream} load={loadRecap}/>
+    </Suspense>}
     {!focused && <ConsoleTopbar page={inHistory ? 'history' : page} account={data} onNavigate={navigateFromDemo} busy={busy} base={cloudLinks.console}
       sections={sections} signOut onDisconnect={() => mutate('/api/logout', {})}
       authorization={snapshot.authorization?.state ?? 'checking'} eventsAvailable={snapshot.events_available} onRetry={refresh}/>}

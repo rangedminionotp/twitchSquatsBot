@@ -345,16 +345,27 @@ class StudioTests(unittest.TestCase):
             'broadcaster_user_id':'11','user_id':'44','user_name':'Jade','id':'redemption',
             'reward':{'id':'fries','title':'Feed the cat'}})
         self.store.set_owed('11', 12)
+        def stream():
+            return json.loads(self.call('/api/me', token=self.a)[1])['stream']
+        self.assertIsNone(stream()['ended'])
+        self.store.stream_unavailable('11')
+        self.assertIsNone(stream()['ended'])
         self.store.observe_stream('11', None)
         self.assertFalse(self.desktop('status', self.token, {})['allowed'])
         recap = self.post('studio/recap', {'stream_id':None})
         report = recap['report']
+        summary = stream()
+        self.assertEqual((summary['state'], summary['stream_id'], summary['ended']),
+                         ('offline', report['id'], report['ended']))
+        self.assertEqual(self.post('studio/recap', {'stream_id':summary['stream_id']}), recap)
+        self.assertNotIn('stream_id', self.store.broadcaster_overlay('11')['stream'])
         self.assertEqual((report['completed'],report['added'],report['forgiven']), (1,5,1))
         self.assertEqual((report['before'],report['after'],report['adjustment']), (10,12,-1))
         self.assertEqual(report['challenger']['viewer'], 'AliceFan')
         self.assertEqual(report['feeder']['viewer'], 'Jade')
         self.store.set_owed('11', 99)
         self.store.observe_stream('11', None)
+        self.assertEqual(stream()['ended'], summary['ended'])
         self.assertEqual(self.post('studio/recap', {'stream_id':'123'}), recap)
         self.assertEqual(self.post('studio/recap', {'stream_id':'123'}, account=self.b)['sessions'], [])
         self.assertEqual(self.store.broadcaster_overlay('11')['owed'], 99)
