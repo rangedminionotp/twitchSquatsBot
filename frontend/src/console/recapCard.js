@@ -1,4 +1,4 @@
-import {drawWrappedSky} from './wrappedSky.js';
+import {drawWrappedSky} from '../../../static/cloud/wrappedSky.js';
 
 const cream = '#fff8eb';
 const lilac = '#ddbeff';

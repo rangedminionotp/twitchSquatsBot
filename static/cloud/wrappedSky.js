@@ -1,3 +1,4 @@
+// Shared by the interactive home demo and exported cards.
 // Draw at one third of the export resolution so every landscape pixel stays crisp.
 export function drawWrappedSky(ctx, {recap=false} = {}) {
   const sky = document.createElement('canvas');

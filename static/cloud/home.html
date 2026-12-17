@@ -2,21 +2,40 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{header}}</title>
 <link rel="icon" type="image/png" href="/assets/exerfries-logo.png?v=glow">
-<link rel="stylesheet" href="/assets/home.css"></head><body>
+<link rel="stylesheet" href="/assets/exerfries.css">
+<link rel="stylesheet" href="/assets/home.css"></head><body class="ef-home">
 <header><div class="brand"><img class="brand-logo" src="/assets/exerfries-logo.png?v=glow" alt=""><img class="brand-wordmark" src="/assets/exerfries-wordmark.png" alt="{{header}}"></div><a href="/auth/twitch" class="login">{{loginButton}}</a></header>
-<main data-registration="{{registrationStatus}}"><p class="session-notice" role="status" hidden>{{sessionExpired}} {{registrationPaused}}</p><section class="hero"><div class="copy"><h1>{{title1}}<br><em>{{title2}}<br><span class="hero-punchline">{{title3}} <img src="/assets/home-sweat-cat.png" alt="{{heroImageAlt}}"></span></em></h1>
-<p class="intro"><strong>{{descriptionLead}}</strong><br>{{description}}</p>
-<a href="/auth/twitch" class="primary">{{primaryButton}} <span aria-hidden="true">{{primaryButtonIcon}}</span></a></div>
-<div class="studio"><div class="studio-head"><strong>{{previewTitle}}</strong><small>{{previewBadge}}</small></div>
-<div class="scene"><div class="sun"></div><div class="ridge"></div><div class="ridge near"></div><div class="hud"><div class="stats"><span class="demo-mascot"><img id="cat" alt=""><span id="feeding-frame" aria-hidden="true"></span></span><div><div class="metric">{{previewMetricLabel}}</div><div class="num" id="debt">{{previewInitialValue}}</div></div></div><div class="event" aria-live="polite" id="event">{{previewInitialMessage}}</div></div></div>
+<main data-registration="{{registrationStatus}}">
+<p class="session-notice" role="status" hidden>{{sessionExpired}} {{registrationPaused}}</p>
+<section class="hero">
+  <div class="copy">
+    <h1>{{title1}}<br><em>{{title2}}<br>{{title3}} <img src="/assets/home-sweat-cat.png" alt="{{heroImageAlt}}"></em></h1>
+    <p class="intro"><strong>{{descriptionLead}}</strong> {{description}}</p>
+    <a href="/auth/twitch" class="primary">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11.57 4.71h1.72v5.15h-1.72zm4.72 0H18v5.15h-1.71zM6 0 1.71 4.29v15.42h5.15V24l4.28-4.29h3.43l7.72-7.71V0zm14.57 11.14-3.43 3.43h-3.43l-3 3v-3H6V1.71h14.57z"/></svg>
+      {{primaryButton}}
+    </a>
+  </div>
+<div class="studio">
+  <div class="studio-head"><h2>{{previewTitle}}</h2><small>{{previewBadge}}</small></div>
+  <div class="scene">
+    <canvas width="1200" height="555" aria-hidden="true"></canvas>
+    <div class="stats">
+      <div class="metric">{{previewMetricLabel}}</div>
+      <div id="debt">{{previewInitialValue}}</div>
+    </div>
+    <span class="demo-mascot"><img id="cat" src="/assets/lift-ready0.png" alt=""><span id="feeding-frame" aria-hidden="true"></span></span>
+    <div aria-live="polite" id="event">{{previewInitialMessage}}</div>
+  </div>
 <div class="demo-controls">
   <fieldset id="modes"><legend>{{modeLegend}}</legend><div class="choices">
     <label><input type="radio" name="mode" value="paid"><span>{{paidModeLabel}}</span></label>
     <label><input type="radio" name="mode" value="points"><span>{{pointsModeLabel}}</span></label>
     <label><input type="radio" name="mode" value="both" checked><span>{{bothModeLabel}}</span></label>
   </div></fieldset>
-  <div class="try-event"><label id="sample-label" for="sample">{{eventFieldLabel}}</label><div>
+  <div class="try-event">
     <div class="demo-event-control">
+      <label id="sample-label" for="sample">{{eventFieldLabel}}</label>
       <button type="button" id="sample" aria-labelledby="sample-label sample-value" aria-expanded="false" aria-controls="sample-options">
         <span id="sample-value"></span>
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
@@ -31,9 +50,9 @@
         <button type="button" id="demo-plus" aria-label="{{incrementButtonLabel}}">+</button>
       </div>
     </div>
-  </div></div>
+  </div>
   <div class="demo-actions">
-    <button type="button" id="add"><span aria-hidden="true">{{addButtonIcon}}</span> {{addButton}}</button>
+    <button type="button" id="add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg> {{addButton}}</button>
     <button type="button" id="feed"><img class="pixel-fries" src="/assets/home-fries.png" alt=""> {{feedButton}}</button>
   </div>
   <section class="demo-rep-limit" aria-labelledby="daily-rep-limit">
@@ -61,16 +80,16 @@
   <h2>{{instructionsTitle}}</h2>
   <div class="steps">
     <div>
-      <h3>{{step1Title}}</h3>
+      <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4m6 0h8M3 18h8m6 0h4"/><circle cx="10" cy="6" r="3"/><circle cx="14" cy="18" r="3"/></svg>{{step1Title}}</h3>
       <p class="step-rule"><span class="step-icon" aria-hidden="true">{{step1AddIcon}}</span><span><strong>{{step1AddLabel}}</strong>{{step1Separator}}{{step1Description}}</span></p>
       <p class="step-rule"><span class="step-icon"><img class="pixel-fries" src="/assets/home-fries.png" alt=""></span><span><strong>{{step1RewardName}}</strong>{{step1Separator}}{{step1FriesDescription}}</span></p>
     </div>
     <div>
-      <h3 class="step-heading"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="4" width="9" height="8" rx="1.5"/><path d="m10.5 7 4-2.5v7l-4-2.5"/></svg>{{step2Title}}</h3>
+      <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="m16 10 6-4v12l-6-4"/></svg>{{step2Title}}</h3>
       <p>{{step2Description}}</p>
     </div>
     <div>
-      <h3>{{step3Title}}</h3>
+      <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>{{step3Title}}</h3>
       <p>{{step3Description}}</p>
       <ul class="step-platforms">
         <!-- Platform marks from Simple Icons. -->

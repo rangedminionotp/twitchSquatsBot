@@ -82,6 +82,13 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(leaderboard(self.boards,'11','added','all','@cat26',0)['leaders'],second['leaders'][1:])
         renamed, = leaderboard(self.boards,'11','added','all','Cat00',0)['leaders']
         self.assertEqual((renamed['viewer'],renamed['added']),('Renamed',6))
+        shared = leaderboard(self.boards,'11','added','all','',25,public=True)
+        self.assertEqual(shared['summary'],dict(supporters=27,squats=84))
+        found = leaderboard(self.boards,'11','added','all','Cat26',0,public=True)
+        self.assertEqual(found['summary'],shared['summary'])
+        self.assertEqual(found['leaders'],shared['leaders'][1:])
+        self.assertNotIn('viewer_ref',found['leaders'][0])
+        self.assertNotEqual(found['leaders'][0]['key'],second['leaders'][1]['viewer_ref'])
 
     def test_ties_share_rank_and_sort_by_display_name_on_both_boards(self):
         with self.store.connection() as db:
@@ -98,6 +105,9 @@ class ActivityTests(unittest.TestCase):
                                      [('alpha',1),('Beta',1),('Zoe',1),('Ace',4)])
                     filtered = leaderboard(self.boards,'11',metric,'all','Ace',0,public=public)
                     self.assertEqual(filtered['leaders'],board['leaders'][3:])
+                    if public:
+                        self.assertEqual(filtered['summary'],dict(supporters=4,squats=19))
+                        self.assertEqual(filtered['total'],1)
 
     def test_sets_group_resumed_reps_and_split_automatic_sets(self):
         now = datetime.fromisoformat('2026-12-15T12:00:00+00:00').timestamp()
@@ -376,6 +386,7 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual([p.get('avatar') for p in public],[p.get('avatar') for p in private])
         self.assertEqual([p.get('avatar') for p in public if p['viewer']=='Old_Cat'],
                          ['login.png','login.png',None])
+        self.assertEqual(len({p['key'] for p in public if p['viewer']=='Old_Cat'}),3)
         self.assertTrue(all(p['twitch']==('avatar' in p) for p in public))
         self.assertNotIn('login:',str(public))
         self.assertNotIn('viewer_ref',str(public))

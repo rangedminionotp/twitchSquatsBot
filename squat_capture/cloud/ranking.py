@@ -46,6 +46,9 @@ def ranking(db, uid, bounds, metric='added', search='', offset=0, limit=PAGE_SIZ
         if i and person[metric] != ordered[i-1][metric]:
             rank = i + 1
         person['rank'] = rank
+    if public:
+        # Only the attributable rows that viewers can see, across every page.
+        summary = dict(supporters=len(ordered), squats=sum(p[metric] for p in ordered))
     if query and public:
         ordered = [person for person in ordered if query in person['viewer'].casefold()]
     elif query:
@@ -57,6 +60,8 @@ def ranking(db, uid, bounds, metric='added', search='', offset=0, limit=PAGE_SIZ
         if key:
             profiles.setdefault(key, []).append(person)
     result = dict(leaders=page, total=len(ordered))
+    if public:
+        result['summary'] = summary
     if not public and not query:
         result.update(unattributed=unattributed, ranked=sum(p[metric] for p in ordered))
     return result, profiles

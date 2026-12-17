@@ -23,6 +23,6 @@ export async function request(path, payload, csrf, {credentials='same-origin', s
   }
 }
 
-export function publicRanking(endpoint, filters) {
-  return request(endpoint + '?' + new URLSearchParams(filters), undefined, undefined, {credentials:'omit'});
+export function publicRanking(endpoint, filters, signal) {
+  return request(endpoint + '?' + new URLSearchParams(filters), undefined, undefined, {credentials:'omit', signal});
 }

@@ -1,8 +1,14 @@
 """Leaderboard filters and the public response contract."""
 from datetime import datetime
+import hmac
+import secrets
 
 from squat_capture.cloud.calendar_periods import week_start
 from squat_capture.cloud.receipt_identity import resolve_profiles
+
+# Ephemeral animation keys keep same-name supporters distinct without exposing
+# Twitch IDs or the private activity filters. A restart resets the animation baseline.
+_ROW_SECRET = secrets.token_bytes(32)
 
 
 def _dates(period, zone):
@@ -32,6 +38,11 @@ def leaderboard(repository, uid, metric, period, search, offset, *, avatars=None
     resolve_profiles(avatars, uid, profiles)
     if public:
         fields = ('rank', 'viewer', 'anonymous', 'twitch', 'avatar', metric)
-        leaders = [{key: p[key] for key in fields if key in p} for p in result['leaders']]
-        return dict(leaders=leaders, total=result['total'], years=sorted(years, reverse=True))
+        leaders = []
+        for person in result['leaders']:
+            row = {key: person[key] for key in fields if key in person}
+            row['key'] = hmac.digest(_ROW_SECRET, person['viewer_ref'].encode(), 'sha256').hex()[:24]
+            leaders.append(row)
+        return dict(leaders=leaders, total=result['total'], years=sorted(years, reverse=True),
+                    channel=result['channel'], summary=result['summary'])
     return dict(**result, dates=dates)

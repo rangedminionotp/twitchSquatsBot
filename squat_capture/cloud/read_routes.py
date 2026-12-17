@@ -287,7 +287,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                       '/assets/api.js', '/assets/legacyRewards.js', '/assets/rewardRules.css',
                       '/assets/rewardRules.js', '/assets/rewardMath.mjs', '/assets/resourceProvider/rewardRules.js',
                       '/assets/donations.js', '/assets/viewer.js', '/assets/viewer-core.mjs', '/assets/viewer.css',
-                      '/assets/legal.css'):
+                      '/assets/legal.css', '/assets/wrappedSky.js'):
             name = path.removeprefix('/assets/')
             mime = 'text/css' if name.endswith('.css') else 'text/javascript'
             self.reply(200, (STATIC / name).read_bytes(), mime + '; charset=utf-8')

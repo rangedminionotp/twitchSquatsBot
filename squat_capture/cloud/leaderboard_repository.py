@@ -38,6 +38,7 @@ class LeaderboardRepository:
             dates = dates_for(zone)
             result, profiles = ranking(db, uid, activity_bounds(zone, **dates), metric, search, offset, public=public)
             if public:
+                result['channel'] = db.execute('SELECT login FROM users WHERE id=?', (uid,)).fetchone()[0]
                 # Do not use the private Wrapped report (it also includes personal workouts).
                 before = datetime(2101, 1, 1, tzinfo=zone).timestamp()
                 while True:

@@ -1,11 +1,14 @@
 import {homeDemo as copy} from './resourceProvider/homeDemo.js';
 import {mascot, playSprite} from './mascot.js';
+import {drawWrappedSky} from './wrappedSky.js';
+
+const sky = document.querySelector('.scene canvas').getContext('2d');
+if (sky) drawWrappedSky(sky, {recap:true});
 
 const debt = document.querySelector('#debt');
 const event = document.querySelector('#event');
 const cat = document.querySelector('#cat');
-const resting = mascot.resting;
-cat.src = resting;
+const resting = cat.src;
 const feedingSprite = new Image();
 feedingSprite.src = mascot.fries.src;
 const feedingReady = feedingSprite.decode().then(() => true, () => false);
@@ -45,6 +48,13 @@ let selectedId;
 let completed = 0;
 let day;
 let midnightTimer;
+
+function displayTotal() {
+  debt.textContent = total;
+  // Keep the full number within the left half of the landscape.
+  debt.style.setProperty('--digits', Math.max(4, debt.textContent.length));
+}
+displayTotal();
 
 function resetDayIfNeeded(now) {
   const localDay = now.toDateString();
@@ -236,7 +246,10 @@ logRep.addEventListener('click', () => {
   if (logRep.disabled) return;
   completed++;
   total--;
-  debt.textContent = total;
+  displayTotal();
+  clearTimeout(restTimer);
+  event.textContent = copy.repReceipt;
+  cat.src = resting;
   updateRepControls();
 });
 
@@ -245,7 +258,7 @@ feed.addEventListener('click', async () => {
   clearTimeout(restTimer);
   feeding = !reducedMotion.matches;
   total--;
-  debt.textContent = total;
+  displayTotal();
   updateRepControls();
   event.textContent = copy.feedReceipt;
   cat.src = resting;
@@ -269,7 +282,7 @@ add.addEventListener('click', () => {
   if (!selected || !reps.validity.valid) return;
   const amount = reps.valueAsNumber;
   total += amount;
-  debt.textContent = total;
+  displayTotal();
   updateRepControls();
   const receipt = copy.receipt(selected.label, amount);
   if (feeding) {

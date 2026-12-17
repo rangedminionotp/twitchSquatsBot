@@ -114,6 +114,7 @@ class CloudTests(unittest.TestCase):
         status, html, headers = self.call(path)
         self.assertEqual(status,200)
         self.assertIn(b'data-surface="public-leaderboard"',html)
+        self.assertIn(b'/assets/exerfries.css',html)
         self.assertNotIn(b'cloud-console',html)
         self.assertIn(('X-Robots-Tag','noindex, nofollow'),headers)
         api = '/api'+path
@@ -121,7 +122,10 @@ class CloudTests(unittest.TestCase):
             status, raw, _ = self.call(api+'?period=all&search=Peach',token=token)
             self.assertEqual(status,200)
             result = json.loads(raw)
-            self.assertEqual(set(result), {'leaders','years','total'})
+            self.assertEqual(set(result), {'leaders','years','total','channel','summary'})
+            self.assertEqual(result['channel'], 'alice')
+            self.assertEqual(result['summary'], {'supporters':1, 'squats':10})
+            self.assertRegex(result['leaders'][0].pop('key'), r'^[0-9a-f]{24}$')
             self.assertEqual(result['leaders'],[dict(anonymous=False,twitch=True,viewer='Peach',rank=1,added=10)])
         self.assertEqual(json.loads(self.call(api+'?period=all')[1])['total'],1)
         self.assertEqual(json.loads(self.call(api+'?metric=forgiven')[1])['total'],0)
@@ -1548,7 +1552,12 @@ class CloudTests(unittest.TestCase):
                     self.assertEqual(status, 200)
                     self.assertEqual(page.count(b'/assets/exerfries.css'), 1)
                     self.assertLess(page.index(b'/assets/exerfries.css'), page.index(b'/assets/live-control.css'))
-            for path in ('/', '/viewer', '/camera-feed'):
+            home = self.call('/')[1]
+            self.assertEqual(home.count(b'/assets/exerfries.css'), 1)
+            self.assertLess(home.index(b'/assets/exerfries.css'), home.index(b'/assets/home.css'))
+            self.assertIn(b'<body class="ef-home">', home)
+            self.assertNotIn(b'/assets/live-control.css', home)
+            for path in ('/viewer', '/camera-feed'):
                 self.assertNotIn(b'/assets/exerfries.css', self.call(path)[1])
         status, css, headers = self.call('/assets/exerfries.css')
         self.assertEqual(status, 200)
@@ -1583,7 +1592,7 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(body.count(b'href="/auth/twitch"'),2)
         self.assertNotIn(b'Your session expired',body)
         self.assertNotIn(b'<script>',body)
-        for path in ('/assets/home.js','/assets/home.css','/assets/home-cat.png',
+        for path in ('/assets/home.js','/assets/home.css','/assets/wrappedSky.js','/assets/lift-ready0.png','/assets/home-cat.png',
                      '/assets/home-cat-surprised.png','/assets/exerfries-logo.png?v=glow'):
             self.assertEqual(self.call(path)[0],200)
         status, body, headers = self.call('/',token=self.a)

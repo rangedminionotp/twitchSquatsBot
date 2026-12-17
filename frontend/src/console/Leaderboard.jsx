@@ -4,6 +4,8 @@ import {ShareLeaderboard} from './ShareLeaderboard.jsx';
 import {useFilterPopup} from './useFilterPopup.js';
 import {SupporterAvatar} from './SupporterAvatar.jsx';
 import {RankingCat} from './RankingCat.jsx';
+import {PublicRankingBanner} from './PublicRankingBanner.jsx';
+import {measureRanking, moveRanking} from './rankingMotion.js';
 import {Icon} from './HistoryIcon.jsx';
 import {signedCount} from './wrappedReport.js';
 
@@ -87,8 +89,8 @@ export function PublicLeaderboard({endpoint}) {
     window.addEventListener('popstate',restore);
     return ()=>window.removeEventListener('popstate',restore);
   },[]);
-  const load = useCallback(filters => publicRanking(endpoint, filters), [endpoint]);
-  return <div className="shell react-console public-board">
+  const load = useCallback((filters,signal) => publicRanking(endpoint,filters,signal), [endpoint]);
+  return <div className="react-console public-board">
     <Leaderboard key={entry} load={load} shared/>
   </div>;
 }
@@ -99,6 +101,9 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
   const {period,metric,search,offset} = filters;
   const [page,setPage] = useState(null);
   const [error,setError] = useState(false);
+  const [channel,setChannel] = useState('');
+  const [changes,setChanges] = useState(null);
+  const previous = useRef(null);
   const restore = useRef(history.state?.rankingScroll);
   const {list,requestPage} = usePageTarget(page);
   const feeders = metric==='forgiven';
@@ -115,23 +120,65 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
   },[loadHistory,years,shared]);
 
   useEffect(()=>{
-    let active = true;
-    const timer = setTimeout(async()=>{
+    const controller = new AbortController();
+    let timer, busy = false, received = false;
+    async function refresh() {
+      if (busy || (shared && document.hidden)) return;
+      busy = true;
       try {
-        const data = await load(filters);
-        if (!active) return;
+        const data = await (shared ? load(filters,controller.signal) : load(filters));
+        if (controller.signal.aborted) return;
         if (offset && !data.leaders.length) {
           change({offset:0},true);
           return;
         }
-        if (shared) setYears(data.years);
+        if (shared) {
+          setYears(data.years);
+          setChannel(data.channel);
+          timer = setTimeout(refresh,6000);
+        }
+        received = true;
+        setError(false);
         setPage(data);
       } catch (failure) {
-        if (active) setError(failure.status || true);
+        if (controller.signal.aborted) return;
+        if (shared && failure.status===404) {
+          document.removeEventListener('visibilitychange',resume);
+          setPage(null);
+          setChannel('');
+          setError(404);
+          return;
+        }
+        setError(received ? 'stale' : failure.status || true);
+        if (shared) timer = setTimeout(refresh,failure.status===429 ? 60000 : 15000);
+      } finally {
+        busy = false;
       }
-    },search && !offset ? 200 : 0);
-    return ()=>{active=false;clearTimeout(timer);};
+    }
+    function resume() {
+      clearTimeout(timer);
+      if (document.hidden) previous.current = null;
+      else refresh();
+    }
+    if (shared) document.addEventListener('visibilitychange',resume);
+    timer = setTimeout(refresh,search && !offset ? 200 : 0);
+    return ()=>{
+      controller.abort();
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange',resume);
+    };
   },[load,filters,shared]);
+
+  useLayoutEffect(()=>{
+    if (!shared) return;
+    const current = page && !document.hidden ? measureRanking(list.current,page,metric) : null;
+    const delta = current && previous.current && moveRanking(previous.current,current,feeders);
+    previous.current = current;
+    setChanges(delta?.size ? delta : null);
+    if (!delta?.size) return;
+    const timer = setTimeout(()=>setChanges(null),2400);
+    return ()=>clearTimeout(timer);
+  },[shared,page,metric]);
 
   useLayoutEffect(()=>{
     if (!page || restore.current==null) return;
@@ -140,6 +187,7 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
   },[page]);
 
   function change(patch,replace=false) {
+    previous.current = null;
     const next = {...filters,offset:0,...patch};
     restore.current = null;
     updateQuery(rankingQuery(next),{typing:'search' in patch,replace});
@@ -152,48 +200,59 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
     onViewer(person,page.dates,metric);
   }
 
+  const periodPicker = <PeriodPicker period={period} years={years} onChange={period=>change({period})}/>;
+  const searchBox = <label><Icon name="search"/>
+    <input className="control" type="search" placeholder="Find a viewer" aria-label="Search supporters"
+      value={search} maxLength={100} onBlur={endSearchEdit} onChange={e=>change({search:e.target.value})}/>
+  </label>;
+  const tabs = <div className="ranking-metrics" role="group" aria-label="Leaderboard type">
+    <button type="button" aria-pressed={!feeders} onClick={()=>feeders && change({metric:'added'})}>
+      <Icon name="sets"/>Top Challengers
+    </button>
+    <button type="button" aria-pressed={feeders} onClick={()=>!feeders && change({metric:'forgiven'})}>
+      <Icon name="fries"/>Top Feeders
+    </button>
+  </div>;
+  if (shared && error===404) return <p role="alert">This leaderboard link is no longer available.</p>;
   return <main className="workspace history-page leaderboard" data-metric={metric}>
     {onBack && <button type="button" className="history-back" onClick={onBack}>
       <Icon name="down"/>Back to Year in review
     </button>}
+    {shared ? <>
+      <PublicRankingBanner channel={channel} summary={page?.summary} metric={metric}/>
+      <div className="public-toolbar">{tabs}<div className="ranking-filters">{searchBox}{periodPicker}</div></div>
+    </> : <>
     <div className="ranking-title">
       <h1>Leaderboard <RankingCat pose={!feeders && page?.total===0 ? 'empty' : metric}/></h1>
       <div className="ranking-tools">
-        <PeriodPicker period={period} years={years} onChange={period=>change({period})}/>
-        {!shared && <ShareLeaderboard manage={share} period={period} metric={metric}/>}
+        {periodPicker}
+        <ShareLeaderboard manage={share} period={period} metric={metric}/>
       </div>
     </div>
-    <div className="ranking-metrics" role="group" aria-label="Leaderboard type">
-      <button type="button" aria-pressed={!feeders} onClick={()=>feeders && change({metric:'added'})}>
-        <Icon name="sets"/>Top Challengers
-      </button>
-      <button type="button" aria-pressed={feeders} onClick={()=>!feeders && change({metric:'forgiven'})}>
-        <Icon name="fries"/>Top Feeders
-      </button>
-    </div>
+    {tabs}
+    </>}
     <section className="ranking-panel" ref={list} tabIndex={-1} aria-label={feeders ? 'Top Feeders' : 'Top Challengers'}>
-      <div className="ranking-filters">
-        <label><Icon name="search"/>
-          <input className="control" type="search" placeholder="Find a viewer" aria-label="Search supporters"
-            value={search} maxLength={100} onBlur={endSearchEdit} onChange={e=>change({search:e.target.value})}/>
-        </label>
+      {!shared && <div className="ranking-filters">
+        {searchBox}
         <span aria-live="polite">{page && (page.total===1 ? '1 supporter' : page.total.toLocaleString('en-US')+' supporters')}</span>
-      </div>
+      </div>}
+      {error==='stale' && <p role="status">Showing the last update. Reconnecting…</p>}
       <div className="ranking-head" aria-hidden="true">
         <span>Rank</span><span>Supporter</span><span>{feeders ? 'Squats forgiven' : 'Squats added'}</span>
       </div>
-      {shared && error===404 ? <p role="alert">This leaderboard link is no longer available.</p> :
-      error ? <p role="alert">Couldn’t load supporters.
+      {error && !page ? <p role="alert">Couldn’t load supporters.
         <button type="button" className="btn btn-text" onClick={()=>change({offset})}>Retry</button>
       </p> : !page ? <p role="status">Loading supporters…</p> :
       !page.total ? <p role="status">{search ? 'No matching supporters.' :
         'No ranked supporters in this period.'}</p> :
-      <ol start={offset+1}>{page.leaders.map((p,i)=><li key={p.viewer_ref ?? `${offset+i}:${p.viewer}`} value={p.rank}>
+      <ol start={offset+1}>{page.leaders.map((p,i)=><li key={p.key ?? p.viewer_ref ?? `${offset+i}:${p.viewer}`}
+        className={changes?.has(p.key) ? 'ranking-gain' : undefined} value={p.rank}>
         <Entry className="ranking-entry" data-place={p.rank}
           {...(!shared && {type:'button',onClick:()=>view(p),title:'View activity for '+p.viewer})}>
           <span className="ranking-number">{p.rank===1 && <Crown/>}{p.rank}</span>
           <span className="ranking-person"><SupporterAvatar person={p}/><span>{p.viewer}</span></span>
-          <b>{signedCount(p[metric],feeders)}</b>
+          <b>{changes?.has(p.key) && <small>{feeders?'Forgave':'Added'} {changes.get(p.key)}</small>}
+            {signedCount(p[metric],feeders)}</b>
         </Entry>
       </li>)}</ol>}
       {!shared && !search && page?.unattributed>0 && <p className="unranked-note">
