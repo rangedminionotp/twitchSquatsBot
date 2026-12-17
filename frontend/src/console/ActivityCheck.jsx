@@ -48,7 +48,7 @@ function SubscriptionCheck({check,timezone,onViewer}) {
     permission: 'Check your Twitch subscription permissions in Live events.',
     limited: 'Twitch is limiting requests. We’ll retry automatically.',
     incomplete: 'Twitch returned fewer subscribers than expected. We’ll retry automatically.',
-    excess: 'Twitch returned more subscribers than expected. We’ll retry automatically.',
+    cursor: 'Twitch did not finish paging through the list. We’ll retry automatically.',
     unstable: 'The Twitch subscriber count changed during the check. We’ll retry automatically.',
     duplicate: 'Twitch returned overlapping entries. We’ll retry automatically.',
     network: 'Could not reach Twitch. We’ll retry automatically.',
@@ -60,7 +60,7 @@ function SubscriptionCheck({check,timezone,onViewer}) {
       {[status, count>0 && count+' to review'].filter(Boolean).join(' · ') || 'No flags'}
     </span></summary>
     {checked && <p>Last successful check · {stamp(checked,timezone)}</p>}
-    {(failed || stale) && <p>Results may be out of date. {failure}{failed && check.error && ' ('+check.error+')'}</p>}
+    {(failed || stale) && <p>Results may be out of date. {failure}</p>}
     <p>We compare membership changes with Activity. Twitch may not report automatic renewals.
       This check never changes squats owed.</p>
     {count>0 && <p>Review the last 7 days against your Twitch subscriber report.

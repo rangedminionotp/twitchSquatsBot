@@ -29,13 +29,24 @@ def failure_reason(exc):
 
 
 def fetch_members(twitch, uid, stopping):
-    """Accept only a complete, tenant-bound scan. Twitch can return a final empty page."""
-    query = {'broadcaster_id': uid, 'first': 100}
+    """Validate the complete cursor chain, even when total excludes some returned seats."""
+    members, total = _scan(twitch, uid, stopping, 100)
+    if len(members) > total:
+        # A second traversal with different page boundaries must return the
+        # exact same identities and tiers before we accept extra seats.
+        again, count = _scan(twitch, uid, stopping, 50)
+        if count != total or again != members:
+            raise ListError('unstable')
+    return members
+
+
+def _scan(twitch, uid, stopping, size):
+    query = {'broadcaster_id': uid, 'first': size}
     members, cursors = {}, set()
     total = None
     while not stopping.is_set():
         page = twitch.get(uid, 'subscriptions', query.copy(), SCOPES[SUBSCRIPTION])
-        if (type(page['total']) is not int or not isinstance(page['data'], list)
+        if (type(page['total']) is not int or page['total'] < 0 or not isinstance(page['data'], list)
                 or (total is not None and total != page['total'])):
             raise ListError('unstable')
         total = page['total']
@@ -56,18 +67,16 @@ def fetch_members(twitch, uid, stopping):
             tier = None if row['is_gift'] or trial or viewer == uid else row['tier']
             members[viewer] = (tier, name[:100])
         cursor = page['pagination'].get('cursor')
-        # Helix may give the last populated page a cursor even when all
-        # subscribers are accounted for. Don't require another empty response.
-        if len(members) == total:
-            return members
         if not cursor:
-            raise ListError('incomplete' if len(members) < total else 'excess')
+            if len(members) < total:
+                raise ListError('incomplete')
+            return members, total
         # Deleted accounts can leave a completely empty intermediate page.
-        if (not isinstance(cursor, str) or cursor in cursors or len(members) > total
-                or len(cursors) > total + 10):
+        if not isinstance(cursor, str) or cursor in cursors or len(cursors) > total // size + 100:
             raise ListError('cursor')
         cursors.add(cursor)
         query['after'] = cursor
+    return {}, 0
 
 
 class SubscriptionMonitor:
