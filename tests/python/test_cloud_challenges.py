@@ -129,6 +129,32 @@ class ChallengeTests(unittest.TestCase):
         self.assertEqual(self.store.profile('11')['lifetime'],3)
         self.assertEqual(self.store.profile('11')['owed'],3)
 
+    def test_toggle_auto_continue_without_changing_progress(self):
+        run = self.service.start('22', 'toggle-start', 10)['id']
+        toggle = self.service.set_auto_continue
+        with self.assertRaises(ChallengeConflict):
+            toggle('22', run, True)
+        self.service.daily.save('22', 23, 'UTC')
+        with self.assertRaises(ChallengeConflict):
+            toggle('22', self.run, True)
+        with self.assertRaises(ChallengeConflict):
+            toggle('11', self.run, False)
+        with self.assertRaises(ValueError):
+            toggle('22', run, 'false')
+        lease = self.service.claim('22', run, 'camera')['lease']
+        self.service.progress('22', run, lease, 1)
+        self.service.pause('22', run)
+        paused = self.service.state('22')
+        self.assertEqual(toggle('22', run, True), {**paused, 'auto_target': 10})
+        self.service.start('22', 'toggle-resume', 10)
+        lease = self.service.claim('22', run, 'camera')['lease']
+        nxt = self.service.progress('22', run, lease, 10)['next_run']
+        with self.assertRaises(ChallengeConflict):
+            toggle('22', run, False)
+        self.assertNotIn('auto_target', toggle('22', nxt['id'], False))
+        self.assertNotIn('next_run', self.service.progress('22', nxt['id'], lease, 10))
+        self.assertEqual(self.service.daily.state('22')['completed'], 20)
+
     def test_auto_sets_transfer_camera_and_stop_at_daily_limit(self):
         self.service.daily.save('22', 23, 'UTC')
         run = self.service.start('22', 'auto-sets', 10, auto_continue=True)

@@ -1,0 +1,113 @@
+/* manrope-latin-wght-normal */
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url(/assets/ManropeLatin.woff2) format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+/* inter-latin-wght-normal */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(/assets/InterLatin.woff2) format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+/* Exerfries UI v1.0. Extend the existing control tokens inside the cloud shell.
+   The public overlay and exported artwork use their own typography. */
+.react-console {
+  --bg: #111115;
+  --panel: #1b1b22;
+  --panel2: #292831;
+  --line: #373740;
+  --text: #f6f5fa;
+  --muted: #b8b6c5;
+  --mint: #c4a7ff;
+  --selected: #332a43;
+  --on-primary: #1b1329;
+  --warning: #ffcc75;
+  --success: #71e2b8;
+  --danger: #ff9ca8;
+  --radius-card: 1rem;
+  --radius-control: .625rem;
+  --control-height: 2.75rem;
+  --gutter: 1.5rem;
+  --sans: Inter, system-ui, "Segoe UI", sans-serif;
+  --heading: Manrope, var(--sans);
+  --body-font: 500 .875rem/1.5 var(--sans);
+  --caption-font: 400 .8125rem/1.385 var(--sans);
+  --button-font: 600 .875rem/1.429 var(--sans);
+  --card-font: 700 1.25rem/1.4 var(--heading);
+  --count-size: 8rem;
+  --goal-size: 3.5rem;
+  color-scheme: dark;
+  color: var(--text);
+  font: var(--body-font);
+  background: var(--bg);
+}
+.react-console :is(button, input, select, textarea) { font-family: inherit; }
+.react-console :focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+.react-console :is(.workspace h1, .ef-title) {
+  margin: 0;
+  font: 800 2.125rem/1.2353 var(--heading);
+  letter-spacing: -.03em;
+}
+.react-console .ef-heading { margin: 0; font: var(--card-font); letter-spacing: -.03em; }
+.react-console :is(.ef-nav, .console-topbar[data-cloud=true] .nav-item) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: var(--control-height);
+  font: 500 .9375rem/1.467 var(--sans);
+  text-decoration: none;
+  color: var(--muted);
+}
+.react-console :is(.ef-nav, .console-topbar[data-cloud=true] .nav-item):hover { color: var(--text); }
+.react-console :is(.ef-nav, .console-topbar[data-cloud=true] .nav-item)[aria-current="page"] { color: var(--mint); font-weight: 600; }
+.react-console :is(.ef-nav, .console-topbar[data-cloud=true] .nav-item)[aria-current="page"]::after {
+  content: '';
+  position: absolute;
+  inset-inline: 6px;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--mint);
+}
+.react-console :is(.ef-body, .control) { font: var(--body-font); }
+.react-console :is(.ef-caption, .hint) { font: var(--caption-font); color: var(--muted); }
+.react-console :is(.ef-button, .btn) { font: var(--button-font); }
+.react-console .ef-count { font: 800 var(--count-size)/1 var(--heading); letter-spacing: -.04em; }
+.react-console .ef-goal { font: 700 var(--goal-size)/1.143 var(--heading); color: var(--muted); }
+.react-console :is(.ef-stat, .live-today strong) {
+  font: 800 1.75rem/1.286 var(--heading);
+  letter-spacing: -.03em;
+  color: var(--text);
+}
+.react-console :is(.ef-stat, .ef-count, .ef-goal, .ef-number, time, #setScore, .live-today strong, .camera-feedback strong) {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.react-console .ef-number { text-align: end; }
+.react-console .ef-added { color: var(--mint); }
+.react-console .ef-forgiven { color: var(--warning); }
+.react-console .ef-card {
+  min-width: 0;
+  padding: var(--gutter);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 40rem) {
+  .react-console {
+    --gutter: 1rem;
+    --count-size: 5rem;
+    --goal-size: 2.5rem;
+  }
+  .react-console :is(.workspace h1, .ef-title) { font-size: 1.75rem; }
+  .react-console .workspace :is(input, select, textarea).control { font-size: 1rem; }
+}

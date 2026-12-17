@@ -74,6 +74,8 @@ def register_core_actions(actions, settings, store, challenges, rewards, communi
     ok('/api/capture/free', lambda uid, request_id, target, auto_continue=False: {
         'challenge': challenges.start(uid, request_id, target, auto_continue)},
        accepts=lambda payload: payload.keys() in ({'request_id', 'target'}, {'request_id', 'target', 'auto_continue'}))
+    ok('/api/capture/auto-continue', lambda uid, run_id, enabled: {
+        'challenge': challenges.set_auto_continue(uid, run_id, enabled)}, fields=('run_id','enabled'))
     ok('/api/capture/end', lambda uid, run_id: {'challenge': challenges.end_free(uid, run_id)}, fields=('run_id',))
     ok('/api/capture/target', lambda uid, run_id, target: {'challenge': challenges.set_target(uid, run_id, target)},
        fields=('run_id', 'target'))

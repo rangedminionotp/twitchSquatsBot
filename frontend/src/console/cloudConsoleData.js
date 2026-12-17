@@ -28,6 +28,7 @@ export function cloudQueueAction(challenge, {action, target, autoContinue}, requ
       ? ['/api/capture/free', {request_id:requestId, target:challenge.target}]
       : ['/api/challenge/start', {request_id:requestId}];
     case 'pause': return ['/api/challenge/pause', {run_id:challenge.id}];
+    case 'auto': return ['/api/capture/auto-continue', {run_id:challenge.id, enabled:autoContinue}];
     case 'end': return ['/api/capture/end', {run_id:challenge.id}];
     case 'target': return ['/api/capture/target', {run_id:challenge.id, target}];
     case 'add': return ['/api/capture/free', {request_id:requestId, target, ...(autoContinue && {auto_continue:true})}];

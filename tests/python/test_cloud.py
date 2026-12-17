@@ -906,6 +906,21 @@ class CloudTests(unittest.TestCase):
             self.assertEqual(self.call('/assets/'+asset)[0],200)
         self.assertEqual(self.call('/assets/../camera.html')[0],404)
 
+    def test_camera_test_runtime_serves_only_known_vision_files(self):
+        with tempfile.TemporaryDirectory() as folder, patch('squat_capture.cloud.server.REACT_ENTRY', Path(folder) / 'app.js'):
+            vision = Path(folder) / 'vision'
+            vision.mkdir()
+            for variant in ('', '_nosimd'):
+                for ext, mime in [('js', 'text/javascript'), ('wasm', 'application/wasm')]:
+                    name = f'vision_wasm{variant}_internal.{ext}'
+                    path = '/assets/react/vision/' + name
+                    self.assertEqual(self.call(path)[0], 404)
+                    (vision / name).write_bytes(b'asset')
+                    status, data, headers = self.call(path)
+                    self.assertEqual((status, data, dict(headers)['Content-Type']), (200, b'asset', mime))
+            (vision / 'other.js').write_bytes(b'private')
+            self.assertEqual(self.call('/assets/react/vision/other.js')[0], 404)
+
     def test_react_console_requires_broadcaster_session(self):
         with patch('squat_capture.cloud.server.REACT_ENTRY') as entry:
             entry.is_file.return_value = True
@@ -913,7 +928,17 @@ class CloudTests(unittest.TestCase):
             viewer = self.store.login({'user_id':'33','login':'viewer'}, {'access_token':'TEST'}, role='viewer')
             self.assertEqual(self.call('/dashboard',token=viewer)[0],303)
             self.assertIn(b'data-surface="cloud-console"',self.call('/dashboard',token=self.a)[1])
-            self.assertIn(b'data-surface="cloud-console"',self.call('/',token=self.a)[1])
+            _, console, headers = self.call('/', token=self.a)
+            self.assertIn(b'data-surface="cloud-console"', console)
+            self.assertEqual(dict(headers)['Permissions-Policy'], 'camera=(self), microphone=()')
+            policy = dict(headers)['Content-Security-Policy']
+            self.assertIn("script-src 'self' 'wasm-unsafe-eval';", policy)
+            self.assertNotIn('cdn.jsdelivr.net', policy)
+            self.assertIn('pose_landmarker_lite.task', policy)
+            for token in (None, viewer):
+                _, _, headers = self.call('/', token=token)
+                self.assertEqual(dict(headers)['Permissions-Policy'], 'camera=(), microphone=()')
+                self.assertNotIn('wasm-unsafe-eval', dict(headers)['Content-Security-Policy'])
             self.assertIn(b'<h2>How it works</h2>',self.call('/',token=viewer)[1])
             for path in ('/history?viewer=Alice', '/history/wrapped?year=2025', '/leaderboard?type=feeders',
                          '/streamlabs', '/account', '/dashboard/history?viewer=MelonTart&month=2026-12',
@@ -928,6 +953,8 @@ class CloudTests(unittest.TestCase):
                     settings = path == '/account' or path.startswith('/dashboard/settings')
                     self.assertIn(b'id="rewardAuthorize"' if settings else b'data-surface="cloud-console"', body)
                     self.assertIn('static-cdn.jtvnw.net', dict(headers)['Content-Security-Policy'])
+                    self.assertEqual(dict(headers)['Permissions-Policy'],
+                                     'camera=(), microphone=()' if settings else 'camera=(self), microphone=()')
             self.assertEqual(self.call('/dashboard/history/unknown', token=self.a)[0], 404)
             self.assertEqual(self.call('/history/unknown', token=self.a)[0], 404)
             self.assertEqual(self.call('/leaderboard/invalid', token=self.a)[0], 404)
@@ -1512,15 +1539,33 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(json.loads(body)['event_permissions'], ['bits:read', 'channel:read:redemptions'])
         self.assertNotIn(b'TEST-ACCESS-FILTERED', body)
 
+    def test_console_design_system_loaded_once_and_scoped(self):
+        with patch('squat_capture.cloud.server.REACT_ENTRY') as entry:
+            entry.is_file.return_value = True
+            for path in ('/', '/history', '/leaderboard', '/streamlabs', '/camera', '/account'):
+                with self.subTest(path=path):
+                    status, page, _ = self.call(path, token=self.a)
+                    self.assertEqual(status, 200)
+                    self.assertEqual(page.count(b'/assets/exerfries.css'), 1)
+                    self.assertLess(page.index(b'/assets/exerfries.css'), page.index(b'/assets/live-control.css'))
+            for path in ('/', '/viewer', '/camera-feed'):
+                self.assertNotIn(b'/assets/exerfries.css', self.call(path)[1])
+        status, css, headers = self.call('/assets/exerfries.css')
+        self.assertEqual(status, 200)
+        self.assertTrue(dict(headers)['Content-Type'].startswith('text/css'))
+        for family in (b'InterLatin', b'ManropeLatin'):
+            self.assertIn(b'/assets/' + family + b'.woff2', css)
+
     def test_product_home_demo_and_session_routing(self):
         status, body, headers = self.call('/')
         self.assertEqual(status,200)
         self.assertIn(b'<h2>How it works</h2>', body)
         self.assertIn("font-src 'self'", dict(headers)['Content-Security-Policy'])
         self.assertNotIn('static-cdn.jtvnw.net', dict(headers)['Content-Security-Policy'])
-        font_status, font, font_headers = self.call('/assets/InterVariable.woff2')
-        self.assertEqual((font_status, dict(font_headers)['Content-Type']), (200, 'font/woff2'))
-        self.assertTrue(font.startswith(b'wOF2'))
+        for name in ('InterVariable', 'InterLatin', 'ManropeLatin'):
+            font_status, font, font_headers = self.call(f'/assets/{name}.woff2')
+            self.assertEqual((font_status, dict(font_headers)['Content-Type']), (200, 'font/woff2'))
+            self.assertTrue(font.startswith(b'wOF2'))
         self.assertIn(b'<title>Exerfries</title>', body)
         self.assertIn(b'rel="icon" type="image/png" href="/assets/exerfries-logo.png?v=glow"', body)
         self.assertIn(b'class="brand-logo" src="/assets/exerfries-logo.png?v=glow"', body)

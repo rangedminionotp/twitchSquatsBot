@@ -1,3 +1,4 @@
+import {Copy, Layers, Maximize, Minimize, Video} from 'lucide-react';
 import copy from '../resourceProvider/ConsoleView.js';
 import {useEffect, useRef, useState} from 'react';
 import {sessionSupportData} from './data.js';
@@ -27,7 +28,11 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
   const canEdit = cloud && (!current || (data.canEditSetTarget && current.mode));
   const waitingForCamera = cloud && active && !current.camera_connected;
   const remaining = stats?.daily_reps?.remaining;
-  const autoStart = autoContinue && remaining != null;
+  const autoStart = remaining != null && (current ? Boolean(current.auto_target) : autoContinue);
+  async function toggleAutoStart(event) {
+    const enabled = event.target.checked;
+    if (!current || await queue('auto', {autoContinue:enabled})) setAutoContinue(enabled);
+  }
   let setsLeft = null;
   if (remaining != null) {
     if (current?.target) {
@@ -40,6 +45,7 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
   const scoreTarget = autoStart && remaining > 0 && readyTarget ? Math.min(remaining, readyTarget) : readyTarget;
   const score = current || (cloud ? {done:0, target:scoreTarget} : null);
   const startPause = useRef(null);
+  const cameraTest = useRef(null);
   const minus = useRef(null);
   const plus = useRef(null);
   useEffect(() => {
@@ -82,15 +88,15 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
     const target = Number(new FormData(event.currentTarget).get('target'));
     queue('add', {target});
   }
-  return <div className="workspace" data-page="live" data-focus={focus}>
-    <div className="workspace-heading"><h1>{copy.title}</h1><button className="btn btn-text" id="focusMode" aria-pressed={focus} onClick={() => setFocus(value => !value)}>{focus ? copy.exitFocusButton : copy.focusButton}</button></div>
+  return <div className="workspace" data-page="live" data-cloud={cloud} data-focus={focus}>
+    <div className="workspace-heading"><h1>{copy.title}</h1><button className="btn btn-text" id="focusMode" aria-pressed={focus} onClick={() => setFocus(value => !value)}>{cloud && (focus ? <Minimize size={16} aria-hidden="true"/> : <Maximize size={16} aria-hidden="true"/>)}{focus ? copy.exitFocusButton : copy.focusButton}</button></div>
     {!focus && guide}
     <div className="dashboard-grid">
       <div className="stack">
         {demo && demoOpen && !focus ? demo : <section className="card live-console" id="liveConsole" aria-labelledby="liveTitle">
           <header className="live-heading"><h2 id="liveTitle">{copy.setTitle}</h2><span id="queueState" className="badge" data-mode={mode} role="status">{mode}</span></header>
           <div className="current-set">
-            <div id="setScore" role="group" aria-label={score?.target != null ? copy.scoreLabel(score.done, score.target) : copy.noCurrentSet}>
+            <div id="setScore" data-digits={String(Math.max(score?.done ?? 0, score?.target ?? 0)).length} role="group" aria-label={score?.target != null ? copy.scoreLabel(score.done, score.target) : copy.noCurrentSet}>
               <strong id="setDone">{score?.done ?? copy.emptyValue}</strong>
               {score && <>
                 <span id="setSeparator" aria-hidden="true">{copy.scoreSeparator}</span>
@@ -104,7 +110,12 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
             {cloud ? <LiftCat key={data.username} {...data.liftProgress}/> : <Mascot item={current} paused={mode === 'Paused'}/>}
           </div>
           <div className="queue-progress"><progress max={score?.target || 1} value={score?.done || 0} aria-label={copy.progressLabel}/></div>
-          {cloud && current?.auto_target && <p className="hint auto-set-active">{copy.autoSetActive}</p>}
+          {cloud && (!current || current.mode === 'free') && <label className="auto-start-switch" title={copy.autoSetStops}>
+            <span>{copy.autoSetOption}</span>
+            {remaining == null && <small>{copy.autoSetNeedsLimit}</small>}
+            <input type="checkbox" role="switch" aria-label={copy.autoSetOption} checked={autoStart}
+              disabled={busy || (!autoStart && !remaining)} onChange={toggleAutoStart}/>
+          </label>}
           {canEdit && editingTarget && <form className="url-row set-target-form" onSubmit={saveTarget}
             onKeyDown={event => {if (event.key === 'Escape' && !busy) closeEditor();}}>
             <label htmlFor="setTargetInput">{copy.setTargetLabel}</label>
@@ -115,7 +126,7 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
             <button type="button" className="btn btn-text" disabled={busy} onClick={closeEditor}>{copy.cancelTargetButton}</button>
           </form>}
           <div id="liveActions" className="live-actions">
-            {waitingForCamera ? <a ref={startPause} className="btn btn-primary set-open-camera" href={cameraLink} target="_blank" rel="noopener">{copy.openCamera}</a>
+            {waitingForCamera ? <a ref={startPause} className="btn btn-primary set-open-camera" onClick={() => cameraTest.current?.stop()} href={cameraLink} target="_blank" rel="noopener"><Video size={18} strokeWidth={1.75} aria-hidden="true"/>{copy.openCamera}</a>
               : cloud && !current ? <button ref={startPause} id="queueStart" className="btn btn-primary" disabled={busy || editingTarget || remaining === 0}
                 onClick={()=>queue('add', {target:readyTarget, autoContinue:autoStart})}>{copy.startSet}</button>
               : <button ref={startPause} id={active ? 'queuePause' : 'queueStart'} className="btn btn-primary"
@@ -126,17 +137,12 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
             <span className="rep-control" data-tooltip={copy.addTooltip}><button ref={plus} id="repPlus" className="btn btn-secondary" disabled={busy || !active || !current} aria-label={copy.addOneRep} onClick={() => adjust(1)}>{copy.incrementButtonGlyph}</button></span></>}
             {cloud && current?.mode === 'free' && <button className="btn btn-secondary" disabled={busy} onClick={() => queue('end')}>{copy.endFreeSet}</button>}
           </div>
-          {cloud && !current && remaining != null && <label className="auto-set-option">
-            <input type="checkbox" checked={autoContinue} onChange={event => setAutoContinue(event.target.checked)}/>
-            <span>{copy.autoSetOption}</span>
-            {autoStart && <small>{copy.autoSetStops}</small>}
-          </label>}
           <p role="status" className="hint">{error}</p>
         </section>}
         {cloud && !focus && <div className="live-today">
-          <div className="live-owed-inline"><strong>{stats?.owed_squats ?? copy.emptyValue}</strong> {copy.squatsOwed}</div>
+          <div className="live-owed-inline"><strong>{stats?.owed_squats ?? copy.emptyValue}</strong><span>{copy.squatsOwed}</span></div>
           {dailyLimit}
-          {setsLeft != null && <span className="live-sets-left">{copy.autoSetCount(setsLeft)}</span>}
+          <div className="live-sets-left"><strong>{setsLeft ?? copy.emptyValue}</strong><span>{copy.setsLeft(setsLeft)}</span></div>
         </div>}
         {!focus && demo && <button className="btn btn-text" onClick={()=>setDemoOpen(!demoOpen)}>
           {demoOpen ? 'Back to current set' : 'Try a demo set'}
@@ -144,13 +150,13 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
       </div>
       <aside className="stack tool-column">
         <section id="cameraCard" className="card">
-          <div className="card-head"><h2>{copy.camera}</h2>{!cloud && <select className="control" id="cameraModeSelect" aria-label={copy.cameraMode} disabled={busy} value={cameraMode} onChange={event => change('camera', {mode:event.target.value})}><option value="webcam">{copy.webcam}</option><option value="capture">{copy.freeCapture}</option></select>}</div>
+          {!cloud && <div className="card-head"><h2>{copy.camera}</h2><select className="control" id="cameraModeSelect" aria-label={copy.cameraMode} disabled={busy} value={cameraMode} onChange={event => change('camera', {mode:event.target.value})}><option value="webcam">{copy.webcam}</option><option value="capture">{copy.freeCapture}</option></select></div>}
           {cloud
-            ? <CloudCameraPreview url={data.cameraFeedUrl} cameraLink={cameraLink} tracking={current?.camera_connected} desktop={data.desktop}/>
+            ? <CloudCameraPreview testRef={cameraTest} focus={focus} url={data.cameraFeedUrl} cameraLink={cameraLink} tracking={current?.camera_connected} desktop={data.desktop}/>
             : <div className="camera-viewfinder"><span>{cameraStatus.label}</span><a className="btn btn-secondary camera-open" href={cameraLink} target="_blank" rel="noopener">{copy.openCamera}</a></div>}
           {!cloud && <p className="hint">{cameraStatus.detail}</p>}
-          {cloud && onCopyOverlay && <button type="button" className="btn btn-text" onClick={onCopyOverlay}>{copy.copyOverlayUrl}</button>}
-          <a className="btn btn-text" href={settingsLink}>{cloud ? copy.streamlabsSetup : copy.cameraSettings}</a>
+          {cloud && onCopyOverlay && <button type="button" className="btn btn-text" onClick={onCopyOverlay}><Copy size={18} strokeWidth={1.75} aria-hidden="true"/>{copy.copyOverlayUrl}</button>}
+          <a className="btn btn-text" href={settingsLink}>{cloud ? <><Layers size={18} strokeWidth={1.75} aria-hidden="true"/>{copy.streamlabsSetup}</> : copy.cameraSettings}</a>
           {overlayCopyStatus && <p className="hint" role="status">{overlayCopyStatus}</p>}
         </section>
         {viewerRewards}

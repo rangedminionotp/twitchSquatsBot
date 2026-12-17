@@ -283,7 +283,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             page = react_page(render_view(STATIC / (path.removeprefix('/') + '.html')))
             self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8')
         elif path in ('/assets/camera.js', '/assets/capture-core.mjs', '/assets/pose.mjs', '/assets/camera.css',
-                      '/assets/activity.css', '/assets/leaderboard.css', '/assets/wrapped.css',
+                      '/assets/activity.css', '/assets/leaderboard.css', '/assets/wrapped.css', '/assets/exerfries.css', '/assets/live-control.css',
                       '/assets/api.js', '/assets/legacyRewards.js', '/assets/rewardRules.css',
                       '/assets/rewardRules.js', '/assets/rewardMath.mjs', '/assets/resourceProvider/rewardRules.js',
                       '/assets/donations.js', '/assets/viewer.js', '/assets/viewer-core.mjs', '/assets/viewer.css',
@@ -291,6 +291,12 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             name = path.removeprefix('/assets/')
             mime = 'text/css' if name.endswith('.css') else 'text/javascript'
             self.reply(200, (STATIC / name).read_bytes(), mime + '; charset=utf-8')
+        elif re.fullmatch(r'/assets/react/vision/vision_wasm(?:_nosimd)?_internal\.(?:js|wasm)', path):
+            asset = react_entry().parent / 'vision' / Path(path).name
+            if not asset.is_file():
+                self.reply(404, {'error':'Not found'})
+                return
+            self.reply(200, asset.read_bytes(), 'application/wasm' if asset.suffix == '.wasm' else 'text/javascript')
         elif path.startswith('/assets/react/') and (asset := react_asset(path, react_entry())):
             self.reply(200, asset.read_bytes(), 'text/javascript; charset=utf-8')
         elif path in SHARED_UI:
@@ -306,7 +312,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                 return
             page = react_page(render_view(STATIC / 'overlay.html'))
             self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8')
-        elif path in ('/assets/cloud.js', '/assets/cloud.css', '/assets/cloud-overlay.css', '/assets/home.css', '/assets/InterVariable.woff2', '/assets/resourceProvider/homeDemo.js',
+        elif path in ('/assets/cloud.js', '/assets/cloud.css', '/assets/cloud-overlay.css', '/assets/home.css', '/assets/InterVariable.woff2', '/assets/InterLatin.woff2', '/assets/ManropeLatin.woff2', '/assets/resourceProvider/homeDemo.js',
                       '/assets/resourceProvider/cameraCapture.js', '/assets/resourceProvider/donations.js',
                       '/assets/home.js', '/assets/mascot.js', '/assets/home-cat.png', '/assets/home-cat-surprised.png',
                       '/assets/home-sweat-cat.png', '/assets/home-fries.png', '/assets/home-cat-feeding.png',

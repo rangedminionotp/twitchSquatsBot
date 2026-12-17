@@ -1,4 +1,5 @@
 export default {
+  today: 'Today',
   editButton: 'Edit limit',
   noLimit: 'No limit',
   changeZone: 'Change',

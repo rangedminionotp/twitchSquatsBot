@@ -1,6 +1,9 @@
+import {ChevronDown, History, Layers, Radio, Trophy} from 'lucide-react';
 import copy from '../resourceProvider/ConsoleTopbar.js';
 import {useEffect, useRef, useState} from 'react';
 import {accountSettingsHref, cloudEventLogin, cloudLinks, consoleLinks, consoleSectionHref, consoleSections, isOfflinePreview, setupEventLogin} from '../navigation.js';
+
+const navigationIcons = {live:Radio, leaderboard:Trophy, history:History, integrations:Layers};
 
 function CatLogo({cloud}) {
   if (cloud) return <img className="brand-mascot exerfries-brand-mascot" src="/assets/exerfries-logo.png?v=glow" alt=""/>;
@@ -64,18 +67,27 @@ export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, o
     onNavigate(section);
   }
   return <>
-    <header className="topbar console-topbar react-console-topbar">
+    <header className="topbar console-topbar react-console-topbar" data-cloud={signOut}>
       <a className="sidebar-brand" href={consoleSectionHref('live', base)} onClick={event => follow(event, 'live')} aria-label={copy.brandLinkLabel}>
         <CatLogo cloud={signOut}/>
         <span>{signOut ? <img className="brand-wordmark" src="/assets/exerfries-wordmark.png" alt={copy.header}/> : copy.header}</span>
       </a>
       <nav className="sidebar" aria-label={copy.navigationLabel}>
-        {primarySections.map(([id, title]) => <a key={id} className="nav-item" aria-current={id === primaryPage ? 'page' : undefined} href={consoleSectionHref(id, base)} onClick={event => follow(event, id)}><span>{title}</span></a>)}
+        {primarySections.map(([id, title]) => {
+          const Icon = signOut && navigationIcons[id];
+          return <a key={id} className="nav-item" aria-current={id === primaryPage ? 'page' : undefined} href={consoleSectionHref(id, base)} onClick={event => follow(event, id)}>
+            {Icon && <Icon size={18} strokeWidth={1.75} aria-hidden="true"/>}
+            <span>{title}</span>
+          </a>;
+        })}
       </nav>
       <div className="header-actions">
         <details className="account-dropdown" ref={menu} onKeyDown={event => { if (event.key === 'Escape' && menu.current.open) { event.preventDefault(); menu.current.open = false; toggle.current.focus(); } }}>
           <summary ref={toggle} aria-label={copy.accountMenuLabel}><span className={`connection-pill${verified ? ' online' : ''}`}>
-            {connected && avatar?.startsWith('https://') && <TwitchAvatar key={avatar} className="header-twitch-avatar" src={avatar}/>}<span>{accountName || (connected ? copy.connectedStatus : copy.accountFallback)}</span><span className="dot" aria-hidden="true"/>
+            {connected && avatar?.startsWith('https://') && <TwitchAvatar key={avatar} className="header-twitch-avatar" src={avatar}/>}
+            {signOut && <span className="avatar-fallback" aria-hidden="true">{(username?.[0] || 'T').toUpperCase()}</span>}
+            <span className="account-name" title={accountName || undefined}>{accountName || (connected ? copy.connectedStatus : copy.accountFallback)}</span>
+            {signOut ? <ChevronDown size={16} aria-hidden="true"/> : <span className="dot" aria-hidden="true"/>}
           </span></summary>
           <div className="account-dropdown-panel">
             <div className="account-dropdown-profile"><span className="account-dropdown-initial" aria-hidden="true">{(username?.[0] || 'T').toUpperCase()}</span>
@@ -88,7 +100,7 @@ export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, o
           </div>
         </details>
         {signOut && <div className="header-twitch-state">
-          <span role="status">{connectionStatus}</span>
+          <span role="status" data-connected={verified}>{connectionStatus}</span>
           {preview ? <a className="btn btn-text" href={setupEventLogin}>Authorize on live site ↗</a>
             : reconnect ? <a className="btn btn-text" href={eventsAvailable ? cloudEventLogin : cloudLinks.login}>{copy.reconnectButton}</a>
             : !verified && <button type="button" className="btn btn-text" disabled={busy || retrying} onClick={retry}>{copy.retryButton}</button>}

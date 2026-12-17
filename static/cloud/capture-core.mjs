@@ -29,11 +29,17 @@ export class Outbox {
 // Time-based stability, not frame rate; full stand -> down -> stand is one rep.
 export class SquatDetector {
   constructor() { this.reset(); }
-  reset() { this.phase='stand'; this.candidate=''; this.since=0; this.last=0; }
-  update(angle, now) {
-    if (!Number.isFinite(angle)) { this.reset(); return false; }
-    if (this.last && now-this.last>700) this.reset();
+  reset() { this.phase='stand'; this.candidate=''; this.since=0; this.last=null; this.lastValid=null; }
+  update(angle, now, occluded=false) {
+    if ((this.last!=null && now-this.last>700) || (this.lastValid!=null && now-this.lastValid>800)) this.reset();
+    // An obscured ankle can pause a hold, but only visible frames earn time.
+    if (this.last!=null && (occluded || this.last!==this.lastValid)) this.since+=now-this.last;
     this.last=now;
+    if (!Number.isFinite(angle)) {
+      if (!occluded) this.reset();
+      return false;
+    }
+    this.lastValid=now;
     const pose = angle>=155 ? 'up' : angle<=120 ? 'down' : 'middle';
     if (pose !== this.candidate) { this.candidate=pose; this.since=now; }
     if (now-this.since<180) return false;
@@ -44,8 +50,15 @@ export class SquatDetector {
   }
 }
 
+const visible = p => p && Number.isFinite(p.x) && Number.isFinite(p.y) && p.x>=0 && p.x<=1 && p.y>=0 && p.y<=1 && (p.visibility ?? 0)>.6;
+
+export function legOccluded(points) {
+  return !!points && [11,12,23,24].every(i=>visible(points[i]))
+    && [25,26].some(i=>visible(points[i]))
+    && ![25,26].some(i=>visible(points[i]) && visible(points[i+2]));
+}
+
 export function kneeAngle(points, width=1, height=1) {
-  const visible = p => p && Number.isFinite(p.x) && Number.isFinite(p.y) && p.x>=0 && p.x<=1 && p.y>=0 && p.y<=1 && (p.visibility ?? 0)>.6;
   if (!points || !visible(points[11]) || !visible(points[12])) return null;
   const legs = [[23,25,27],[24,26,28]].map(ids=>ids.map(i=>points[i])).filter(leg=>leg.every(visible));
   legs.sort((a,b)=>Math.min(...b.map(p=>p.visibility))-Math.min(...a.map(p=>p.visibility)));

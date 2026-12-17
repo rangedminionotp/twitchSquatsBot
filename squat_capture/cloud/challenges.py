@@ -108,6 +108,23 @@ class Challenges:
             db.execute('INSERT INTO capture_commands VALUES(?,?,?)',(uid,request_id,run_id))
             return self.snapshot(db,uid,run_id)
 
+    def set_auto_continue(self, uid, run_id, enabled):
+        self.identifier(run_id)
+        if type(enabled) is not bool:
+            raise ValueError('Invalid automatic set mode.')
+        with self.store.connection(notify_uid=uid) as db:
+            db.execute('BEGIN IMMEDIATE')
+            run = self.snapshot(db, uid, run_id)
+            if not run or run['mode'] != 'free' or run['status'] not in ('active', 'paused'):
+                raise ChallengeConflict('Select the current free set to change auto-start.')
+            target = None
+            if enabled:
+                target = run.get('auto_target', run['target'])
+                daily_set_target(target, self.daily.snapshot(db, uid, self.clock())['remaining'])
+            db.execute('UPDATE capture_runs SET auto_target=? WHERE id=? AND user_id=?',
+                       (target, run_id, uid))
+            return self.snapshot(db, uid, run_id)
+
     def set_target(self, uid, run_id, target):
         self.identifier(run_id)
         with self.store.connection(notify_uid=uid) as db:

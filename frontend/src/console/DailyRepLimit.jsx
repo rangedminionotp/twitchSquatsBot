@@ -31,7 +31,8 @@ export function DailyRepLimit({daily, busy, onSave, error}) {
     <div className="daily-limit-summary">
       <button type="button" className="edit-daily-limit" aria-label={`${count}, ${copy.editButton}`}
         aria-expanded={editing} aria-controls="daily-limit-form" onClick={() => setEditing(value => !value)}>
-        {count} <EditPencil/>
+        <strong>{daily.completed}{daily.limit > 0 && <span> / {daily.limit}</span>} <EditPencil/></strong>
+        <span>{copy.today}{!daily.limit && ` · ${copy.noLimit}`}</span>
       </button>
     </div>
     {daily.remaining === 0 && <p className="hint" role="status">{copy.reachedStatus}</p>}
