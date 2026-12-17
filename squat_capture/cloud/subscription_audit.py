@@ -104,17 +104,18 @@ def save_snapshot(db, uid, state, current, now):
     since = max(start, now - RETENTION - 120 * DAY)
     pending, findings = compare(uid, state, current, _records(db, uid, since), now)
     members = {viewer: tier for viewer, (tier, _) in current.items() if tier}
-    db.execute("""UPDATE subscription_checks SET started=?, checked=?, failed=0,
+    db.execute("""UPDATE subscription_checks SET started=?, checked=?, failed=0,error_code='',
                   members=?, pending=?, findings=? WHERE user_id=? AND attempted=?""",
                (start, now, json.dumps(members), json.dumps(pending), json.dumps(findings), uid, now))
 
 
 def subscription_status(db, uid, now):
-    row = db.execute('SELECT checked,attempted,failed,findings,pending FROM subscription_checks WHERE user_id=?',
+    row = db.execute('SELECT checked,attempted,failed,error_code,findings,pending FROM subscription_checks WHERE user_id=?',
                      (uid,)).fetchone()
     if row is not None:
         findings = json.loads(row['findings'])
         return dict(checked=row['checked'], failed=bool(row['failed']),
+                    error=row['error_code'],
                     waiting=any(item['seen'] == row['checked'] for item in json.loads(row['pending'])),
                     stale=now - (row['checked'] or row['attempted']) > 2 * INTERVAL,
                     count=len(findings), findings=findings[:25])

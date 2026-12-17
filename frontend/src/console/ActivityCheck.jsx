@@ -44,6 +44,15 @@ const issues = {
 
 function SubscriptionCheck({check,timezone,onViewer}) {
   const {checked,failed,stale,count,findings} = check;
+  const failure = {
+    permission: 'Check your Twitch subscription permissions in Live events.',
+    limited: 'Twitch is limiting requests. We’ll retry automatically.',
+    incomplete: 'Twitch returned fewer subscribers than expected. We’ll retry automatically.',
+    excess: 'Twitch returned more subscribers than expected. We’ll retry automatically.',
+    unstable: 'The Twitch subscriber count changed during the check. We’ll retry automatically.',
+    duplicate: 'Twitch returned overlapping entries. We’ll retry automatically.',
+    network: 'Could not reach Twitch. We’ll retry automatically.',
+  }[check.error] || 'We’ll retry automatically.';
   const status = failed ? 'Check failed' : stale ? 'Check overdue' : !checked ? 'Checking…' :
     check.waiting ? 'Waiting for notices' : '';
   return <details className="activity-check subscription-check">
@@ -51,7 +60,7 @@ function SubscriptionCheck({check,timezone,onViewer}) {
       {[status, count>0 && count+' to review'].filter(Boolean).join(' · ') || 'No flags'}
     </span></summary>
     {checked && <p>Last successful check · {stamp(checked,timezone)}</p>}
-    {(failed || stale) && <p>Results may be out of date. Check your Twitch connection in Live events.</p>}
+    {(failed || stale) && <p>Results may be out of date. {failure}{failed && check.error && ' ('+check.error+')'}</p>}
     <p>We compare membership changes with Activity. Twitch may not report automatic renewals.
       This check never changes squats owed.</p>
     {count>0 && <p>Review the last 7 days against your Twitch subscriber report.

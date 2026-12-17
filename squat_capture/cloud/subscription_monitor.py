@@ -3,10 +3,29 @@ import json
 import logging
 import threading
 import time
+from urllib.error import HTTPError
 
 from squat_capture.cloud.subscription_audit import GRACE, INTERVAL, save_snapshot
 from squat_capture.cloud.subscription_rules import SUBSCRIPTION, RESUBSCRIPTION
 from squat_capture.cloud.subscriptions import SCOPES, desired
+from squat_capture.cloud.twitch_data import RewardError
+
+
+class ListError(ValueError):
+    """Only constant error codes are safe to show or log."""
+
+
+def failure_reason(exc):
+    if isinstance(exc, ListError):
+        return str(exc)
+    if isinstance(exc, (RewardError, HTTPError)):
+        status = exc.status if isinstance(exc, RewardError) else exc.code
+        return {401:'permission', 403:'permission', 429:'limited'}.get(status, 'upstream')
+    if isinstance(exc, OSError):
+        return 'network'
+    if isinstance(exc, (KeyError, TypeError, AttributeError)):
+        return 'format'
+    return 'internal'
 
 
 def fetch_members(twitch, uid, stopping):
@@ -18,29 +37,35 @@ def fetch_members(twitch, uid, stopping):
         page = twitch.get(uid, 'subscriptions', query.copy(), SCOPES[SUBSCRIPTION])
         if (type(page['total']) is not int or not isinstance(page['data'], list)
                 or (total is not None and total != page['total'])):
-            raise ValueError('Unstable subscription list')
+            raise ListError('unstable')
         total = page['total']
         for row in page['data']:
             viewer = row['user_id']
             trial = row.get('is_free_trial', False)
-            if (row['broadcaster_id'] != uid or not isinstance(viewer, str) or not viewer.isdecimal()
-                    or viewer in members or row['tier'] not in ('1000', '2000', '3000')
-                    or type(row['is_gift']) is not bool or type(trial) is not bool):
-                raise ValueError('Invalid subscription')
+            if row['broadcaster_id'] != uid or not isinstance(viewer, str) or not viewer.isdecimal():
+                raise ListError('identity')
+            if viewer in members:
+                raise ListError('duplicate')
+            if row['tier'] not in ('1000', '2000', '3000'):
+                raise ListError('tier')
+            if type(row['is_gift']) is not bool or type(trial) is not bool:
+                raise ListError('flags')
             name = row.get('user_name') or row['user_login']
             if not isinstance(name, str) or not name.strip():
-                raise ValueError('Missing subscriber name')
+                raise ListError('name')
             tier = None if row['is_gift'] or trial or viewer == uid else row['tier']
             members[viewer] = (tier, name[:100])
         cursor = page['pagination'].get('cursor')
-        if not cursor:
-            if len(members) != total:
-                raise ValueError('Incomplete subscription list')
+        # Helix may give the last populated page a cursor even when all
+        # subscribers are accounted for. Don't require another empty response.
+        if len(members) == total:
             return members
+        if not cursor:
+            raise ListError('incomplete' if len(members) < total else 'excess')
         # Deleted accounts can leave a completely empty intermediate page.
         if (not isinstance(cursor, str) or cursor in cursors or len(members) > total
                 or len(cursors) > total + 10):
-            raise ValueError('Invalid subscription cursor')
+            raise ListError('cursor')
         cursors.add(cursor)
         query['after'] = cursor
 
@@ -89,11 +114,13 @@ class SubscriptionMonitor:
                                    (uid, now)).fetchone()
                 if state:
                     save_snapshot(db, uid, state, current, now)
-        except Exception:
+        except Exception as exc:
             # Do not replace a good baseline, log tokens or expose provider errors to the UI.
+            reason = failure_reason(exc)
+            logging.warning('Subscription check failed (%s)', reason)
             with self.store.connection() as db:
-                db.execute('UPDATE subscription_checks SET failed=1 WHERE user_id=? AND attempted=?',
-                           (uid, now))
+                db.execute('UPDATE subscription_checks SET failed=1,error_code=? WHERE user_id=? AND attempted=?',
+                           (reason, uid, now))
 
     def tick(self):
         for uid in self.store.credential_users():

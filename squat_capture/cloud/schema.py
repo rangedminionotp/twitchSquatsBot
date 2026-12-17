@@ -165,6 +165,8 @@ def install_subscription_reports(db):
         attempted REAL NOT NULL, checked REAL, started REAL, failed INTEGER NOT NULL DEFAULT 0,
         members TEXT NOT NULL DEFAULT '{}', pending TEXT NOT NULL DEFAULT '[]',
         findings TEXT NOT NULL DEFAULT '[]')""")
+    if 'error_code' not in {row['name'] for row in db.execute('PRAGMA table_info(subscription_checks)')}:
+        db.execute("ALTER TABLE subscription_checks ADD COLUMN error_code TEXT NOT NULL DEFAULT ''")
     db.execute("""CREATE TABLE IF NOT EXISTS subscription_tenure (
         user_id TEXT NOT NULL, event_key TEXT NOT NULL, months INTEGER NOT NULL CHECK(months BETWEEN 1 AND 12000),
         PRIMARY KEY(user_id,event_key),
