@@ -12,15 +12,16 @@ function fixture() {
   const model = {detectForVideo:()=>({landmarks:[model.points]}), close(){ model.closed = true; }};
   const opts = {media, load:async()=>model, schedule:fn=>{frame=fn; return 1;}, cancel:()=>{frame=null;}};
   const camera = () => createCameraTest(video, update=>updates.push(update), opts);
-  function pose(phase) {
+  function pose(phase, {frames=5, step=100, overrides={}}={}) {
     const p = (x,y) => ({x,y,visibility:1});
     model.points = phase === 'lost' ? undefined : {
       11:p(.25,.15), 12:p(.5,.15), 23:phase === 'down' ? p(.25,.55) : p(.5,.3),
       24:p(.65,.3), 25:p(.5,.55), 27:phase === 'occluded' ? undefined : p(.5,.85),
+      ...overrides,
     };
-    for (let i=0; i<5; i++) {
-      video.currentTime += .1;
-      frame(time+=100);
+    for (let i=0; i<frames; i++) {
+      video.currentTime += step/1000;
+      frame(time+=step);
     }
   }
   return {camera, opts, track, stream, video, model, pose, updates, end:()=>ended(), last:()=>updates.at(-1)};
@@ -70,6 +71,58 @@ test('a briefly hidden ankle preserves the motion but prolonged occlusion resets
   assert.equal(f.last().reps,1);
   for (const pose of ['down','occluded','occluded','up']) f.pose(pose);
   assert.equal(f.last().reps,1);
+  camera.stop();
+});
+
+test('a high-confidence ankle at the lower edge preserves the first stand and return', async()=>{
+  const f=fixture(), camera=f.camera();
+  await camera.start('');
+  // The replay has only three in-frame samples (160 ms) before descent.
+  const edge={step:80, overrides:{
+    25:undefined, 26:{x:.65,y:.75,visibility:.96}, 28:{x:.65,y:1.012,visibility:.92},
+  }};
+  f.pose('up',edge);
+  f.pose('up',{frames:3,step:80});
+  f.pose('down');
+  assert.equal(f.last().reps,0);
+  f.pose('up',edge);
+  f.pose('up');
+  assert.equal(f.last().reps,1);
+  f.pose('down');
+  f.pose('up');
+  assert.equal(f.last().reps,2);
+  camera.stop();
+});
+
+test('a tracked ascent at the frame edge bridges a gap without counting until upright', async()=>{
+  const f=fixture(), camera=f.camera();
+  await camera.start('');
+  f.pose('up');
+  f.pose('down');
+  f.pose('occluded',{step:90,frames:4});
+  f.pose('up',{step:90,frames:4,overrides:{
+    23:{x:.25,y:.45,visibility:.97}, 27:{x:.5,y:1.01,visibility:.92},
+  }});
+  assert.equal(f.last().reps,0);
+  f.pose('up',{step:90});
+  assert.equal(f.last().reps,1);
+  camera.stop();
+});
+
+test('edge tolerance never supplies depth or accepts weak, far or sideways crops', async()=>{
+  const f=fixture(), camera=f.camera();
+  await camera.start('');
+  const edge={x:.5,y:1.01,visibility:.95};
+  f.pose('up');
+  f.pose('down',{overrides:{27:edge,23:{x:.25,y:.54,visibility:1}}});
+  f.pose('up');
+  assert.equal(f.last().reps,0);
+  for (const ankle of [{...edge,y:1.04},{...edge,visibility:.6},{...edge,x:1.01}]) {
+    f.pose('down');
+    f.pose('up',{overrides:{27:ankle},frames:10});
+    f.pose('up');
+    assert.equal(f.last().reps,0);
+  }
   camera.stop();
 });
 

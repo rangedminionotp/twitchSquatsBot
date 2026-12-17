@@ -32,6 +32,20 @@ function deviceError(error) {
   }
 }
 
+// In close crops a well-tracked ankle may drift just below the frame.
+// Allow standing and tracking the ascent, never establishing depth.
+function edgeAngle(points, width, height, returning) {
+  for (const [hip, knee, ankle] of [[23,25,27], [24,26,28]]) {
+    const foot = points[ankle];
+    if (!(foot?.visibility >= .85 && foot.y > 1 && foot.y <= 1.02)) continue;
+    if (!(points[hip]?.y < points[knee]?.y)) continue;
+    const clipped = {...points, [ankle]: {...foot, y:1}};
+    const angle = kneeAngle(clipped, width, height);
+    if (angle != null && (returning || angle >= 155)) return angle;
+  }
+  return null;
+}
+
 // Local only. No capture lease, report queue, feed publisher or account credentials.
 export function createCameraTest(video, publish, {
   media = navigator.mediaDevices, load = loadLocalModel,
@@ -60,8 +74,11 @@ export function createCameraTest(video, publish, {
     test.last = now;
     try {
       const points = test.model.detectForVideo(video, now).landmarks[0];
-      const angle = kneeAngle(points, video.videoWidth, video.videoHeight);
-      const counted = detector.update(angle, now, angle == null && legOccluded(points));
+      const {videoWidth, videoHeight} = video;
+      let angle = kneeAngle(points, videoWidth, videoHeight);
+      const occluded = angle == null && legOccluded(points);
+      if (occluded) angle = edgeAngle(points, videoWidth, videoHeight, detector.phase === 'up');
+      const counted = detector.update(angle, now, angle == null && occluded);
       if (counted) test.reps++;
       const hint = angle == null ? 'Show both shoulders and one full leg'
         : detector.phase === 'stand' ? 'Stand tall'
