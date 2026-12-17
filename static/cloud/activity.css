@@ -207,6 +207,15 @@ button.event-action::after { content:""; position:absolute; inset:0; }
 .check-grid div:first-child strong { color:#d2b9ff; }
 .check-grid div:nth-child(2) strong { color:#ffcd72; }
 .activity-check p { margin:6px 0; }
+.subscription-check summary { padding-block:12px; }
+.subscription-flag {
+  display:grid; grid-template-columns:minmax(0,1fr) 2fr auto; gap:12px; align-items:center;
+  border-top:1px solid var(--line); padding:8px 0; overflow-wrap:anywhere;
+}
+.subscription-flag .btn { justify-self:start; max-width:100%; min-height:44px; text-align:left; white-space:normal; }
+@media (max-width:900px) {
+  .subscription-flag { grid-template-columns:minmax(0,1fr); gap:4px; }
+}
 .balance-check { border-top:1px solid #403d48; padding-top:10px; }
 .event-row time { font:var(--caption-font); color:var(--muted); font-variant-numeric:tabular-nums; }
 .viewer-avatar {

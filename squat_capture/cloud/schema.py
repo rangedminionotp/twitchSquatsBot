@@ -160,6 +160,11 @@ def install(db):
 
 def install_subscription_reports(db):
     # Display metadata and report-only credits never participate in counter settlement.
+    db.execute("""CREATE TABLE IF NOT EXISTS subscription_checks (
+        user_id TEXT PRIMARY KEY REFERENCES listeners(user_id) ON DELETE CASCADE,
+        attempted REAL NOT NULL, checked REAL, started REAL, failed INTEGER NOT NULL DEFAULT 0,
+        members TEXT NOT NULL DEFAULT '{}', pending TEXT NOT NULL DEFAULT '[]',
+        findings TEXT NOT NULL DEFAULT '[]')""")
     db.execute("""CREATE TABLE IF NOT EXISTS subscription_tenure (
         user_id TEXT NOT NULL, event_key TEXT NOT NULL, months INTEGER NOT NULL CHECK(months BETWEEN 1 AND 12000),
         PRIMARY KEY(user_id,event_key),

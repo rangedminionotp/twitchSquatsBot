@@ -258,7 +258,7 @@ function ActivityFeed({load,avatar}) {
       </button>
     </div>
     {filtered && <button type="button" className="btn btn-text clear-events" onClick={()=>selectViewer(null)}>Clear filters</button>}
-    {page?.audit && <ActivityCheck audit={page.audit} timezone={page.timezone}/>}
+    {page?.audit && <ActivityCheck audit={page.audit} timezone={page.timezone} onViewer={selectViewer}/>}
     {page && <EventList entries={page.entries}
       timezone={page.timezone} onViewer={selectViewer} avatar={avatar}
       workout={page.workout} setsOnly={setsOnly}

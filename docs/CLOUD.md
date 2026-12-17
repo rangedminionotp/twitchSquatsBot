@@ -223,6 +223,24 @@ pairs one notice of each type for the same viewer and tier within ten minutes.
 Automatic renewals without a shared Twitch notice are unavailable to the app.
 Gift batches use their total once.
 
+### Read-only subscription checks
+
+Open **History → Activity → Twitch subscriptions** with all filters cleared.
+While the channel listens for subscription rewards, a background worker reads
+the [current subscriber list](https://dev.twitch.tv/docs/api/reference/subscriptions)
+using the existing channel permission. The first complete scan establishes a
+baseline. Subsequent checks run every ten minutes, sooner after notices, with
+at least two minutes between scans. Refresh Activity to see the latest result.
+Incomplete scans keep the last successful snapshot. Pausing the listener or
+disabling subscription rewards clears the snapshot and starts a new baseline.
+
+The private check stores current eligible subscriber IDs and tiers, pending
+changes, and review flags. It shows up to 25 recent flags from the last seven
+days. Compare these with the Twitch subscriber report before making corrections.
+Membership changes, gaps in reported months and two credits within 24 hours
+are clues, not proof of a charge. Gifts, trials and multi-month plans can affect
+membership. The monitor never creates rewards, edits balances or controls capture.
+
 ### Streamlabs tips
 
 1. [Register a Streamlabs OAuth application](https://dev.streamlabs.com/docs/register-your-application).

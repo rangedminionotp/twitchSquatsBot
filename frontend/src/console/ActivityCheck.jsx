@@ -36,11 +36,44 @@ export function EventDetails({item,timezone}) {
   </dl>;
 }
 
-export function ActivityCheck({audit,timezone}) {
+const issues = {
+  missing: 'New membership or tier change without a matching record',
+  duplicate: 'Possible duplicate credit within 24 hours',
+  unconfirmed: 'Credited viewer missing from the current Twitch list',
+};
+
+function SubscriptionCheck({check,timezone,onViewer}) {
+  const {checked,failed,stale,count,findings} = check;
+  const status = failed ? 'Check failed' : stale ? 'Check overdue' : !checked ? 'Checking…' :
+    check.waiting ? 'Waiting for notices' : '';
+  return <details className="activity-check subscription-check">
+    <summary>Twitch subscriptions <span data-alert={failed || stale || count>0}>
+      {[status, count>0 && count+' to review'].filter(Boolean).join(' · ') || 'No flags'}
+    </span></summary>
+    {checked && <p>Last successful check · {stamp(checked,timezone)}</p>}
+    {(failed || stale) && <p>Results may be out of date. Check your Twitch connection in Live events.</p>}
+    <p>We compare membership changes with Activity. Twitch may not report automatic renewals.
+      This check never changes squats owed.</p>
+    {count>0 && <p>Review the last 7 days against your Twitch subscriber report.
+      {count>findings.length && ' Showing the latest '+findings.length+' flags.'}</p>}
+    {findings.map((item,i)=><div className="subscription-flag" key={i}>
+      <button type="button" className="btn btn-text" onClick={()=>onViewer(item)}
+        aria-label={'View activity for '+item.viewer}>{item.viewer}</button>
+      <span>{item.reason==='tenure'
+        ? `Possible gap between months ${item.previous} and ${item.months}. Gifts or multi-month subs can explain this.`
+        : issues[item.reason]}</span>
+      <span className="ef-caption">{item.reason==='missing' ? 'First seen' : 'Recorded'} · {stamp(item.at,timezone)}</span>
+    </div>)}
+  </details>;
+}
+
+export function ActivityCheck({audit,timezone,onViewer}) {
   const {balance,legacy,unexplained,added_unknown,forgiven_unknown,missing_names} = audit;
   const mismatch = !audit.matches || balance?.matches===false;
   const gap = added_unknown+forgiven_unknown;
-  return <details className="activity-check">
+  return <>
+  {audit.subscriptions && <SubscriptionCheck check={audit.subscriptions} timezone={timezone} onViewer={onViewer}/>}
+  <details className="activity-check">
     <summary>Activity check <span data-alert={mismatch || gap>0}>
       {mismatch ? 'Review totals' : gap ? 'Unranked contributions' : 'View totals'}
     </span></summary>
@@ -63,5 +96,6 @@ export function ActivityCheck({audit,timezone}) {
         ' · Lifetime reps '+balance.lifetime_actual+' (expected '+balance.lifetime_expected+')'}
       {balance.gaps>0 && ' · Inconsistent balance history'}
       {' · Tracking since '+stamp(balance.since,timezone)}</p>}
-  </details>;
+  </details>
+  </>;
 }

@@ -21,6 +21,8 @@ def read_rules(db, uid):
 def write_rules(db, uid, values):
     saved = read_rules(db, uid)
     values = validated_rules(values, saved)
+    if values['trigger_mode'] == 'points' or not values['sub_enabled'] or not values['sub_reps']:
+        db.execute('DELETE FROM subscription_checks WHERE user_id=?', (uid,))
     if db.execute('SELECT 1 FROM interaction_bindings WHERE user_id=? AND reward_id IN (?,?)',
                   (uid, values['reward_id'], values['fries_reward_id'])).fetchone():
         raise ValueError('This Twitch reward is already linked to another challenge.')

@@ -16,6 +16,7 @@ from squat_capture.cloud.activity import ActivityHistory
 from squat_capture.cloud.events import handle_event
 from squat_capture.cloud.tokens import TokenService
 from squat_capture.cloud.subscriptions import EventSubAPI, SubscriptionService
+from squat_capture.cloud.subscription_monitor import SubscriptionMonitor
 from squat_capture.cloud.challenges import Challenges
 from squat_capture.cloud.twitch_data import TwitchData
 from squat_capture.cloud.donations import Donations, DonationWorkers
@@ -101,6 +102,9 @@ def main(*, bind_host='127.0.0.1'):
     donation_workers.start()
     if subscriptions:
         subscriptions.start()
+        monitor = SubscriptionMonitor(store, twitch_data,
+                                      owner=settings.community_owner_id if settings.local_eventsub else None)
+        monitor.start()
     print('Cloud prototype: identity, rules, event receiver and persistent queue. Not a public release.')
     print(f'Listening on {bind_host}:{settings.port}. Live events configured: {settings.events_available}. Camera preview: /camera.')
     try:
@@ -111,6 +115,7 @@ def main(*, bind_host='127.0.0.1'):
         donation_workers.stop()
         twitch_data.stop()
         if subscriptions:
+            monitor.stop()
             subscriptions.stop()
         tokens.stop()
         server.server_close()

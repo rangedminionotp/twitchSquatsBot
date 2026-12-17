@@ -19,6 +19,7 @@ class ListenerRepository:
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             if not enabled:
+                db.execute('DELETE FROM subscription_checks WHERE user_id=?', (uid,))
                 db.execute("""UPDATE channel_guide SET setup=1 WHERE user_id=? AND confirmed_overlay=(
                     SELECT hash FROM overlays JOIN listeners USING(user_id)
                     WHERE user_id=? AND enabled=1 AND message='listening')""", (uid,uid))

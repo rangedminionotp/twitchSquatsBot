@@ -1,4 +1,5 @@
 """SQLite timeline, workout grouping and reconciliation under one read snapshot."""
+import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -7,6 +8,7 @@ from squat_capture.cloud.events import GIFT, CHEER, REDEMPTION
 from squat_capture.cloud.ranking import ranking
 from squat_capture.cloud.receipt_identity import PAGE_SIZE, contribution_reference
 from squat_capture.cloud.receipt_queries import RESULTS, activity_bounds, report_receipts
+from squat_capture.cloud.subscription_audit import subscription_status
 from squat_capture.cloud.subscription_rules import SUBSCRIPTION, RESUBSCRIPTION
 
 EVENT_TYPES = {'subs': (SUBSCRIPTION, RESUBSCRIPTION, 'manual-prime-sub', 'manual-leaderboard-resub'),
@@ -83,6 +85,8 @@ def _reconcile(db, uid, bounds, sql, args):
         activity[metric+'_unknown'] = board['unattributed']
         activity['matches'] &= activity[metric] == board['ranked'] + board['unattributed']
     activity['balance'] = activity_audit.balance(db, uid)
+    if not bounds and (status := subscription_status(db, uid, time.time())):
+        activity['subscriptions'] = status
     return activity
 
 
