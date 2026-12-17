@@ -37,6 +37,8 @@ def main():
     os.setgid(service_id)
     os.setuid(service_id)
     preflight()
+    from squat_capture.cloud.subscriber_report import run
+    run(data / 'cloud.sqlite3')
     serve(bind_host='0.0.0.0')
 
 
