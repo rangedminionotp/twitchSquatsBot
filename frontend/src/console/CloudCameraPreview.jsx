@@ -110,7 +110,7 @@ export function CloudCameraPreview({url, cameraLink, tracking, desktop, focus, t
         <button type="button" className="btn test-camera-button"
           onClick={() => running ? testRef.current.stop() : testRef.current.start(selected)}>
           {running ? <Square size={14} aria-hidden="true"/> : <ScanLine size={16} aria-hidden="true"/>}
-          {running ? 'Stop test' : 'Start test'}
+          {running ? 'Stop Camera' : 'Start Camera'}
         </button>
       </div>}
       <div className="camera-feedback" role="status" data-error={!!test.error}>
