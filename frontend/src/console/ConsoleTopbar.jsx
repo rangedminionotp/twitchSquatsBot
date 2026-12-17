@@ -65,7 +65,10 @@ export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, o
   }
   return <>
     <header className="topbar console-topbar react-console-topbar">
-      <a className="sidebar-brand" href={consoleSectionHref('live', base)} onClick={event => follow(event, 'live')} aria-label={copy.brandLinkLabel}><CatLogo cloud={signOut}/><span>{copy.header}</span></a>
+      <a className="sidebar-brand" href={consoleSectionHref('live', base)} onClick={event => follow(event, 'live')} aria-label={copy.brandLinkLabel}>
+        <CatLogo cloud={signOut}/>
+        <span>{signOut ? <img className="brand-wordmark" src="/assets/exerfries-wordmark.png" alt={copy.header}/> : copy.header}</span>
+      </a>
       <nav className="sidebar" aria-label={copy.navigationLabel}>
         {primarySections.map(([id, title]) => <a key={id} className="nav-item" aria-current={id === primaryPage ? 'page' : undefined} href={consoleSectionHref(id, base)} onClick={event => follow(event, id)}><span>{title}</span></a>)}
       </nav>

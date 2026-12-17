@@ -4,6 +4,13 @@
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 .session-notice { margin:18px 0 0; color:var(--accent); }
 .brand img.brand-logo { width:clamp(64px,6vw,80px); height:54px; object-fit:contain; background:transparent; }
+.brand img.brand-wordmark { width:clamp(96px,10vw,136px); height:auto; background:transparent; image-rendering:auto; border-radius:0; }
+@media (max-width:420px) {
+  header .brand { gap:4px; }
+  .brand img.brand-logo { width:44px; height:34px; }
+  .brand img.brand-wordmark { width:24vw; }
+  header .login { padding-inline:10px; }
+}
 @font-face {
   font-family:"Inter Home";
   src:url("/assets/InterVariable.woff2") format("woff2");

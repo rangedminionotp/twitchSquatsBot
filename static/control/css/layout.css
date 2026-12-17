@@ -477,6 +477,7 @@ body { font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-
 .sidebar .nav-item[aria-current] { box-shadow:none; }
 .sidebar-brand>.brand-mascot { padding:0; border-radius:0; }
 .sidebar-brand>.exerfries-brand-mascot { width:58px; height:38px; object-fit:contain; background:transparent; border-radius:5px; }
+.sidebar-brand .brand-wordmark { display:block; width:clamp(92px,8vw,112px); height:auto; }
 .queue-progress progress { background:#434249; }
 .queue-progress progress::-webkit-progress-bar { background:#434249; }
 #liveActions :is(#queueStart,#queuePause,.set-open-camera) { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:54px; font-size:17px; }
@@ -637,8 +638,16 @@ svg.reward-rule-icon { fill:none; stroke:currentColor; stroke-width:1.7; stroke-
 }
 @media (max-width:480px) {
   .console-topbar>.sidebar-brand>span { display:none; }
+  .console-topbar>.sidebar-brand:has(.brand-wordmark) { gap:5px; }
+  .console-topbar>.sidebar-brand>span:has(.brand-wordmark) { display:block; }
+  .sidebar-brand>.exerfries-brand-mascot { width:44px; }
+  .sidebar-brand .brand-wordmark { width:clamp(72px,22vw,92px); }
   .console-topbar>.header-actions { gap:4px; }
   .console-topbar .connection-pill { padding-inline:4px; }
+  .console-topbar:has(.brand-wordmark)>.header-actions { flex-direction:column; align-items:flex-end; gap:0; }
+  .console-topbar .connection-pill>span:first-of-type { max-width:27vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .console-topbar .header-twitch-state { max-width:46vw; font-size:11px; }
+  .console-topbar .header-twitch-state .btn { min-height:26px; font-size:12px; padding:4px; }
 }
 #setDone { font-size:clamp(50px, 12vw, 164px); }
 #setTarget { font-size:clamp(20px, 5.5vw, 78px); }

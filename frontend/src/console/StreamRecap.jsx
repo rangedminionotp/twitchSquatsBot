@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import {ReportCard} from './ReportCard.jsx';
-import {drawWrappedSky} from './wrappedSky.js';
+import {drawRecap} from './recapCard.js';
 import {updateQuery} from './useConsoleNavigation.js';
 import {completedLabel} from './wrappedReport.js';
 
@@ -9,45 +9,6 @@ const signed = (x, sign) => x ? sign + number(x) : '0';
 const leader = (person, sign) => person ? person.viewer + '  ' + signed(person.count, sign) +
   (person.tied ? ' (tie)' : '') : '—';
 const balance = r => number(r.before) + ' → ' + number(r.after);
-
-function drawRecap(canvas, r, login, cat) {
-  const ctx = canvas.getContext('2d');
-  drawWrappedSky(ctx);
-  ctx.drawImage(cat,790,34,346,303);
-  function text(value,x,y,size,weight=700,color='#fffaff',width=650) {
-    ctx.fillStyle = color;
-    ctx.font = weight+' '+size+'px "DM Sans", system-ui, sans-serif';
-    ctx.fillText(value,x,y,width);
-  }
-  ctx.shadowColor = '#200c38b0';
-  ctx.shadowBlur = 9;
-  text('Stream recap · '+r.date,52,77,42,750,'#ffe6a1',715);
-  text(number(r.completed),44,225,145,850);
-  text(r.completed===1?'squat completed':'squats completed',55,285,48);
-  ctx.shadowColor = 'transparent';
-  ctx.fillStyle = '#1b112de6';
-  ctx.fillRect(0,345,1200,210);
-  const purple = '#d8baff', gold = '#ffda83';
-  const stats = [
-    ['Added', signed(r.added,'+'), purple],
-    ['Forgiven', signed(r.forgiven,'−'), gold],
-    ['Squats owed', balance(r), '#fffaff'],
-  ];
-  stats.forEach(([title,value,color],i)=>{
-    text(title,55+i*335,397,31,500,'#e6ddee');
-    text(value,55+i*335,460,52,800,color,i===2?425:300);
-  });
-  text('Top Challenger   '+leader(r.challenger,'+'),55,524,29,600,purple,530);
-  text('Top Feeder   '+leader(r.feeder,'−'),630,524,29,600,gold,525);
-  ctx.fillStyle='#291b3d';
-  ctx.fillRect(0,555,1200,81);
-  ctx.fillStyle='#ddbbff';
-  ctx.fillRect(0,554,1200,4);
-  text('@'+login,55,609,36,700,'#fffaff',815);
-  ctx.textAlign='right';
-  text('Exerfries',1145,609,38,850);
-  ctx.textAlign='left';
-}
 
 export function StreamRecap({load, login, stream}) {
   const [id,setId] = useState(()=>new URLSearchParams(location.search).get('stream') || null);
@@ -98,9 +59,10 @@ export function StreamRecap({load, login, stream}) {
     <select className="control recap-select" aria-label="Choose stream" value={r.id} onChange={e=>choose(e.target.value)}>
       {sessions.map(s=><option key={s.id} value={s.id}>{date(s.started)} · {clock(s.started)}</option>)}
     </select>
-    <ReportCard key={r.id} report={r} login={login} drawCard={drawRecap}
+    <ReportCard key={r.id} report={r} login={login} drawCard={drawRecap} wordmark
       filename={'Exerfries-recap-'+new Date(r.started*1000).toLocaleDateString('sv-SE',{timeZone})+'-'+r.id+'.png'}
-      label={['Stream recap',start,'@'+login,completedLabel(r.completed)].join(' · ')}/>
+      label={['Stream recap',start,'@'+login,completedLabel(r.completed),
+        number(r.added)+' added',number(r.forgiven)+' forgiven'].join(' · ')}/>
     <section className="recap-summary">
       <h2>Stream totals</h2>
       <p>{clock(r.started)} – {start!==date(r.ended) && date(r.ended)+' '}{clock(r.ended)} · {timeZone}</p>

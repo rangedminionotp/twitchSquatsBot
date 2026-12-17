@@ -317,7 +317,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                       '/assets/radio-idle.png', '/assets/radio-connected.png', '/assets/radio-signal.png',
                       '/assets/lift-rep.webp', '/assets/lift-complete.webp',
                       '/assets/lift-ready0.png', '/assets/lift-cheer0.png', '/assets/lift-blink.png',
-                      '/assets/exerfries-logo.png', '/assets/camera-feed.css'):
+                      '/assets/exerfries-logo.png', '/assets/exerfries-wordmark.png', '/assets/camera-feed.css'):
             name = path.removeprefix('/assets/')
             mime = {'.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8',
                     '.png':'image/png', '.webp':'image/webp', '.woff2':'font/woff2'}

@@ -1,5 +1,5 @@
 // Draw at one third of the export resolution so every landscape pixel stays crisp.
-export function drawWrappedSky(ctx) {
+export function drawWrappedSky(ctx, {recap=false} = {}) {
   const sky = document.createElement('canvas');
   sky.width = 400;
   sky.height = 185;
@@ -11,7 +11,9 @@ export function drawWrappedSky(ctx) {
     c.fillRect(Math.floor(x),Math.floor(y),Math.ceil(w),Math.ceil(h));
   }
   const dusk = c.createLinearGradient(0,0,0,178);
-  ['#392061','#653598','#b356ae','#ff9497','#ffcf91'].forEach((color,i)=>dusk.addColorStop(i/4,color));
+  const colors = recap ? ['#271344','#482070','#852e86','#ef598b','#ffbc7b']
+    : ['#392061','#653598','#b356ae','#ff9497','#ffcf91'];
+  colors.forEach((color,i)=>dusk.addColorStop(i/4,color));
   rect(0,0,400,185,dusk);
   const glow = c.createRadialGradient(236,132,7,236,132,98);
   glow.addColorStop(0,'#ffcf83');
@@ -63,11 +65,49 @@ export function drawWrappedSky(ctx) {
       rect(x-r,y-h+i,2*r+1,1,'#1b1235');
     }
   }
+  if (recap) {
+    // Extend the lake into the foreground, with a ledge under the mascot.
+    const lake = c.createLinearGradient(0,155,0,185);
+    lake.addColorStop(0,'#52205e');
+    lake.addColorStop(1,'#2d1649');
+    rect(0,155,400,30,lake);
+    for (let y=155; y<184; y++) {
+      for (let i=0; i<18; i++) {
+        rect(20+random()*300,y,random()*29,1,'#e465991f');
+      }
+      const x = 237-(y-155)*.5;
+      rect(x-35*random(),y,28+random()*32,1,'#fe599a80');
+      rect(x-15*random(),y,12+random()*16,1,'#ffad75c9');
+    }
+    ridge([[0,139],[30,152],[66,150],[91,162],[110,158],[139,164],[155,166],[179,181],[215,185]],'#301548');
+    ridge([[219,183],[255,158],[273,151],[307,150],[353,149],[395,139],[400,139]],'#201334','#bc5797');
+    for (let i=0;i<56;i++) {
+      const x=random()*153;
+      const y=159+Math.floor(x*.085);
+      const h=Math.floor(5+random()**2*25*(1-x/154));
+      rect(x,y-h,1,h+1,'#190f31');
+      for (let j=2;j<h;j++) {
+        const r=Math.floor(j*.22*(.6+(j%5)/8));
+        rect(x-r,y-h+j,2*r+1,1,'#190f31');
+      }
+    }
+    for (let i=0;i<65;i++) {
+      const x=259+random()*138;
+      const y=159-Math.min(10,(x-258)*.28)-Math.max(0,x-353)*.2;
+      rect(x,y+random()*9,random()*12,1,'#96478f7f');
+      rect(x,y+random()*2,random()*11,1,'#ffb78a9f');
+    }
+    const shade=c.createRadialGradient(44,37,67,44,37,197);
+    shade.addColorStop(0,'#1d1032fa');
+    shade.addColorStop(.48,'#211032b8');
+    shade.addColorStop(1,'#230b3500');
+    rect(0,0,400,185,shade);
+  }
   const veil = c.createLinearGradient(0,0,238,0);
   veil.addColorStop(0,'#201038c9');
   veil.addColorStop(.64,'#2e134d8c');
   veil.addColorStop(1,'#2e134d00');
-  rect(0,0,400,185,veil);
+  if (!recap) rect(0,0,400,185,veil);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(sky,0,0,1200,555);
 }

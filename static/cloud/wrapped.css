@@ -18,7 +18,7 @@
 .wrapped-year option { background:#1d1c21; }
 .recap .recap-select {
   grid-area:1/1; justify-self:start; width:auto; max-width:100%; min-width:0; font-weight:650;
-  padding:0 14px; color-scheme:dark; appearance:auto; cursor:pointer; font-size:15px;
+  padding:0 14px; color-scheme:dark; appearance:auto; background-image:none; cursor:pointer; font-size:15px;
 }
 .recap-summary {
   grid-area:2/2; align-self:stretch; border:1px solid #504b59; border-radius:14px;
@@ -189,4 +189,10 @@
   .month-summary span { grid-area:2/2; color:var(--muted); }
   .month-summary svg { grid-row:1/3; }
   .month-details dl { gap:10px 16px; }
+}
+@media (max-width:400px) {
+  .wrapped.recap { column-gap:6px; }
+  .recap .wrapped-download { padding-inline:7px; font-size:12px; }
+  .recap .wrapped-download svg { display:none; }
+  .recap .recap-select { font-size:12px; }
 }
