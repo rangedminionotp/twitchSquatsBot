@@ -66,6 +66,14 @@
 </div>
 <p>{{accountDescription}}</p>
 <p>{{streamMetricLabel}} <strong id="streamCompleted">{{emptyValue}}</strong> · <span id="streamState">{{streamPlaceholder}}</span></p>
+<div id="betaSettings" class="account-block" hidden>
+  <div class="account-row">
+    <h2><label for="openBeta">{{betaTitle}}</label></h2>
+    <input id="openBeta" type="checkbox" role="switch" aria-describedby="betaHelp">
+  </div>
+  <p class="account-muted" id="betaHelp" data-open="{{betaOpen}}" data-paused="{{betaClosed}}"></p>
+  <p id="betaStatus" role="status" data-saved="{{savedStatus}}" data-failed="{{registrationFailed}}"></p>
+</div>
 <div id="registrationSettings" class="account-block" hidden>
   <div class="account-row">
     <h2><label for="publicRegistration">{{registrationTitle}}</label></h2>

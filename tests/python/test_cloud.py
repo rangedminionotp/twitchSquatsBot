@@ -1053,12 +1053,46 @@ class CloudTests(unittest.TestCase):
                 self.assertFalse(settings.events_available)
                 self.assertFalse(settings.public_registration)
 
+    def test_beta_switch_is_owner_only_persistent_and_keeps_owner_pro(self):
+        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        self.production()
+        path = '/api/studio/open-beta'
+        def account(token):
+            return json.loads(self.call('/api/me',token=token)[1])
+        self.assertTrue(account(self.a)['can_manage_beta'])
+        self.assertFalse(account(self.b)['can_manage_beta'])
+        viewer = self.store.login({'user_id':'11','login':'alice'}, {}, role='viewer')
+        for token in (self.b,viewer):
+            self.assertEqual(self.call(path,'POST',token,{'enabled':True})[0],403)
+        self.assertEqual(self.call(path,'POST',self.a,{'enabled':True},{'X-CSRF-Token':''})[0],403)
+        for payload in ({'enabled':1},{'enabled':True,'user_id':'11'}):
+            self.assertEqual(self.call(path,'POST',self.a,payload)[0],400)
+        self.assertFalse(account(self.b)['plan']['pro'])
+        self.assertEqual(self.call(path,'POST',self.a,{'enabled':True})[0],200)
+        self.production()
+        theme = dict(DEFAULT_THEME,palette='orchid')
+        source = '/api/overlay/'+self.store.rotate_overlay('11')
+        for token in (self.a,self.b):
+            self.assertTrue(account(token)['plan']['open_beta'])
+            self.post_guide('studio/theme',{'theme':theme},account=token)
+        self.assertEqual(self.call(path,'POST',self.a,{'enabled':False})[0],200)
+        self.server.RequestHandlerClass = make_handler(replace(self.settings,open_beta=True), self.store, self.oauth)
+        self.assertEqual(account(self.a)['plan'],{'pro':True,'open_beta':False})
+        self.assertEqual(json.loads(self.call(source)[1])['theme'],theme)
+        self.assertFalse(account(self.b)['plan']['pro'])
+        self.post_guide('studio/theme',{'theme':theme},409,account=self.b)
+        self.assertIn(b'class="ef-beta-banner" hidden',self.call('/')[1])
+        self.assertEqual(self.call(path,'POST',self.a,{'enabled':True})[0],200)
+        self.assertEqual(account(self.b)['studio']['theme'],theme)
+        self.assertFalse(account(self.a)['desktop']['enabled'])
+        self.assertFalse(account(self.b)['desktop']['enabled'])
+
     def test_open_beta_access_is_temporary_and_preserves_memberships(self):
         from squat_capture.cloud.overlay_design import DEFAULT_THEME
 
         def beta(enabled):
             self.server.RequestHandlerClass = make_handler(
-                replace(self.settings, open_beta=enabled), self.store, self.oauth)
+                replace(self.settings, open_beta=enabled, community_owner_id='77'), self.store, self.oauth)
 
         def read(path='/api/me?overlay=1', token=self.a):
             status, raw, _ = self.call(path, token=token)
@@ -1067,6 +1101,7 @@ class CloudTests(unittest.TestCase):
 
         with self.store.connection() as db:
             db.execute("INSERT INTO memberships(user_id, granted) VALUES ('22', 1)")
+        beta(False)
         owed = self.store.profile('11')['owed']
         self.assertEqual(read()['plan'], {'pro': False, 'open_beta': False})
         self.assertIn(b'class="ef-beta-banner" hidden', self.call('/')[1])
@@ -1099,7 +1134,7 @@ class CloudTests(unittest.TestCase):
     def test_overlay_editor_saves_display_and_reactions_together(self):
         self.assertFalse(json.loads(self.call('/api/me', token=self.a)[1])['studio']['theme_saved'])
         from squat_capture.cloud.overlay_design import DEFAULT_THEME
-        self.post_guide('studio/theme', {'theme':dict(DEFAULT_THEME,palette='orchid')},409)
+        self.post_guide('studio/theme', {'theme':dict(DEFAULT_THEME,palette='orchid')},409,account=self.b)
         original = self.store.broadcaster_overlay('11')
         other = self.store.broadcaster_overlay('22')
         theme = dict(DEFAULT_THEME, palette='sunset', layout='vertical', cat='radio',

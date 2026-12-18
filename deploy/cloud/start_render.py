@@ -25,6 +25,7 @@ def main():
     # Keep the operator admitted even when new signups are paused.
     os.environ.setdefault('CLOUD_ALLOWED_USERS', os.environ.get('CLOUD_COMMUNITY_OWNER_ID', ''))
     os.environ.setdefault('CLOUD_PUBLIC_REGISTRATION', '1')
+    os.environ.setdefault('CLOUD_OPEN_BETA', '1')
     os.environ.update(
         CLOUD_ORIGIN=os.environ.get('CLOUD_ORIGIN') or os.environ['RENDER_EXTERNAL_URL'],
         CLOUD_PORT=os.environ.get('PORT', '10000'),

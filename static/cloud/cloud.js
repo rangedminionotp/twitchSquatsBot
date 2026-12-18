@@ -5,7 +5,7 @@ let csrf = '';
 let legacyRewards;
 let listenerEnabled = false;
 let accountId = null;
-let registrationRevision = 0;
+let ownerRevision = 0;
 const $ = id => document.getElementById(id);
 const overlay = document.body.classList.contains('overlay');
 const accountPanels = Array.from(document.querySelectorAll('[data-account-panel]'))
@@ -46,13 +46,37 @@ function streamTotals(stream) {
   $('streamCompleted').textContent = stream.state==='checking' || stream.state==='unavailable' ? '—' : stream.completed;
   $('streamState').textContent = {live:'Live',offline:'Offline · last stream retained',checking:'Checking Twitch stream',unavailable:'Twitch unavailable · lifetime still counts'}[stream.state] || 'Checking';
 }
-function showRegistration(enabled) {
-  $('registrationSettings').hidden = typeof enabled !== 'boolean';
-  if (typeof enabled !== 'boolean') return;
-  $('publicRegistration').checked = enabled;
-  const help = $('registrationHelp');
-  help.textContent = enabled ? help.dataset.open : help.dataset.paused;
+function ownerSwitch(id, toggleId, path, field) {
+  const toggle = $(toggleId);
+  const help = $(id+'Help');
+  const status = $(id+'Status');
+  function show(enabled) {
+    $(id+'Settings').hidden = typeof enabled !== 'boolean';
+    if (typeof enabled !== 'boolean') return;
+    toggle.checked = enabled;
+    help.textContent = enabled ? help.dataset.open : help.dataset.paused;
+  }
+  toggle.onchange = async () => {
+    const enabled = toggle.checked;
+    toggle.disabled = true;
+    status.textContent = '';
+    try {
+      const result = await request(path, {enabled});
+      show(result[field]);
+      status.textContent = status.dataset.saved;
+    } catch {
+      show(!enabled);
+      status.textContent = status.dataset.failed;
+    } finally {
+      ownerRevision++;
+      toggle.disabled = false;
+    }
+  };
+  return enabled => { if (!toggle.disabled) show(enabled); };
 }
+
+const showRegistration = !overlay && ownerSwitch('registration','publicRegistration','/api/registration','public_registration');
+const showBeta = !overlay && ownerSwitch('beta','openBeta','/api/studio/open-beta','open_beta');
 
 async function refresh() {
   try {
@@ -61,13 +85,14 @@ async function refresh() {
       totals(data); streamTotals(data.stream);
       $('message').textContent = 'Overall owed · Twitch stream completed';
     } else {
-      const revision = registrationRevision;
+      const revision = ownerRevision;
       const data = await request('/api/me'); csrf = data.csrf;
       if (accountId && accountId!==data.user.id) { csrf=''; location.reload(); return; }
       const firstLoad = accountId === null;
       accountId=data.user.id;
-      if (revision === registrationRevision && !$('publicRegistration').disabled) {
+      if (revision === ownerRevision) {
         showRegistration(data.public_registration);
+        showBeta(data.can_manage_beta ? data.plan.open_beta : undefined);
       }
       $('login').hidden = true; $('account').hidden = false;
       if (firstLoad) showAccountSection();
@@ -110,24 +135,6 @@ async function refresh() {
 }
 if (!overlay) {
   $('authorizationCancelled').hidden = new URLSearchParams(location.search).get('authorization') !== 'cancelled';
-  $('publicRegistration').onchange = async event => {
-    const toggle = event.currentTarget;
-    const status = $('registrationStatus');
-    const enabled = toggle.checked;
-    toggle.disabled = true;
-    status.textContent = '';
-    try {
-      const result = await request('/api/registration', {enabled});
-      showRegistration(result.public_registration);
-      status.textContent = status.dataset.saved;
-    } catch {
-      showRegistration(!enabled);
-      status.textContent = status.dataset.failed;
-    } finally {
-      registrationRevision++;
-      toggle.disabled = false;
-    }
-  };
   $('settingsAvatar').onload = () => { $('settingsAvatar').hidden = false; };
   $('settingsAvatar').onerror = () => { $('settingsAvatar').hidden = true; };
   const params = new URLSearchParams(location.search);

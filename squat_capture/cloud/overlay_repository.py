@@ -108,16 +108,16 @@ class OverlayRepository:
             self.write_overlay_animation(db, uid, animation)
         return animation
 
-    def overlay(self, token, include_stream=False, include_challenge=False, *, open_beta=False):
+    def overlay(self, token, include_stream=False, include_challenge=False, *, access=None):
         return self._overlay_snapshot('SELECT users.id,owed,lifetime FROM users JOIN overlays ON users.id=overlays.user_id '
-                                      'WHERE overlays.hash=?', digest(token), include_stream, include_challenge, open_beta)
+                                      'WHERE overlays.hash=?', digest(token), include_stream, include_challenge, access)
 
-    def broadcaster_overlay(self, uid, *, open_beta=False):
+    def broadcaster_overlay(self, uid, *, access=None):
         """Read the signed-in broadcaster's overlay without issuing a Browser Source token."""
         return self._overlay_snapshot('SELECT id,owed,lifetime FROM users WHERE id=?', uid,
-                                      include_stream=True, include_challenge=True, open_beta=open_beta)
+                                      include_stream=True, include_challenge=True, access=access)
 
-    def _overlay_snapshot(self, query, key, include_stream, include_challenge, open_beta):
+    def _overlay_snapshot(self, query, key, include_stream, include_challenge, access):
         with self.connection() as db:
             # Read totals, progress and rankings from one committed snapshot.
             db.execute('BEGIN')
@@ -155,7 +155,7 @@ class OverlayRepository:
                         FROM broadcaster_rep_log WHERE user_id=:uid AND recorded BETWEEN :earliest AND :now
                     ''', {**starts, 'uid': row['id'], 'earliest': min(starts.values()), 'now': now}).fetchone())
             if include_challenge:
-                pro = overlay_studio.has_pro_access(db, row['id'], open_beta=open_beta)
+                pro = (access or overlay_studio.ProAccess()).plan(db, row['id'])['pro']
                 theme = overlay_studio.read_theme(db, row['id'], pro=pro)
                 if theme != overlay_studio.DEFAULT_THEME:
                     result['theme'] = theme

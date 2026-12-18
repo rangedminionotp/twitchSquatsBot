@@ -167,11 +167,14 @@ with Twitch or touch real local application data.
 
 ## Open Beta
 
-Set `CLOUD_OPEN_BETA=1` and restart the web process to give all broadcasters
-temporary Pro access. Registration, Twitch permissions and counter sync keep
-their existing settings. The beta has no automatic end date.
+The Render launcher defaults to Open Beta. Other deployments default to off.
+`CLOUD_OPEN_BETA=1` or `0` sets the initial state. The site owner can switch
+**Account settings → Overview → Open Beta · Free Pro access** at any time.
+The saved setting takes precedence over the initial state across restarts.
+The verified Twitch user ID configured as `CLOUD_COMMUNITY_OWNER_ID` always
+has Pro. Registration, Twitch permissions and counter sync remain independent.
+The beta has no automatic end date.
 
-Unset the flag or set it to `0` and restart to restore membership checks.
 Plan responses report effective access in `plan.pro` and beta status in
 `plan.open_beta`. Permanent grants and paid memberships are never rewritten.
 Free accounts see the classic palette in place of a saved Pro palette after

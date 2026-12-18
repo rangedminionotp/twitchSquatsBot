@@ -1,6 +1,7 @@
 """Persist per-channel overlay designs and reactions without changing counts."""
 import json
 import time
+from dataclasses import dataclass
 
 from squat_capture.cloud.rep_rules import ChallengeConflict
 from squat_capture.cloud.overlay_design import (
@@ -18,15 +19,31 @@ def install(db):
             user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
             granted INTEGER NOT NULL DEFAULT 0, customer TEXT UNIQUE,
             paid_until REAL NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS site_pro_access (
+            singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+            open_beta INTEGER NOT NULL CHECK(open_beta IN (0,1)));
     """)
 
 
-def has_pro_access(db, uid, *, open_beta):
-    # Beta is temporary access. Never turn it into a membership grant.
-    if open_beta:
-        return True
-    row = db.execute('SELECT granted,paid_until FROM memberships WHERE user_id=?',(uid,)).fetchone()
-    return bool(row and (row[0] or row[1]>time.time()))
+@dataclass(frozen=True)
+class ProAccess:
+    owner: str = ''
+    beta_default: bool = False
+
+    def is_owner(self, uid):
+        return bool(self.owner) and uid == self.owner
+
+    def beta_enabled(self, db):
+        row = db.execute('SELECT open_beta FROM site_pro_access WHERE singleton=1').fetchone()
+        return bool(row[0]) if row else self.beta_default
+
+    def plan(self, db, uid):
+        beta = self.beta_enabled(db)
+        pro = beta or self.is_owner(uid)
+        if not pro:
+            row = db.execute('SELECT granted,paid_until FROM memberships WHERE user_id=?',(uid,)).fetchone()
+            pro = bool(row and (row[0] or row[1]>time.time()))
+        return {'pro': pro, 'open_beta': beta}
 
 
 def read_theme(db, uid, *, pro):
@@ -38,18 +55,32 @@ def read_theme(db, uid, *, pro):
 
 
 class OverlayStudio:
-    def __init__(self, connection, overlays, *, open_beta=False):
+    def __init__(self, connection, overlays, *, access=ProAccess()):
         self.connection = connection
         self.overlays = overlays
-        self.open_beta = open_beta
+        self.access = access
+
+    def beta_enabled(self):
+        with self.connection() as db:
+            return self.access.beta_enabled(db)
+
+    def set_beta(self, uid, enabled):
+        if not self.access.is_owner(uid):
+            raise PermissionError()
+        if type(enabled) is not bool:
+            raise ValueError()
+        with self.connection() as db:
+            db.execute('INSERT INTO site_pro_access(singleton,open_beta) VALUES(1,?) '
+                       'ON CONFLICT(singleton) DO UPDATE SET open_beta=excluded.open_beta', (enabled,))
+        return {'open_beta':enabled}
 
     def public(self, uid):
         with self.connection() as db:
             db.execute('BEGIN')
             saved = db.execute('SELECT theme IS NOT NULL FROM studio WHERE user_id=?', (uid,)).fetchone()
-            pro = has_pro_access(db, uid, open_beta=self.open_beta)
-            return {'theme': read_theme(db, uid, pro=pro), 'theme_saved': bool(saved and saved[0]),
-                    'pro': pro}
+            plan = self.access.plan(db, uid)
+            return {'theme': read_theme(db, uid, pro=plan['pro']), 'theme_saved': bool(saved and saved[0]),
+                    **plan}
 
     def save(self, uid, theme):
         if not isinstance(theme,dict):
@@ -60,7 +91,7 @@ class OverlayStudio:
         validate_theme(theme)
         with self.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
-            if requires_pro(theme) and not has_pro_access(db, uid, open_beta=self.open_beta):
+            if requires_pro(theme) and not self.access.plan(db, uid)['pro']:
                 raise ChallengeConflict('This design requires Pro.')
             if update_animation:
                 self.overlays.write_overlay_animation(db, uid, animation)

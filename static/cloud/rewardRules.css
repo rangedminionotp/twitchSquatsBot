@@ -193,7 +193,7 @@
   #rules .account-trigger .rule-amount { font-size:12px; padding-inline:1px; }
   #rules .account-trigger .rule-amount input { font-size:inherit; }
 }
-.account-page #rules input[role=switch] {
+.account-page :is(#rules, #overview) input[role=switch] {
   appearance:none;
   cursor:pointer;
   display:flex;
@@ -207,16 +207,16 @@
   background:#56515e;
   color:#eeeaf4;
 }
-#rules input[role=switch]::before {
+:is(#rules, #overview) input[role=switch]::before {
   content:"";
   width:15px;
   height:15px;
   background:currentColor;
   border-radius:50%;
 }
-.account-page #rules input[role=switch]:checked { background:var(--accent); color:#282031; }
-#rules input[role=switch]:checked::before { margin-inline-start:auto; }
+.account-page :is(#rules, #overview) input[role=switch]:checked { background:var(--accent); color:#282031; }
+:is(#rules, #overview) input[role=switch]:checked::before { margin-inline-start:auto; }
 @media (forced-colors:active) {
-  .account-page #rules input[role=switch] { appearance:auto; }
-  #rules input[role=switch]::before { display:none; }
+  .account-page :is(#rules, #overview) input[role=switch] { appearance:auto; }
+  :is(#rules, #overview) input[role=switch]::before { display:none; }
 }

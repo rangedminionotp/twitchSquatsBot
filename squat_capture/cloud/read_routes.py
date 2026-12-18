@@ -36,7 +36,7 @@ SHARED_UI = {
 
 def read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
                 community, challenges, rewards, react_entry, camera_feed, overlay_previews, registration, streamlabs, desktop, boards, studio):
-    overlays = OverlayReader(store, overlay_previews, open_beta=settings.open_beta)
+    overlays = OverlayReader(store, overlay_previews, access=studio.access)
     ranking_reads = RateLimiter()
 
     def shared_board(handler, parsed):
@@ -72,7 +72,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
         page = render_view(STATIC / 'home.html', registrationStatus=status,
                            **({} if expired else {'sessionExpired': ''}),
                            **({} if status == 'paused' else {'registrationPaused': ''}))
-        if settings.open_beta:
+        if studio.beta_enabled():
             page = page.replace('class="ef-beta-banner" hidden', 'class="ef-beta-banner"')
         if expired or status == 'paused':
             page = page.replace('class="session-notice" role="status" hidden', 'class="session-notice" role="status"')
@@ -189,7 +189,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             design = studio.public(session['user_id'])
             preview = {}
             if not link['url'] and parse_qs(parsed.query).get('overlay') == ['1']:
-                preview['overlay_preview'] = store.broadcaster_overlay(session['user_id'], open_beta=settings.open_beta)
+                preview['overlay_preview'] = store.broadcaster_overlay(session['user_id'], access=studio.access)
             self.reply(200, {'user': store.profile(session['user_id'], include_completion=True), 'csrf': session['csrf'],
                              **registration.controls(session['user_id']),
                              'event_permissions': None if scopes is None else sorted(set(scopes) & set(SCOPES.values())),
@@ -201,7 +201,8 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                              'camera_feed_url': camera_feed.link(session['user_id']),
                              'desktop': desktop.public(session['user_id']),
                              'studio': {**store.guide_state(session['user_id']), **design},
-                             'plan': {'pro': design['pro'], 'open_beta': settings.open_beta},
+                             'plan': {'pro': design['pro'], 'open_beta': design['open_beta']},
+                             'can_manage_beta': studio.access.is_owner(session['user_id']),
                              'badges_authorized': 'user:read:chat' in (scopes or []),
                              **reward_snapshot, 'queue': store.queue(session['user_id']),
                              'stage': 'event-subscription-lifecycle', 'event_listener': store.listener(session['user_id']),

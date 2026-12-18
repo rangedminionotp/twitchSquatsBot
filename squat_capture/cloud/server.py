@@ -33,7 +33,7 @@ from squat_capture.cloud.registration import Registration, RegistrationDenied
 from squat_capture.cloud.settings import Settings
 from squat_capture.cloud.local_eventsub import LocalEventSub
 from squat_capture.cloud.overlay_previews import OverlayPreviews
-from squat_capture.cloud.overlay_studio import OverlayStudio
+from squat_capture.cloud.overlay_studio import OverlayStudio, ProAccess
 from squat_capture.cloud.camera_feed import CloudCameraFeed
 from squat_capture.control_panel import REACT_ENTRY
 
@@ -48,7 +48,11 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     donations = donation_workers.repository if donation_workers else Donations(store)
     community = community or Community(store, settings.community_owner_id, settings.community_timezone)
     actions = ActionRegistry()
-    studio = OverlayStudio(store.connection, store.overlays, open_beta=settings.open_beta)
+    studio = OverlayStudio(store.connection, store.overlays,
+                           access=ProAccess(settings.community_owner_id, settings.open_beta))
+    actions.command('/api/studio/open-beta', studio.set_beta, fields=('enabled',),
+                    on_error=lambda exc: (403, {'error': 'Owner access required'})
+                    if isinstance(exc, PermissionError) else None)
     actions.command('/api/studio/theme', studio.save, fields=('theme',))
     RenewalReview(store).register(actions)
     desktop = Desktop(store, challenges)
