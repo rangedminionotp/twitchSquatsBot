@@ -37,14 +37,11 @@
 #previewTotal { font-size:24px; letter-spacing:-.035em; color:#ddc0ff; line-height:1.2; }
 #previewTotal[data-negative=true] { color:#ffda85; }
 @media (min-width:1100px) {
-  .account-layout:has(#reward-rules:not([hidden])) {
-    column-gap:max(32px, (100% - var(--nav-width) - var(--content-width) - var(--preview-width) - 20px) / 2);
-  }
   #reward-rules {
     display:grid;
     max-width:none;
     grid-template-columns:minmax(0,var(--content-width)) var(--preview-width);
-    column-gap:20px;
+    column-gap:var(--preview-gap);
   }
   #rules, .account-mode-row { grid-column:1; min-width:0; }
   .rule-preview {

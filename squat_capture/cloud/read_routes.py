@@ -36,7 +36,7 @@ SHARED_UI = {
 
 def read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
                 community, challenges, rewards, react_entry, camera_feed, overlay_previews, registration, streamlabs, desktop, boards, studio):
-    overlays = OverlayReader(store, overlay_previews)
+    overlays = OverlayReader(store, overlay_previews, open_beta=settings.open_beta)
     ranking_reads = RateLimiter()
 
     def shared_board(handler, parsed):
@@ -72,6 +72,8 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
         page = render_view(STATIC / 'home.html', registrationStatus=status,
                            **({} if expired else {'sessionExpired': ''}),
                            **({} if status == 'paused' else {'registrationPaused': ''}))
+        if settings.open_beta:
+            page = page.replace('class="ef-beta-banner" hidden', 'class="ef-beta-banner"')
         if expired or status == 'paused':
             page = page.replace('class="session-notice" role="status" hidden', 'class="session-notice" role="status"')
         headers = [handler.cookie_header(session_cookie, '', 0)] if expired and session_token else ()
@@ -187,7 +189,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             design = studio.public(session['user_id'])
             preview = {}
             if not link['url'] and parse_qs(parsed.query).get('overlay') == ['1']:
-                preview['overlay_preview'] = store.broadcaster_overlay(session['user_id'])
+                preview['overlay_preview'] = store.broadcaster_overlay(session['user_id'], open_beta=settings.open_beta)
             self.reply(200, {'user': store.profile(session['user_id'], include_completion=True), 'csrf': session['csrf'],
                              **registration.controls(session['user_id']),
                              'event_permissions': None if scopes is None else sorted(set(scopes) & set(SCOPES.values())),
@@ -199,7 +201,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                              'camera_feed_url': camera_feed.link(session['user_id']),
                              'desktop': desktop.public(session['user_id']),
                              'studio': {**store.guide_state(session['user_id']), **design},
-                             'plan': {'pro': design['pro']},
+                             'plan': {'pro': design['pro'], 'open_beta': settings.open_beta},
                              'badges_authorized': 'user:read:chat' in (scopes or []),
                              **reward_snapshot, 'queue': store.queue(session['user_id']),
                              'stage': 'event-subscription-lifecycle', 'event_listener': store.listener(session['user_id']),
@@ -349,6 +351,10 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                       '/assets/ranking-feeder-cat.png',
                       '/assets/radio-idle.webp', '/assets/radio-connect.webp',
                       '/assets/radio-idle.png', '/assets/radio-connected.png', '/assets/radio-signal.png',
+                      '/assets/counter-idle.webp', '/assets/counter-idle.png',
+                      '/assets/counter-pairing.webp', '/assets/counter-pairing.png',
+                      '/assets/counter-paired.webp', '/assets/counter-paired.png',
+                      '/assets/counter-retry.webp', '/assets/counter-retry.png',
                       '/assets/lift-rep.webp', '/assets/lift-complete.webp',
                       '/assets/lift-ready0.png', '/assets/lift-cheer0.png', '/assets/lift-blink.png',
                       '/assets/exerfries-logo.png', '/assets/exerfries-wordmark.png', '/assets/camera-feed.css'):

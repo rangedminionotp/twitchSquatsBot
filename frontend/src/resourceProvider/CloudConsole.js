@@ -4,6 +4,7 @@ export default {
   integrationTitle: "Streamlabs setup",
   integrationDescription: "In Streamlabs, add a Browser Source for each link you use.",
   overlayTitle: "Overlay Studio",
+  freeDuringBeta: "Free during Open Beta",
   generateLinkButton: "Create overlay URL",
   resetLinkButton: "Reset URL",
   showUrl: "Show URL",

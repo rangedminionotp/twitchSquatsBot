@@ -22,6 +22,7 @@ class Settings:
     public_registration: bool = False
     streamlabs_client_id: str = ''
     streamlabs_client_secret: str = field(default='', repr=False)
+    open_beta: bool = False
 
     @property
     def events_available(self):
@@ -69,4 +70,5 @@ class Settings:
                    os.environ.get('CLOUD_LOCAL_EVENTSUB') == '1',
                    os.environ.get('CLOUD_PUBLIC_REGISTRATION') == '1',
                    streamlabs_client_id=os.environ.get('CLOUD_STREAMLABS_CLIENT_ID', '').strip(),
-                   streamlabs_client_secret=os.environ.get('CLOUD_STREAMLABS_CLIENT_SECRET', '').strip())
+                   streamlabs_client_secret=os.environ.get('CLOUD_STREAMLABS_CLIENT_SECRET', '').strip(),
+                   open_beta=os.environ.get('CLOUD_OPEN_BETA') == '1')

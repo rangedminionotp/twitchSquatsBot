@@ -2,8 +2,10 @@
 
 ## Install and update
 
-When **Install Windows counter** is available in **Streamlabs → Auto count**,
-open the downloaded `Exerfries.appinstaller` in Windows App Installer and
+Choose **Download for Windows** under **Streamlabs → Windows counter**.
+For the standalone installer, open `ExerfriesCounterSetup.exe`, confirm installation
+and launch **Exerfries Windows Counter** from Start. No separate Python setup is needed.
+For the auto-updating version, open `Exerfries.appinstaller` in Windows App Installer and
 choose **Install**. This version includes Python, the model and the reader.
 Windows checks for updates on launch and in the background. **Settings → Check for updates**
 shows availability without stopping an active session. Quit when convenient
@@ -129,6 +131,12 @@ python -m pip install -r scripts/requirements-streamlabs-test.txt
 ./scripts/build_streamlabs_test.ps1 -Msix -StageOnly
 python -m unittest discover -s tests/python -p 'test_streamlabs_*.py' -v
 ```
+
+For a local standalone installer run `./scripts/build_streamlabs_test.ps1` without flags.
+It runs an offline install check with synthetic frames and two test reps before
+copying the unsigned installer to `output/ExerfriesCounterSetup.exe`. Sign and verify
+it before public distribution. A trusted HTTPS URL ending in `/ExerfriesCounterSetup.exe`
+can be used for `WINDOWS_INSTALLER_URL` instead of an auto-update feed.
 
 The build verifies the pose model checksum. Stage-only builds stay under
 `.test-data/streamlabs/package` with an offline feed. Never distribute these.

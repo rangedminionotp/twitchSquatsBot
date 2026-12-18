@@ -1,41 +1,14 @@
 import {useEffect, useRef, useState} from 'react';
-import {Star, Gem, Dumbbell, Utensils, Maximize, Minimize, Minus, Plus, Check, Copy, Braces, Scan} from 'lucide-react';
-import {OverlayPreview} from './OverlayPreview.jsx';
+import {Star, Gem, Dumbbell, Utensils, Maximize, Minimize, Minus, Plus, Check, Scan} from 'lucide-react';
+import {OverlayFrame, usePreviewSource} from './OverlayPreview.jsx';
+import {OverlaySyncStatus} from './OverlaySyncCheck.jsx';
 import {previewChoices} from './overlayDesign.js';
 
 const icons = {sub:Star,bits:Gem,fries:Utensils,rep:Dumbbell};
 const backgrounds = ['Transparent','Dark','Light'];
 
-function Configuration({theme}) {
-  const [result,setResult] = useState('');
-  const json = JSON.stringify(theme,null,2);
-  useEffect(()=>{
-    setResult('');
-  },[json]);
-  useEffect(()=>{
-    if (!result) return;
-    const timer = setTimeout(()=>setResult(''),2200);
-    return ()=>clearTimeout(timer);
-  },[result]);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(json);
-      setResult('Copied!');
-    } catch {
-      setResult('Select the JSON below to copy it manually.');
-    }
-  }
-  return <details className="design-json">
-    <summary><Braces size={17} aria-hidden="true"/>Configuration JSON</summary>
-    <button className="btn btn-text" type="button" onClick={copy}>
-      <Copy size={16} aria-hidden="true"/>Copy JSON
-    </button>
-    <span role="status" className="ef-caption">{result}</span>
-    <pre tabIndex={0}>{json}</pre>
-  </details>;
-}
-
-function PreviewCanvas({theme,snapshot,url,trial}) {
+function PreviewCanvas({theme,snapshot,url,trial,dirty,saving}) {
+  const source = usePreviewSource(url,snapshot.overlay_preview);
   const [background,setBackground] = useState('Transparent');
   const [full,setFull] = useState(false);
   const [fallback,setFallback] = useState(false);
@@ -81,7 +54,10 @@ function PreviewCanvas({theme,snapshot,url,trial}) {
   }
   const frame = <>
     <div className="design-row">
-      <h3>Preview</h3>
+      <div className="design-preview-title">
+        <h3>Preview</h3>
+        <OverlaySyncStatus {...{snapshot,source,dirty,saving}}/>
+      </div>
       <div className="design-tools" role="group" aria-label="Preview background">
         {backgrounds.map(name=><button type="button" key={name} aria-label={name+' background'} title={name+' background'}
           aria-pressed={background===name} onClick={()=>setBackground(name)}>
@@ -91,7 +67,7 @@ function PreviewCanvas({theme,snapshot,url,trial}) {
     </div>
     <div className="design-stage" ref={canvas} data-surface={background}>
       <div className="design-zoom" ref={content} style={{zoom,width:theme.layout==='vertical'?260:360}}>
-        <OverlayPreview url={url} snapshot={snapshot.overlay_preview} theme={theme} trial={trial}/>
+        <OverlayFrame {...{source,theme,trial}}/>
       </div>
     </div>
     <div className="design-tools design-scale">
@@ -116,7 +92,7 @@ function PreviewCanvas({theme,snapshot,url,trial}) {
   </>;
 }
 
-export function OverlayStage({theme,snapshot,url}) {
+export function OverlayStage({theme,snapshot,url,dirty,saving}) {
   const [trial,setTrial] = useState(null);
   useEffect(()=>{
     if (!trial) return;
@@ -124,7 +100,7 @@ export function OverlayStage({theme,snapshot,url}) {
     return ()=>clearTimeout(timer);
   },[trial]);
   return <div className="design-preview">
-    <PreviewCanvas {...{theme,snapshot,url,trial}}/>
+    <PreviewCanvas key={url} {...{theme,snapshot,url,trial,dirty,saving}}/>
     <div className="design-row"><h3>Test events</h3><span className="ef-caption">Local only</span></div>
     <div className="design-trials">
       {previewChoices(snapshot.rules).map(choice=>{
@@ -139,6 +115,5 @@ export function OverlayStage({theme,snapshot,url}) {
     <p className="ef-caption" role="status">{trial && trial.kind!=='rep' && trial.delta==null ?
       'No matching rule. The preview count stays the same.' :
       'Test events only play here. Your stream and squats owed stay unchanged.'}</p>
-    <Configuration theme={theme}/>
   </div>;
 }

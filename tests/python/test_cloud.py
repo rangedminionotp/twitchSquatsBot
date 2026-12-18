@@ -737,7 +737,9 @@ class CloudTests(unittest.TestCase):
     def test_setup_mascot_assets(self):
         for name in ('radio-idle.webp','radio-connect.webp','radio-idle.png','radio-connected.png',
                      'radio-signal.png','lift-rep.webp','lift-complete.webp','lift-ready0.png',
-                     'lift-cheer0.png','lift-blink.png'):
+                     'lift-cheer0.png','lift-blink.png',
+                     'counter-idle.webp','counter-idle.png','counter-pairing.webp','counter-pairing.png',
+                     'counter-paired.webp','counter-paired.png','counter-retry.webp','counter-retry.png'):
             with self.subTest(asset=name):
                 status, data, headers = self.call('/assets/'+name)
                 self.assertEqual(status,200)
@@ -1040,6 +1042,59 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.call('/',headers={'Host':'evil.invalid'})[0],400)
         for value in (-1,1.2,True,'42',1000000001):
             self.assertEqual(self.call('/api/owed','POST',self.a,{'owed':value})[0],400)
+
+    def test_open_beta_requires_explicit_opt_in(self):
+        env = dict(CLOUD_ORIGIN='https://example.com', CLOUD_TWITCH_CLIENT_ID='test',
+                   CLOUD_TWITCH_CLIENT_SECRET='test', CLOUD_ENCRYPTION_KEY=self.key.decode())
+        for flag, expected in [({}, False), ({'CLOUD_OPEN_BETA':'0'}, False), ({'CLOUD_OPEN_BETA':'1'}, True)]:
+            with patch.dict('os.environ', {**env, **flag}, clear=True):
+                settings = Settings.from_environment()
+                self.assertEqual(settings.open_beta, expected)
+                self.assertFalse(settings.events_available)
+                self.assertFalse(settings.public_registration)
+
+    def test_open_beta_access_is_temporary_and_preserves_memberships(self):
+        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+
+        def beta(enabled):
+            self.server.RequestHandlerClass = make_handler(
+                replace(self.settings, open_beta=enabled), self.store, self.oauth)
+
+        def read(path='/api/me?overlay=1', token=self.a):
+            status, raw, _ = self.call(path, token=token)
+            self.assertEqual(status, 200, raw)
+            return json.loads(raw)
+
+        with self.store.connection() as db:
+            db.execute("INSERT INTO memberships(user_id, granted) VALUES ('22', 1)")
+        owed = self.store.profile('11')['owed']
+        self.assertEqual(read()['plan'], {'pro': False, 'open_beta': False})
+        self.assertIn(b'class="ef-beta-banner" hidden', self.call('/')[1])
+        beta(True)
+        self.assertNotIn(b'class="ef-beta-banner" hidden', self.call('/')[1])
+        self.assertEqual(read()['plan'], {'pro': True, 'open_beta': True})
+        self.assertEqual(self.call('/api/studio/theme', 'POST', body={'theme':DEFAULT_THEME})[0], 401)
+        for palette in ('midnight', 'orchid', 'arcade'):
+            theme = dict(DEFAULT_THEME, palette=palette)
+            self.post_guide('studio/theme', {'theme':theme})
+            snapshot = read()
+            self.assertEqual(snapshot['studio']['theme'], theme)
+            self.assertEqual(snapshot['overlay_preview']['theme'], theme)
+        self.post_guide('studio/theme', {'theme':theme}, account=self.b)
+        source = '/api/overlay/' + self.store.rotate_overlay('11')
+        self.assertEqual(read(source, None)['theme'], theme)
+        beta(False)
+        self.assertEqual(read()['studio']['theme'], DEFAULT_THEME)
+        self.assertEqual(read(source, None).get('theme', DEFAULT_THEME), DEFAULT_THEME)
+        self.post_guide('studio/theme', {'theme':theme}, 409)
+        self.assertEqual(read(token=self.b)['plan'], {'pro': True, 'open_beta': False})
+        self.assertEqual(read(token=self.b)['studio']['theme'], theme)
+        self.post_guide('studio/theme', {'theme':theme}, account=self.b)
+        beta(True)
+        self.assertEqual(read(source, None)['theme'], theme)
+        self.assertEqual(self.store.profile('11')['owed'], owed)
+        with self.store.connection() as db:
+            self.assertEqual(dict(db.execute('SELECT user_id,granted FROM memberships')), {'22':1})
 
     def test_overlay_editor_saves_display_and_reactions_together(self):
         self.assertFalse(json.loads(self.call('/api/me', token=self.a)[1])['studio']['theme_saved'])

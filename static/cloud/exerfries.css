@@ -49,6 +49,21 @@
   font: var(--body-font);
   background: var(--bg);
 }
+.ef-beta-banner:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .125rem .5rem;
+  padding: .5rem var(--gutter);
+  text-align: center;
+  font: var(--caption-font);
+  background: linear-gradient(100deg, var(--panel), var(--selected), var(--panel));
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+}
+.ef-beta-banner strong { font-weight: 600; color: var(--mint); }
+.ef-beta-banner strong span { color: var(--warning); margin-right: .25rem; }
 .react-console :is(button, input, select, textarea) { font-family: inherit; }
 :is(.react-console, .ef-home) :focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
 .react-console :is(.workspace h1, .ef-title) {

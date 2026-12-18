@@ -4,12 +4,14 @@ import time
 
 
 class OverlayReader:
-    def __init__(self, store, previews):
+    def __init__(self, store, previews, *, open_beta=False):
         self.store = store
         self.previews = previews
+        self.open_beta = open_beta
 
     def snapshot(self, token):
-        public = self.store.overlay(token, include_stream=True, include_challenge=True)
+        public = self.store.overlay(token, include_stream=True, include_challenge=True,
+                                    open_beta=self.open_beta)
         if public is not None and (preview := self.previews.current(token)):
             public['preview'] = preview
         return public

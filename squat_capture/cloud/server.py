@@ -48,7 +48,7 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     donations = donation_workers.repository if donation_workers else Donations(store)
     community = community or Community(store, settings.community_owner_id, settings.community_timezone)
     actions = ActionRegistry()
-    studio = OverlayStudio(store.connection, store.overlays)
+    studio = OverlayStudio(store.connection, store.overlays, open_beta=settings.open_beta)
     actions.command('/api/studio/theme', studio.save, fields=('theme',))
     RenewalReview(store).register(actions)
     desktop = Desktop(store, challenges)

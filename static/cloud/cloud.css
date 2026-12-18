@@ -29,6 +29,10 @@ html:has(.overlay){background:transparent}
 :where(.account-page,.overlay) :focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 @media(max-width:560px){:where(.account-page,.overlay) main{margin:16px auto;padding:16px} :where(.account-page,.overlay) section{padding:16px} :where(.account-page,.overlay) h1{font-size:28px} :where(.account-page,.overlay) form button{margin-top:12px}}
 html.overlay-page { background:transparent; }
+/* Keep the editor aligned when longer settings pages need a scrollbar. */
+@media (min-width: 821px) {
+  html:has(> body.account-settings-shell) { scrollbar-gutter: stable; }
+}
 .account-page main {
   max-width: none;
   width: calc(100% - 2 * var(--console-inset));
@@ -40,7 +44,10 @@ html.overlay-page { background:transparent; }
   --nav-width: 200px;
   --content-width: 980px;
   --preview-width: clamp(280px, 17vw, 320px);
-  --column-space: clamp(32px, 4vw, 88px);
+  --preview-gap: 20px;
+  /* Align every settings panel with the editor, even without a preview. */
+  --editor-width: calc(var(--content-width) + var(--preview-gap) + var(--preview-width));
+  --column-space: max(clamp(32px, 4vw, 88px), (100% - var(--nav-width) - var(--editor-width)) / 2);
   display: grid;
   grid-template-columns: var(--nav-width) minmax(0, 1fr);
   grid-template-rows: auto 1fr;

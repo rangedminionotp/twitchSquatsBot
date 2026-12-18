@@ -2,6 +2,12 @@
 export const mascot = {
   viewerAvatar: '/assets/home-sweat-cat.png',
   resting: '/assets/home-cat.png',
+  counter: {
+    idle: {src:'/assets/counter-idle.webp', still:'/assets/counter-idle.png'},
+    pairing: {src:'/assets/counter-pairing.webp', still:'/assets/counter-pairing.png'},
+    paired: {src:'/assets/counter-paired.webp', still:'/assets/counter-paired.png'},
+    retry: {src:'/assets/counter-retry.webp', still:'/assets/counter-retry.png'},
+  },
   radio: {
     idle:'/assets/radio-idle.webp', still:'/assets/radio-idle.png',
     signal:'/assets/radio-signal.png', connect:'/assets/radio-connect.webp',

@@ -31,7 +31,7 @@ function TwitchAvatar({src, className}) {
     hidden={state !== 'ready'} onLoad={() => setState('ready')} onError={() => setState('failed')}/>;
 }
 
-export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, onNavigate, onDisconnect, busy, base, sections = consoleSections, signOut = false, authorization, eventsAvailable, onRetry, alerts}) {
+export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, onNavigate, onDisconnect, busy, base, sections = consoleSections, signOut = false, authorization, eventsAvailable, onRetry, alerts, openBeta = false}) {
   const primarySections = Object.entries(sections).filter(([id]) => id !== 'settings');
   const primaryPage = signOut && page === 'settings' ? 'live' : page;
   const {connected, username, avatar} = account;
@@ -113,6 +113,10 @@ export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, o
       {primaryPage === '' && <option value="" hidden>{pageLabel}</option>}
       {(signOut ? primarySections : Object.entries(sections)).map(([id,title]) => <option key={id} value={id}>{title}</option>)}
     </select></div>
+    {openBeta && <div className="ef-beta-banner">
+      <strong><span aria-hidden="true">✦</span> {copy.openBetaTitle}</strong>
+      <span>{copy.openBetaText}</span>
+    </div>}
   </>;
 }
 

@@ -165,6 +165,18 @@ Without cryptography, local-only test discovery skips the cloud tests.
 Tests use fake OAuth responses and temporary databases; they do not authenticate
 with Twitch or touch real local application data.
 
+## Open Beta
+
+Set `CLOUD_OPEN_BETA=1` and restart the web process to give all broadcasters
+temporary Pro access. Registration, Twitch permissions and counter sync keep
+their existing settings. The beta has no automatic end date.
+
+Unset the flag or set it to `0` and restart to restore membership checks.
+Plan responses report effective access in `plan.pro` and beta status in
+`plan.open_beta`. Permanent grants and paid memberships are never rewritten.
+Free accounts see the classic palette in place of a saved Pro palette after
+the beta ends. The saved design remains intact until the next explicit save.
+
 ## Opt-in live EventSub (controlled developer testing only)
 
 Keep `CLOUD_ENABLE_EVENTS=0` for local development. To test real webhooks, first

@@ -276,6 +276,10 @@ class StudioTests(unittest.TestCase):
         def desktop():
             return json.loads(self.call('/api/me',token=self.a)[1])['desktop']
         for url, expected in [('https://downloads.example.com/windows/Exerfries.appinstaller', True),
+                              ('https://downloads.example.com/windows/ExerfriesCounterSetup.exe', True),
+                              ('https://downloads.example.com/windows/ExerfriesCounterSetup.exe?token=x', False),
+                              ('https://downloads.example.com/windows/ExerfriesXappinstaller', False),
+                              ('https://downloads.example.com/windows/Other.exe', False),
                               ('http://downloads.example.com/Exerfries.appinstaller', False),
                               ('https://user:secret@host/Exerfries.appinstaller', False), ('', False)]:
             with patch.dict('os.environ', WINDOWS_INSTALLER_URL=url):

@@ -1,5 +1,7 @@
 {
   "header": "Exerfries",
+  "openBetaTitle": "Exerfries is in Open Beta!",
+  "openBetaText": "Enjoy all Pro features for free during the beta.",
   "loginButton": "Log in",
   "sessionExpired": "Your session expired. Log in again.",
   "registrationPaused": "New registrations are paused. Existing users can still log in with Twitch.",

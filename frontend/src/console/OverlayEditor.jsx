@@ -13,14 +13,15 @@ const options = {...metrics,rotate:'Rotate week & month',session:'Stream totals'
 const panels = {'Style':Palette,'Content':ListChecks,'Pixel cat':Cat};
 const themes = ['sunset',...freePalettes.filter(key=>key!=='sunset'),...proPalettes];
 
-function StyleControls({theme,change,select}) {
+function StyleControls({theme,change,select,openBeta}) {
   const id = theme.palette;
   return <>
-    <h4>Theme</h4>
+    <h4>Theme {openBeta && <span className="ef-caption design-beta-note">{copy.freeDuringBeta}</span>}</h4>
     <div className="design-choices design-themes">
       {themes.map(key=>{
         const [name,accent,text,background] = palettes[key];
-        return <button key={key} type="button" aria-pressed={id===key} onClick={()=>select(key)}>
+        return <button key={key} type="button" aria-pressed={id===key} onClick={()=>select(key)}
+          title={openBeta && proPalettes.includes(key) ? copy.freeDuringBeta : undefined}>
           <span className={'theme-sample sample-'+key} style={{color:accent,backgroundColor:background}} aria-hidden="true">
             <span style={{color:text}}>Aa</span>123
           </span>
@@ -110,7 +111,7 @@ export function OverlayEditor({snapshot,busy,mutate,url}) {
     else setFailed(true);
   }
   return <div className="overlay-designer">
-    <OverlayStage {...{theme,snapshot,url}}/>
+    <OverlayStage {...{theme,snapshot,url,dirty,saving}}/>
     <fieldset className="design-fields" disabled={busy || saving} aria-label="Customize overlay">
       <div className="design-row">
         <h3>Customize</h3>
@@ -123,7 +124,7 @@ export function OverlayEditor({snapshot,busy,mutate,url}) {
         {Object.entries(panels).map(([name,Icon])=><button type="button" key={name} aria-pressed={panel===name}
           onClick={()=>setPanel(name)}><Icon size={16} aria-hidden="true"/>{name}</button>)}
       </div>
-      {panel==='Style' && <StyleControls {...{theme,change}} select={key=>apply('edit',changePalette(theme,key))}/>}
+      {panel==='Style' && <StyleControls {...{theme,change}} openBeta={snapshot.plan?.open_beta} select={key=>apply('edit',changePalette(theme,key))}/>}
       {panel==='Content' && <ContentControls {...{theme,change}}/>}
       {panel==='Pixel cat' && <CatControls {...{theme,change}}/>}
       <div className="design-actions">

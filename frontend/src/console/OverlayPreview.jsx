@@ -4,16 +4,25 @@ import {CloudOverlayView} from '../overlay/OverlayView.jsx';
 import {useOverlay} from '../overlay/useOverlay.js';
 import copy from '../resourceProvider/OverlayPreview.js';
 import {simulatedOverlay} from './overlayDesign.js';
+import {overlayPath} from './verifyOverlay.js';
 
-function LinkedOverlay({url,theme,trial}) {
-  const route = useMemo(() => resolveRoute(new URL(url, location.origin).pathname), [url]);
-  const {state, error} = useOverlay(route);
-  return <CloudOverlayView embedded state={simulatedOverlay(state,trial)} error={error} draft={theme}/>;
+export function usePreviewSource(url, snapshot) {
+  const route = useMemo(() => {
+    const path = overlayPath(url, location.origin);
+    return path ? resolveRoute(path) : null;
+  }, [url]);
+  const source = useOverlay(route);
+  if (!url) return {state:snapshot};
+  return route ? source : {invalid:true, error:copy.invalidLink};
 }
 
-export function OverlayPreview({url, snapshot, trial, theme}) {
+export function OverlayFrame({source, trial, theme}) {
   return <div className="inline-overlay-preview" role="group" aria-label={copy.label}>
-    {url ? <LinkedOverlay key={url} url={url} theme={theme} trial={trial}/>
-      : <CloudOverlayView embedded state={simulatedOverlay(snapshot,trial)} draft={theme}/>}
+    <CloudOverlayView embedded state={simulatedOverlay(source.state,trial)} error={source.error} draft={theme}/>
   </div>;
+}
+
+export function OverlayPreview({url, snapshot}) {
+  const source = usePreviewSource(url, snapshot);
+  return <OverlayFrame source={source}/>;
 }

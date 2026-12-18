@@ -156,11 +156,11 @@ class Store:
     def save_overlay_animation(self, uid, animation):
         return self.overlays.save_overlay_animation(uid, animation)
 
-    def overlay(self, token, include_stream=False, include_challenge=False):
-        return self.overlays.overlay(token, include_stream, include_challenge)
+    def overlay(self, token, include_stream=False, include_challenge=False, *, open_beta=False):
+        return self.overlays.overlay(token, include_stream, include_challenge, open_beta=open_beta)
 
-    def broadcaster_overlay(self, uid):
-        return self.overlays.broadcaster_overlay(uid)
+    def broadcaster_overlay(self, uid, *, open_beta=False):
+        return self.overlays.broadcaster_overlay(uid, open_beta=open_beta)
 
     def set_owed(self, uid, value):
         if type(value) is not int or not 0 <= value <= 1000000000:

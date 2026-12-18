@@ -1,28 +1,35 @@
-import {useState, useEffect} from 'react';
-import {verifyOverlay} from './verifyOverlay.js';
+import {useEffect, useState} from 'react';
+import {CircleCheck, CircleAlert, CloudOff, Pencil, RefreshCw} from 'lucide-react';
+import {overlayStatus} from './verifyOverlay.js';
+import copy from '../resourceProvider/OverlayPreview.js';
 
-export function SyncCheck({uid}) {
-  const [result,setResult]=useState('');
-  const [checking,setChecking]=useState(false);
-  async function check() {
-    setChecking(true);
-    setResult('');
-    const guard=new AbortController();
-    const timer=setTimeout(()=>guard.abort(),8000);
-    try {
-      const message=await verifyOverlay(uid,guard.signal);
-      setResult(message+' · '+new Date().toLocaleTimeString());
-    } catch {
-      setResult('Could not verify sync. Check your login and retry.');
-    } finally {
-      clearTimeout(timer);
-      setChecking(false);
+const icons = {
+  synced:CircleCheck, draft:Pencil, unlinked:CloudOff, unverified:CloudOff,
+  invalid:CircleAlert, mismatch:CircleAlert, reconnecting:RefreshCw, checking:RefreshCw, saving:RefreshCw,
+};
+
+export function OverlaySyncStatus({snapshot, source, dirty, saving}) {
+  const [stale,setStale] = useState(false);
+  const [delayed,setDelayed] = useState(false);
+  useEffect(()=>{
+    setStale(false);
+    // Live control normally refreshes every 2.5 seconds.
+    const timer = setTimeout(()=>setStale(true),12000);
+    return ()=>clearTimeout(timer);
+  },[snapshot]);
+  const status = overlayStatus(snapshot,source,{dirty,saving,stale,delayed});
+  const pending = status==='checking' && !!source.state;
+  useEffect(()=>{
+    // Let the slower feed catch up before flagging a discrepancy.
+    if (pending) {
+      const timer = setTimeout(()=>setDelayed(true),6000);
+      return ()=>clearTimeout(timer);
     }
-  }
-  return <div className="studio-line">
-    <button className="btn btn-text" disabled={checking} onClick={check}>
-      {checking?'Checking…':'Check overlay sync'}
-    </button>
-    <span className="hint" role="status">{result}</span>
-  </div>;
+    if (status!=='mismatch') setDelayed(false);
+  },[pending,status]);
+  const Icon = icons[status];
+  const [label,hint] = copy.sync[status];
+  return <span className="design-sync" data-status={status} role="status" title={hint} aria-atomic="true">
+    <Icon size={15} aria-hidden="true"/>{label}
+  </span>;
 }

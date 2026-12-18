@@ -13,15 +13,18 @@ async function readJson(path, signal) {
 export function useOverlay(route) {
   const [state, setState] = useState(null);
   const [error, setError] = useState('');
+  const [invalid, setInvalid] = useState(false);
   useEffect(() => {
+    if (!route) return;
     if (route.view === 'cloud-overlay') {
+      setInvalid(false);
       setState(null);
       setError('');
       return watchCloudOverlay(route.endpoint, snapshot => {
         setState(snapshot);
         setError('');
       }, (message, invalid) => {
-        if (invalid) setState(null);
+        if (invalid) { setInvalid(true); setState(null); }
         setError(message);
       });
     }
@@ -56,5 +59,5 @@ export function useOverlay(route) {
     start().catch(failure => { if (!signal.aborted) setError(failure.message); });
     return () => { controller.abort(); clearTimeout(timer); events?.close(); };
   }, [route]);
-  return {state, error};
+  return {state, error, invalid};
 }

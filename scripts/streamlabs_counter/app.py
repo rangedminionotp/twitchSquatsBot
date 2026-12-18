@@ -23,7 +23,8 @@ RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 DEVICE = SETTINGS.with_name("desktop.device")
 APP = "Exerfries Windows Counter"
 STARTUP_KEY = "Exerfries Camera Test"  # Preserve the previous Run value on upgrades.
-CAT = Path(__file__).resolve().parents[2] / "static/cloud/lift-rep.webp"
+ASSET_ROOT = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2]
+CAT = ASSET_ROOT / "static/cloud/lift-rep.webp"
 
 
 def launch_command():

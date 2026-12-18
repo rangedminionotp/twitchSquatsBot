@@ -11,7 +11,7 @@ from squat_capture.cloud.token_hash import digest
 
 def windows_installer():
     url = os.environ.get('WINDOWS_INSTALLER_URL', '')
-    if re.fullmatch(r'https://[a-zA-Z0-9.-]+/(?:[a-zA-Z0-9_-]+/)*Exerfries.appinstaller', url):
+    if re.fullmatch(r'https://[a-zA-Z0-9.-]+/(?:[a-zA-Z0-9_-]+/)*Exerfries(?:\.appinstaller|CounterSetup\.exe)', url):
         return url
 
 

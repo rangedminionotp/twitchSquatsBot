@@ -4,7 +4,6 @@ import copy from '../resourceProvider/CloudConsole.js';
 import {OverlayEditor} from './OverlayEditor.jsx';
 import {OverlayPreview} from './OverlayPreview.jsx';
 import {AutoCount} from './AutoCount.jsx';
-import {SyncCheck} from './OverlaySyncCheck.jsx';
 
 function SourceActions({camera = false, url, legacy, busy, mutate}) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -126,7 +125,6 @@ export function StreamlabsSetup({snapshot, busy, mutate, error}) {
       </div>
       {snapshot.studio ? <OverlayEditor {...{url,snapshot,busy,mutate}}/>
         : <OverlayPreview url={url} snapshot={snapshot.overlay_preview}/>}
-      {url && snapshot.studio && <SyncCheck uid={snapshot.user.id}/>}
       {(url || legacy) && <details className="cat-animations">
         <summary>Send animation to Streamlabs</summary>
         <p className="hint" role="status">{sent ? copy.animationPreviewSent : copy.animationPreviewHelp}</p>
