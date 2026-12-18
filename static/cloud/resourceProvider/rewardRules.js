@@ -13,8 +13,8 @@ export default {
   },
   tipName: source => providers[source] + ' tips',
   bonusEvent(kind, unit, currency) {
-    const event = currency ? '💵 ' + number(unit) + ' ' + currency + ' · ' + providers[kind]
-      : (kind === 'gift' ? '🎁 ' : '💎 ') + number(unit) + ' ' + this.unit(kind, unit);
+    const event = currency ? number(unit) + ' ' + currency + ' · ' + providers[kind]
+      : number(unit) + ' ' + this.unit(kind, unit);
     return event + ' at once';
   },
   editLabel: 'Edit bonus',

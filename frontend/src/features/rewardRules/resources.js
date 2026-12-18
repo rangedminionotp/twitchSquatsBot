@@ -3,6 +3,14 @@ import labels, {showDonations} from '../../../../static/cloud/resourceProvider/r
 
 export {showDonations};
 export const copy = {...page,...labels,
+  sourceNote:{
+    paid:'Paid support adds squats. Viewers can still feed the cat to remove them.',
+    points:'Viewers use Channel Points to add squats or feed the cat.',
+    both:'Paid support and Channel Points can both add squats.',
+  },
+  savingChanges:'Saving…',
+  limitHint:'0 means unlimited',
+  simulationNote:'Previewing an event won’t change your balance.',
   conflict:'Reward settings changed elsewhere. Discard this draft to load the latest settings.',
   access:{
     disabled:page.eventsDisabled, authorize:page.rewardPermissionHelp, reconnect:page.rewardReconnectHelp,

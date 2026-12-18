@@ -1,23 +1,16 @@
+import {CircleDollarSign, Diamond, Gift, Info, Link2, Pencil, Radio, RotateCcw, Star, Ticket} from 'lucide-react';
 import {bindings} from './data.js';
 import {copy} from './resources.js';
 
-const paths = {
-  sub:'m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z',
-  gift:'M3 8h18v4H3zM5 12v8h14v-8M12 8v12M12 8C6 9 5 4 8 4c2 0 4 4 4 4s2-4 4-4c3 0 2 5-4 4z',
-  bits:'m12 2 8 9-8 11-8-11zM4 11l8 4 8-4M12 2v13',
-  reward:'M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM15 7v2m0 2v2m0 2v2',
-  tip:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v10m2.5-8h-3.7a1.5 1.5 0 0 0 0 3h2.4a1.5 1.5 0 0 1 0 3H9.5',
-  edit:'m15 5 4 4M4 16 17 3a2.83 2.83 0 0 1 4 4L8 20l-5 1z',
-  reset:'M4 4v6h6M4 10a8 8 0 1 1 .6 6',
-  links:'M9.5 14.5l5-5M7 11l-2 2a4.95 4.95 0 0 0 7 7l3-3a5 5 0 0 0 0-7M17 13l2-2a4.95 4.95 0 0 0-7-7L9 7a5 5 0 0 0 0 7',
-  info:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5m0-9v.5',
+const icons = {
+  sub:Star, gift:Gift, bits:Diamond, bits_bundle:Diamond, reward:Ticket, tip:CircleDollarSign,
+  edit:Pencil, reset:RotateCcw, links:Link2, info:Info, radio:Radio,
 };
 
 export function Icon({name}) {
-  return name === 'fries' ? <span aria-hidden="true">🍟</span> :
-    <svg className="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24">
-      <path d={paths[name === 'bits_bundle' ? 'bits' : name]}/>
-    </svg>;
+  if (name === 'fries') return <span className="rule-symbol" data-kind="fries" aria-hidden="true">🍟</span>;
+  const Symbol = icons[name];
+  return <Symbol className="reward-rule-icon" data-kind={name} aria-hidden="true"/>;
 }
 
 export function Columns() {
@@ -62,8 +55,9 @@ export function RateRow({kind,editor,names}) {
       <NumberField value={unit} onValue={v=>patch('unit',v)} decimal={!!tip} id={prefix+'Unit'} disabled={!enabled}
         aria-label={tip?copy.tipAmount(label):label+' · '+copy.everyLabel}/>
       <span>{tip?.currency || copy.unit(kind,unit)}</span>
+      <span className="mobile-quantity">{copy.quantityLabel}{tip && ' ('+tip.currency+')'}</span>
     </label>
-    <label className="rule-amount">{kind==='fries'?'−':'+'}
+    <label className="rule-amount" data-caption={copy.squatsLabel}>{kind==='fries'?'−':'+'}
       <NumberField value={reps} onValue={v=>patch('reps',v)} id={prefix+'Reps'} disabled={!enabled}
         style={{'--digits':Math.max(1,String(reps).length)+'ch'}}
         aria-label={tip?copy.tipSquats(label):label+' · '+copy.squatsLabel}/>

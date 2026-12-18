@@ -34,8 +34,8 @@ export function RulePreview({draft, names}) {
   const result = valid && rulePreview(kind,+quantity,draft.rules,draft.tips);
   const detail = invalid ? copy.previewInvalid : !valid ? copy.invalidQuantity : result.off ? copy.previewOff :
     result.limited ? copy.previewLimit : result.bonus ? copy.previewBreakdown(result.base,result.bonus) : '';
-  return <aside className="rule-preview" id="previewCard" aria-label={copy.previewTitle}>
-    <div className="preview-heading"><h2>{copy.previewTitle}</h2><span>{copy.simulatedEvent}</span></div>
+  return <aside className="rule-preview ef-card" id="previewCard" aria-label={copy.previewTitle}>
+    <div className="preview-heading"><h2 className="ef-heading">{copy.previewTitle}</h2><span>{copy.simulatedEvent}</span></div>
     <div className="preview-body">
       <PreviewCat feeding={kind === 'fries'}/>
       <output htmlFor="previewKind previewQuantity" aria-live="polite" aria-atomic="true">
@@ -54,5 +54,6 @@ export function RulePreview({draft, names}) {
         </label>
       </div>
     </div>
+    <p className="ef-caption preview-note">{copy.simulationNote}</p>
   </aside>;
 }

@@ -12,8 +12,8 @@ export function BonusRules({editor}) {
     change({bonuses:[...bonuses,{kind:'gift',unit:5,reps:3,enabled:true}]});
     setOpen(bonuses.length);
   }
-  return <div id="bonusGroup" className="account-block rule-card">
-    <div className="account-row"><h2>{copy.bonusTitle}</h2>
+  return <div id="bonusGroup" className="ef-card rule-card">
+    <div className="account-row"><h2 className="ef-heading">{copy.bonusTitle}</h2>
       <button type="button" className="account-text-button" id="addBonus" disabled={bonuses.length>=draft.bonuses.capacity}
         onClick={add}>{copy.addBonusButton}</button>
     </div>
@@ -28,7 +28,7 @@ export function BonusRules({editor}) {
       }
       return <div className="bonus-item" key={index}>
         <div className="bonus-line">
-          <span className="bonus-event">{title}</span><strong>{extra}</strong>
+          <span className="bonus-event"><Icon name={tip?'tip':kind}/>{title}</span><strong>{extra}</strong>
           <button className="edit-bonus" type="button" aria-label={copy.editLabel+' · '+title+' · '+extra}
             aria-expanded={open===index} aria-controls={id} onClick={()=>setOpen(open===index?null:index)}>
             <Icon name="edit"/>

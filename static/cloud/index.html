@@ -200,7 +200,7 @@
       <p class="ef-caption"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3H4v18h6m-1-9h13m-5-5 5 5-5 5"/></svg>{{signOutListeningHelp}}</p>
     </details>
   </section>
-  <section class="account-panel" id="reward-rules" data-account-panel="reward-rules" aria-label="{{rulesNav}}" hidden>
+  <section class="account-panel react-console" id="reward-rules" data-account-panel="reward-rules" aria-label="{{rulesNav}}" hidden>
   <template id="legacyRewardFields">
   <div class="account-row account-mode-row">
     <h1>{{rulesNav}}</h1>
@@ -244,25 +244,25 @@
     <div class="account-trigger">
       <label for="subEnabled"><svg class="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/></svg>{{subscriptionLabel}}</label>
       <input id="subUnit" type="number" min="1" max="100000" aria-label="{{subscriptionLabel}} · {{everyLabel}}" required>
-      <label class="rule-amount">+<input id="subReps" type="number" min="1" max="100000" aria-label="{{subscriptionLabel}} · {{squatsLabel}}" required></label>
+      <label class="rule-amount" data-caption="{{squatsLabel}}">+<input id="subReps" type="number" min="1" max="100000" aria-label="{{subscriptionLabel}} · {{squatsLabel}}" required></label>
       <input type="checkbox" role="switch" data-rule-switch="sub_enabled" id="subEnabled" aria-controls="subUnit subReps">
     </div>
     <div class="account-trigger">
       <label for="giftEnabled"><svg class="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h18v4H3zM5 12v8h14v-8M12 8v12M12 8C6 9 5 4 8 4c2 0 4 4 4 4s2-4 4-4c3 0 2 5-4 4z"/></svg>{{giftLabel}}</label>
       <input id="giftUnit" type="number" min="1" max="100000" aria-label="{{giftLabel}} · {{everyLabel}}" required>
-      <label class="rule-amount">+<input id="giftReps" type="number" min="1" max="100000" aria-label="{{giftLabel}} · {{squatsLabel}}" required></label>
+      <label class="rule-amount" data-caption="{{squatsLabel}}">+<input id="giftReps" type="number" min="1" max="100000" aria-label="{{giftLabel}} · {{squatsLabel}}" required></label>
       <input type="checkbox" role="switch" data-rule-switch="gift_enabled" id="giftEnabled" aria-controls="giftUnit giftReps">
     </div>
     <div class="account-trigger">
       <label for="bitsEnabled"><svg class="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 8 9-8 11-8-11zM4 11l8 4 8-4M12 2v13"/></svg>{{bitsPermission}}</label>
       <input id="bitsUnit" type="number" min="1" max="100000" aria-label="{{bitsPermission}} · {{everyLabel}}" required>
-      <label class="rule-amount">+<input id="bitsReps" type="number" min="1" max="100000" aria-label="{{bitsPermission}} · {{squatsLabel}}" required></label>
+      <label class="rule-amount" data-caption="{{squatsLabel}}">+<input id="bitsReps" type="number" min="1" max="100000" aria-label="{{bitsPermission}} · {{squatsLabel}}" required></label>
       <input type="checkbox" role="switch" data-rule-switch="bits_enabled" id="bitsEnabled" aria-controls="bitsUnit bitsReps">
     </div>
     <div class="account-trigger" id="legacyBundle" hidden>
       <label for="bitsBundleEnabled"><svg class="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 8 9-8 11-8-11zM4 11l8 4 8-4M12 2v13"/></svg>{{bundleToggleLabel}}</label>
       <input id="bitsBundleUnit" type="number" min="1" max="100000" aria-label="{{bundleToggleLabel}} · {{everyLabel}}" required>
-      <label class="rule-amount">+<input id="bitsBundleReps" type="number" min="1" max="100000" aria-label="{{bundleToggleLabel}} · {{squatsLabel}}" required></label>
+      <label class="rule-amount" data-caption="{{squatsLabel}}">+<input id="bitsBundleReps" type="number" min="1" max="100000" aria-label="{{bundleToggleLabel}} · {{squatsLabel}}" required></label>
       <input type="checkbox" role="switch" data-rule-switch="bits_bundle_enabled" id="bitsBundleEnabled" aria-controls="bitsBundleUnit bitsBundleReps">
     </div>
     <p id="bitsHelp" class="account-muted" data-invalid="{{bundleError}}">{{bundleDescription}}</p>
@@ -284,7 +284,7 @@
         <svg class="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM15 7v2m0 2v2m0 2v2"/></svg><span id="pointsRewardName" data-fallback="{{addTitle}}">{{addTitle}}</span>
       </button>
       <input id="rewardUnit" type="number" min="1" max="100000" aria-label="{{pointsModeLabel}} · {{everyLabel}}" required>
-      <label class="rule-amount">+<input id="rewardReps" type="number" min="1" max="100000" aria-label="{{pointsModeLabel}} · {{squatsLabel}}" required></label>
+      <label class="rule-amount" data-caption="{{squatsLabel}}">+<input id="rewardReps" type="number" min="1" max="100000" aria-label="{{pointsModeLabel}} · {{squatsLabel}}" required></label>
       <input type="checkbox" role="switch" data-rule-switch="reward_enabled" id="rewardEnabled" aria-labelledby="pointsRewardName" aria-controls="rewardUnit rewardReps">
     </div>
   </div>
@@ -294,7 +294,7 @@
         <span aria-hidden="true">🍟</span><span id="friesRewardName" data-fallback="{{friesTitle}}">{{friesTitle}}</span>
       </button>
       <input id="friesUnit" type="number" min="1" max="100000" aria-label="{{friesTitle}} · {{everyLabel}}" required>
-      <label class="rule-amount">−<input id="friesReps" type="number" min="1" max="100000" aria-label="{{friesTitle}} · {{squatsLabel}}" required></label>
+      <label class="rule-amount" data-caption="{{squatsLabel}}">−<input id="friesReps" type="number" min="1" max="100000" aria-label="{{friesTitle}} · {{squatsLabel}}" required></label>
       <input type="checkbox" role="switch" data-rule-switch="fries_enabled" id="friesEnabled" aria-labelledby="friesRewardName" aria-controls="friesUnit friesReps">
     </div>
   </div>

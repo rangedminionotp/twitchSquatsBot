@@ -200,7 +200,7 @@ body.account-settings-shell { background:#16151a; }
 }
 
 /* Shared account panels and pixel landscape. */
-:is(#overview, #live-events, #privacy) {
+:is(#overview, #live-events, #privacy, #reward-rules) {
   --accent:var(--mint);
   background:transparent;
   container-type:inline-size;
@@ -210,7 +210,7 @@ body.account-settings-shell { background:#16151a; }
   width:1.125rem; height:1.125rem; flex:none;
   stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fill:none;
 }
-:is(#overview, #live-events, #privacy) .account-scene {
+:is(#overview, #live-events, #privacy, #reward-rules) .account-scene {
   position:relative; isolation:isolate; overflow:hidden;
   display:flex; align-items:center; gap:1rem;
   min-height:7rem; padding:1rem var(--gutter);
