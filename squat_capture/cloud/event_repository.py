@@ -124,7 +124,7 @@ class EventRepository:
                 batch = None
             if not self.insert_event_receipt(db, uid, notification.key, notification.receipt_kind, change.amount, now):
                 return False
-            record_twitch(db, uid, notification, rules, change, reason)
+            record_twitch(db, uid, notification, rules, change, reason, paired=pair is not None)
             if batch:
                 db.execute('INSERT INTO reward_batches VALUES(?,?,?) ON CONFLICT(user_id,kind) '
                            'DO UPDATE SET progress=excluded.progress', (uid, batch, count))

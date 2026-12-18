@@ -1,10 +1,12 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {drawWrappedSky} from '../../../static/cloud/wrappedSky.js';
 import copy from '../resourceProvider/OverlayView.js';
 import {connecting} from '../resourceProvider/main.js';
 import {cloudOverlayData} from './data.js';
 import {RotatingSupporters} from './RotatingSupporters.jsx';
 import {CloudRewardMascot} from './CloudRewardMascot.jsx';
+import {alertVideo, daydreamEnabled} from './daydream.js';
+import {PeachyDaydream, useDaydream} from './PeachyDaydream.jsx';
 import periodCopy from '../resourceProvider/SupporterLeaderboard.js';
 import {useOverlayRotation} from './useOverlayRotation.js';
 import interactionCopy from '../resourceProvider/InteractionChallenges.js';
@@ -73,6 +75,18 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
     latest_supporter: latestSupporter, interaction} = state ?? {};
   const reactions = theme.animation ?? animation;
   const {fries, support, preview} = error ? {} : state ?? {};
+  const [subscription,finish] = useDaydream(state?.subscriptions,
+    !!state && daydreamEnabled(theme,reactions));
+  const dream = state?.preview?.daydream ?? (draft && preview ? null : subscription);
+  // Freeze the card for the entire queue, even as the six-second support row expires.
+  const counter = useRef(null);
+  const dreaming = !!dream;
+  useLayoutEffect(()=>{
+    if (!dreaming) return;
+    const node = counter.current;
+    node.style.height = getComputedStyle(node).height;
+    return ()=>{ node.style.height = ''; };
+  },[dreaming]);
   const message = error || (!state ? connecting : '');
   const completedPeriods = theme.today===false ? [] : [
     [copy.todayLabel, data.completedPeriods?.today],
@@ -92,10 +106,13 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
     <strong>{completedPeriod[0]}</strong><span>{completedPeriod[1]}{copy.completed2}</span>
   </p>;
   const showOwed = theme.owed!==false;
-  return <Container className="cloud-counter" data-layout={theme.layout}
+  return <Container ref={counter} className="cloud-counter" data-layout={theme.layout} data-dreaming={dreaming}
     style={{'--palette':theme.numberColor,'--ef-text':theme.textColor,'--surface':theme.backgroundColor}} data-palette={theme.palette} data-font={theme.font}
     data-compact={theme.compact} data-mascot={theme.mascot}>
     {theme.palette==='sunset' && <Sunset/>}
+    {dream && <PeachyDaydream key={dream.id} event={dream}
+      videoSrc={alertVideo(dream.clip,theme.stretcherSound,embedded,dream!==subscription)}
+      onFinish={dream===subscription ? finish : state.preview.onFinish}/>}
     {theme.mascot!==false && <CloudRewardMascot cat={theme.cat}
       animation={allow ? kind : null}
       eventId={active ? `preview-${active.id}` : event?.id} paused={challenge?.status === 'paused'}/>}
@@ -106,7 +123,7 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
       {theme.progress!==false && challenge && <div className="cloud-set"><p>{challenge.status === 'paused' ? copy.paused : copy.thisSet}{copy.symbol3}{challenge.done}{copy.symbol4}{challenge.target}</p>
         <progress value={challenge.done} max={challenge.target} aria-label={copy.currentSetProgress}/></div>}
       {message && <p role="status">{message}</p>}
-      {(draft || event) && <p className={`cloud-event ${latestIsFries ? 'cloud-fries-alert' : 'cloud-support-alert'}`} role="status">
+      {(draft || (event && !dreaming)) && <p className={`cloud-event ${latestIsFries ? 'cloud-fries-alert' : 'cloud-support-alert'}`} role="status">
         {event && (latestIsFries ? copy.friesAlert(fries.viewer, fries.removed) : copy.supportAlert(support.viewer, support.added))}
       </p>}
     </div>

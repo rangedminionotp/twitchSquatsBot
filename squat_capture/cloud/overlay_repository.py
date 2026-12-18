@@ -4,7 +4,9 @@ import time
 
 from squat_capture.cloud import overlay_studio, supporter_queries
 from squat_capture.cloud.calendar_periods import calendar_starts
+from squat_capture.cloud.events import GIFT
 from squat_capture.cloud.stream_recap import stream_start
+from squat_capture.cloud.subscription_rules import SUBSCRIPTION, RESUBSCRIPTION
 from squat_capture.cloud.token_hash import digest
 
 
@@ -186,4 +188,23 @@ class OverlayRepository:
                 if support:
                     result['support'] = {'id':digest(support['event_key']), 'viewer':support['viewer'],
                                          'added':support['added'], 'created':support['created']}
+                # A single SSE wakeup or poll can cover multiple subs and unrelated rewards.
+                subscriptions = db.execute("""
+                    SELECT r.event_key, r.kind, a.viewer, r.amount,
+                           CAST(json_extract(l.facts,'$.quantity') AS INTEGER) AS quantity
+                    FROM event_receipts r JOIN event_activity a USING(user_id,event_key)
+                    JOIN activity_ledger l USING(user_id,event_key)
+                    WHERE r.user_id=? AND r.created>? AND (
+                        (r.kind IN (?,?) AND (r.amount>0 OR json_extract(l.facts,'$.subscription_alert')=1))
+                        OR (r.kind=? AND CAST(json_extract(l.facts,'$.quantity') AS INTEGER)>=5)
+                    )
+                    ORDER BY r.created, l.seq
+                """, (row['id'], cutoff, SUBSCRIPTION, RESUBSCRIPTION, GIFT))
+                kinds = {SUBSCRIPTION: 'sub', RESUBSCRIPTION: 'resub', GIFT: 'gift'}
+                for sub in subscriptions:
+                    alert = {'id': digest(sub['event_key']), 'viewer': sub['viewer'],
+                             'added': sub['amount'], 'kind': kinds[sub['kind']]}
+                    if sub['kind'] == GIFT:
+                        alert['quantity'] = sub['quantity']
+                    result.setdefault('subscriptions', []).append(alert)
             return result

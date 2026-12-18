@@ -22,14 +22,15 @@ def free_theme(theme):
 def validate_theme(theme):
     if not isinstance(theme, dict) or not DEFAULT_THEME.keys() <= theme.keys():
         raise ValueError()
-    allowed = {*DEFAULT_THEME, *DISPLAY, *COLORS, 'layout', 'cat', 'rotate'}
+    allowed = {*DEFAULT_THEME, *DISPLAY, *COLORS, 'layout', 'cat', 'rotate', 'peachyDaydream', 'stretcherSound'}
     if (theme.keys() - allowed
             or theme['palette'] not in ('classic','mint','peach','light','transparent','sunset',*ADVANCED)
             or theme['font'] not in ('system','mono','rounded')
             or theme.get('layout','horizontal') not in ('horizontal','vertical','compact')
             or ('layout' in theme and (theme['layout']=='compact') != theme['compact'])
+            or theme.get('stretcherSound', 'mochi') not in ('mochi', 'arcade', 'off')
             or theme.get('cat','classic') not in ('classic','lift','radio')
-            or any(type(theme.get(k, True)) is not bool for k in ('compact','mascot','leaders','rotate',*DISPLAY))
+            or any(type(theme.get(k, True)) is not bool for k in ('compact','mascot','leaders','rotate','peachyDaydream',*DISPLAY))
             or not any(theme.get(k, True) for k in ('owed','today','progress'))
             or any(not isinstance(theme[k], str) or not re.fullmatch(r'#[0-9a-fA-F]{6}',theme[k])
                    for k in COLORS if k in theme)):

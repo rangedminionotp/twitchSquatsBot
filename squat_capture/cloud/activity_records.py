@@ -58,7 +58,7 @@ def record_tip(db, uid, key, viewer, amount, currency, config, source, rules, de
     activity_audit.event(db, uid, key, dict(facts, currency=currency))
 
 
-def record_twitch(db, uid, notice, rules=None, change=None, reason=None):
+def record_twitch(db, uid, notice, rules=None, change=None, reason=None, *, paired=False):
     event = notice.event
     label = LABELS[notice.receipt_kind]
     reward_kind = None
@@ -118,6 +118,9 @@ def record_twitch(db, uid, notice, rules=None, change=None, reason=None):
     if kind and rules:
         facts = _facts(rules, kind, quantity, change.amount, rules[kind + '_unit'], active_rates(rules)[kind])
     facts['occurred'] = notice.redeemed_at if event.kind == 'reward' else notice.notified_at
+    # Distinguish a genuine zero (e.g. a batched sub) from a gift or a second notice.
+    if event.kind == 'subscription' and not event.is_gift and not paired:
+        facts['subscription_alert'] = True
     if notice.subscription_tier in ('1000','2000','3000'):
         facts['tier'] = notice.subscription_tier
     activity_audit.event(db, uid, notice.key, facts)

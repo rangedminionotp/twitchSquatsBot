@@ -2,6 +2,7 @@
 export const mascot = {
   viewerAvatar: '/assets/home-sweat-cat.png',
   resting: '/assets/home-cat.png',
+  subscription: clip=>`/assets/${clip}.webp`,
   counter: {
     idle: {src:'/assets/counter-idle.webp', still:'/assets/counter-idle.png'},
     pairing: {src:'/assets/counter-pairing.webp', still:'/assets/counter-pairing.png'},

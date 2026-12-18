@@ -1223,6 +1223,7 @@ class CloudTests(unittest.TestCase):
             self.store.receive_event('11', 'channel.subscribe', 'test-sub', {
                 'broadcaster_user_id':'11', 'is_gift':False, 'user_name':'Jade'})
             sub = snapshot()
+            self.assertEqual(sub['subscriptions'], [dict(id=sub['support']['id'],kind='sub',viewer='Jade',added=5)])
             self.assertEqual((sub['owed'], sub['latest_supporter']['viewer']), (5, 'Jade'))
             self.store.receive_event('11', 'channel.channel_points_custom_reward_redemption.add', 'test-fries', {
                 'broadcaster_user_id':'11', 'id':'fries-redemption', 'user_name':'Jade', 'reward':{'id':'extra-fries'}})
@@ -1382,6 +1383,92 @@ class CloudTests(unittest.TestCase):
                          [hydrate['id'], next_plank['id']])
         self.assertEqual(self.store.profile('11')['owed'], 631)
         self.assertEqual(self.store.profile('11')['lifetime'], 0)
+
+    def test_daydream_alerts_are_recent_settlements_and_channel_scoped(self):
+        import time
+        from squat_capture.cloud.subscription_rules import SUBSCRIPTION, RESUBSCRIPTION
+        endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
+        other = '/api/overlay/' + self.store.rotate_overlay('22')
+        self.store.save_rules('11', dict(self.store.rules('11'),trigger_mode='both',sub_reps=7))
+        first = dict(broadcaster_user_id='11', user_id='321', user_name='Jade',
+                     is_gift=False,tier='1000',cumulative_months=7)
+        self.store.receive_event('11',SUBSCRIPTION,'first',first)
+        self.store.receive_event('11',SUBSCRIPTION,'first',first)
+        self.store.receive_event('11',RESUBSCRIPTION,'paired',first)
+        self.store.receive_event('11',SUBSCRIPTION,'gift',dict(first,is_gift=True))
+        self.store.save_rules('11', dict(self.store.rules('11'),sub_reps=3))
+        self.store.receive_event('11',RESUBSCRIPTION,'second',dict(first,user_id='322',user_name='Peach'))
+        self.store.receive_event('11','channel.cheer','other',dict(first,bits=1000))
+        before = self.store.profile('11')['owed']
+        alerts = json.loads(self.call(endpoint)[1])['subscriptions']
+        self.assertEqual([(a['viewer'],a['kind'],a['added']) for a in alerts],
+                         [('Jade','sub',7),('Peach','resub',3)])
+        self.assertEqual(len({a['id'] for a in alerts}),2)
+        self.assertEqual(set(alerts[0]),{'viewer','kind','added','id'})
+        self.assertNotIn('subscriptions',json.loads(self.call(other)[1]))
+        self.assertEqual(json.loads(self.call(endpoint)[1])['subscriptions'],alerts)
+        self.assertEqual(before,self.store.profile('11')['owed'])
+        with patch('squat_capture.cloud.overlay_repository.time.time',return_value=time.time()+7):
+            self.assertNotIn('subscriptions',json.loads(self.call(endpoint)[1]))
+
+    def test_stretcher_sound_assets_and_settings(self):
+        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        link = '/overlay/' + self.store.rotate_overlay('11')
+        status, _, headers = self.call(link)
+        self.assertEqual(status, 200)
+        self.assertIn("media-src 'self';", dict(headers)['Content-Security-Policy'])
+        for sound in ('mochi', 'arcade'):
+            status, body, headers = self.call('/assets/stretcher-' + sound + '.webm')
+            self.assertEqual((status, dict(headers)['Content-Type']), (200, 'video/webm'))
+            self.assertIn(b'A_OPUS', body)
+            self.assertIn(b'V_VP9', body)
+        for sound in ('arcade', 'mochi', 'off'):
+            theme = dict(DEFAULT_THEME, stretcherSound=sound)
+            self.assertEqual(self.call('/api/studio/theme', 'POST', self.a, {'theme': theme})[0], 200)
+            self.assertEqual(json.loads(self.call('/api' + link)[1])['theme'], theme)
+        for invalid in ('random', False, None, '/assets/file.webm'):
+            theme = dict(DEFAULT_THEME, stretcherSound=invalid)
+            self.assertEqual(self.call('/api/studio/theme', 'POST', self.a, {'theme': theme})[0], 400)
+
+    def test_stretcher_uses_single_gift_total_and_original_settlement(self):
+        endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
+        rules = dict(self.store.rules('11'), trigger_mode='both', gift_reps=5, gift_unit=1,
+                     bonuses=[dict(kind='gift', unit=5, reps=3, enabled=True)])
+        self.store.save_rules('11', rules)
+        def gift(key, quantity, anonymous=False):
+            self.store.receive_event('11', 'channel.subscription.gift', key, dict(
+                broadcaster_user_id='11', user_name='Jade', user_id='321', total=quantity,
+                cumulative_total=120, is_anonymous=anonymous))
+        gift('small', 4)
+        gift('single', 1)
+        self.assertNotIn('subscriptions', json.loads(self.call(endpoint)[1]))
+        gift('five', 5)
+        gift('five', 5)
+        gift('more', 6, True)
+        self.store.save_rules('11', dict(rules, gift_reps=2))
+        alerts = json.loads(self.call(endpoint)[1])['subscriptions']
+        self.assertEqual([(a['viewer'], a['kind'], a['quantity'], a['added']) for a in alerts],
+                         [('Jade', 'gift', 5, 28), ('Anonymous', 'gift', 6, 33)])
+        for clip in ('fry-day', 'lift-off', 'extra-life', 'stretcher'):
+            status, body, headers = self.call('/assets/' + clip + '.webp?play=1')
+            self.assertEqual((status, dict(headers)['Content-Type'], body[8:12]), (200, 'image/webp', b'WEBP'))
+
+    def test_daydream_theme_asset_and_zero_batch(self):
+        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
+        status, body, headers = self.call('/assets/peachy-daydream.webp?play=1')
+        self.assertEqual((status,dict(headers)['Content-Type'],body[8:12]),(200,'image/webp',b'WEBP'))
+        for setting,status in [('off',400),(False,200),(True,200)]:
+            theme = dict(DEFAULT_THEME,peachyDaydream=setting)
+            self.assertEqual(self.call('/api/studio/theme','POST',self.a,{'theme':theme})[0],status)
+            if status == 200:
+                self.assertEqual(json.loads(self.call(endpoint)[1])['theme'],theme)
+        self.store.save_rules('11',dict(self.store.rules('11'),trigger_mode='both',sub_unit=2,sub_reps=8))
+        self.store.receive_event('11','channel.subscribe','batch',dict(
+            broadcaster_user_id='11',user_name='Private',is_anonymous=True,is_gift=False))
+        alert, = json.loads(self.call(endpoint)[1])['subscriptions']
+        self.assertEqual((alert['viewer'],alert['added']),('Anonymous',0))
+        self.assertEqual(self.store.profile('11')['owed'],0)
 
     def test_overlay_animation_preference_and_recent_reward_events(self):
         token = self.store.rotate_overlay('11')

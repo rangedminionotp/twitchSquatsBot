@@ -92,14 +92,8 @@ function PreviewCanvas({theme,snapshot,url,trial,dirty,saving}) {
   </>;
 }
 
-export function OverlayStage({theme,snapshot,url,dirty,saving}) {
-  const [trial,setTrial] = useState(null);
-  useEffect(()=>{
-    if (!trial) return;
-    const timer = setTimeout(()=>setTrial(null),3200);
-    return ()=>clearTimeout(timer);
-  },[trial]);
-  return <div className="design-preview">
+export function OverlayStage({theme,snapshot,url,dirty,saving,trial,testEvent,stageRef}) {
+  return <div className="design-preview" ref={stageRef}>
     <PreviewCanvas key={url} {...{theme,snapshot,url,trial,dirty,saving}}/>
     <div className="design-row"><h3>Test events</h3><span className="ef-caption">Local only</span></div>
     <div className="design-trials">
@@ -107,7 +101,7 @@ export function OverlayStage({theme,snapshot,url,dirty,saving}) {
         const Icon = icons[choice.kind];
         return <button key={choice.kind} type="button" className="btn btn-secondary"
           aria-pressed={trial?.kind===choice.kind}
-          onClick={()=>setTrial({...choice,id:crypto.randomUUID()})}>
+          onClick={()=>testEvent(choice)}>
           <Icon size={16} aria-hidden="true"/>{choice.label}
         </button>;
       })}

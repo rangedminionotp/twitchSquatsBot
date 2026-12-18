@@ -1,4 +1,6 @@
 import {channelRewardRules, groupRewardRules} from './cloudConsoleData.js';
+import {bonusPreview} from '../../../static/cloud/rewardMath.mjs';
+import {daydreamEnabled} from '../overlay/daydream.js';
 
 export const palettes = {
   classic:['Dark','#c5abff','#edf4f7','#0f1922'],
@@ -23,7 +25,8 @@ export function canApplyTheme(theme,pro) {
 export function editorTheme(theme,animation) {
   return {palette:'classic',font:'system',compact:false,mascot:true,leaders:true,
     layout:theme?.compact?'compact':'horizontal',cat:'classic',owed:true,today:true,
-    progress:true,session:true,rotate:theme?.rotate ?? true,...theme,animation:animation ?? 'both'};
+    progress:true,session:true,stretcherSound:'mochi',rotate:theme?.rotate ?? true,peachyDaydream:daydreamEnabled(theme ?? {},animation ?? 'both'),
+    ...theme,animation:animation ?? 'both'};
 }
 
 export function changePalette(theme,palette) {
@@ -77,8 +80,16 @@ export function previewChoices(rules) {
   ];
 }
 
+export function stretcherTrial(rules = {}) {
+  const quantity = 5;
+  const delta = rules.trigger_mode==='points' ? 0 :
+    bonusPreview('gift',quantity,{bonuses:[],...rules},{}).total;
+  return {kind:'gift',label:'5 gift subs',quantity,delta};
+}
+
 export function simulatedOverlay(state,trial) {
-  if (!trial || !state) return state;
+  if (!trial || (!state && !trial.daydream)) return state;
+  if (!state) state = {};
   const {preview,support,fries,...next} = state;
   const {kind,id,label,delta} = trial;
   const done = kind==='rep';
@@ -95,6 +106,11 @@ export function simulatedOverlay(state,trial) {
     const feeding = kind==='fries';
     const reaction = feeding ? 'fries' : 'surprise';
     next.preview = {id,animation:reaction,viewerEvent:true};
+    if (trial.daydream) {
+      next.preview.daydream = {id,kind,viewer:'Preview',added:delta ?? 0,clip:trial.clip};
+      if (kind==='gift') next.preview.daydream.quantity = trial.quantity;
+      next.preview.onFinish = trial.onFinish;
+    }
     if (delta!=null && owed!=null) {
       next.owed = Math.max(0,owed+delta);
       if (feeding) next.fries={id,viewer:'Preview',removed:owed-next.owed};

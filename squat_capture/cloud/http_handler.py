@@ -56,6 +56,8 @@ def build_handler(settings, session_lookup, get_routes, actions, eventsub, actio
                 policy = ("script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' "
                           "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task; "
                           "media-src 'self' blob:; ")
+            if path.startswith('/overlay/') and mime.startswith('text/html'):
+                policy += "media-src 'self'; "
             if path == '/camera-feed':
                 policy += "media-src 'self' blob:; "
             if path.startswith(('/leaderboard/', '/api/leaderboard/')):

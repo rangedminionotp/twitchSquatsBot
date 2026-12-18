@@ -1,9 +1,10 @@
-import {useEffect, useReducer, useState} from 'react';
-import {Columns2, Rows2, Minimize2, RotateCcw, Undo2, Redo2, Palette, ListChecks, Cat, Check, LockKeyhole, Ban} from 'lucide-react';
+import {useEffect, useReducer, useRef, useState} from 'react';
+import {Columns2, Rows2, Minimize2, RotateCcw, Undo2, Redo2, Palette, ListChecks, Cat, Check, LockKeyhole, Ban, Play} from 'lucide-react';
 import {mascot} from '../../../static/cloud/mascot.js';
 import copy from '../resourceProvider/CloudConsole.js';
 import {OverlayStage} from './OverlayStage.jsx';
-import {changePalette, editorTheme, metrics, palettes, freePalettes, proPalettes,
+import {daydreamMs, makeShuffle, subClips, stretcherSounds} from '../overlay/daydream.js';
+import {previewChoices, stretcherTrial, changePalette, editorTheme, metrics, palettes, freePalettes, proPalettes,
   canApplyTheme, startDesign, designHistory, sameDesign} from './overlayDesign.js';
 
 const layouts = {horizontal:['Horizontal',Columns2],vertical:['Vertical',Rows2],compact:['Compact',Minimize2]};
@@ -53,7 +54,8 @@ function StyleControls({theme,change,select,openBeta}) {
   </>;
 }
 
-function CatControls({theme,change}) {
+function CatControls({theme,change,previewDream,playing}) {
+  const [clip,setClip] = useState('shuffle');
   return <>
     <h4>Choose a companion</h4>
     <div className="design-choices design-cats">
@@ -68,6 +70,32 @@ function CatControls({theme,change}) {
       {Object.entries(copy.animationOptions).map(([key,name])=><option key={key} value={key}>{name}</option>)}
     </select></label>
     <p className="ef-caption">The Lifter squats with you and celebrates completed sets.</p>
+    <div className="design-checks">
+      <label>Sub animations<input type="checkbox" role="switch" disabled={!theme.mascot}
+        checked={theme.mascot && theme.peachyDaydream} onChange={e=>change({peachyDaydream:e.target.checked})}/></label>
+    </div>
+    <p className="ef-caption">{theme.mascot ?
+      'Subs and resubs shuffle through four animations. A gift of 5 or more subs plays Stretcher.' :
+      'Choose a companion to enable sub alerts.'}</p>
+    <label className="design-select">Stretcher sound<select className="control" value={theme.stretcherSound}
+      onChange={e=>{
+        setClip('stretcher');
+        change({stretcherSound:e.target.value});
+      }}>
+      {Object.entries(stretcherSounds).map(([key,name])=><option key={key} value={key}>{name}</option>)}
+    </select></label>
+    <label className="design-select">Preview clip<select className="control" value={clip} onChange={e=>setClip(e.target.value)}>
+      <option value="shuffle">Shuffle</option>
+      {Object.entries(subClips).map(([key,name])=><option key={key} value={key}>{name}</option>)}
+      <option value="stretcher">Stretcher · 5 gift subs</option>
+    </select></label>
+    <div className="design-row">
+      <span className="ef-caption" role="status">{playing ? subClips[playing] ?? 'Stretcher' :
+        '6 seconds · ' + (clip==='stretcher' ? stretcherSounds[theme.stretcherSound] : 'Silent')}</span>
+      <button className="btn btn-secondary dream-preview" type="button" onClick={()=>previewDream(clip)}>
+        <Play size={16} aria-hidden="true"/>Preview locally
+      </button>
+    </div>
   </>;
 }
 
@@ -88,6 +116,15 @@ function ContentControls({theme,change}) {
 
 export function OverlayEditor({snapshot,busy,mutate,url}) {
   const [panel,setPanel] = useState('Style');
+  const stageRef = useRef(null);
+  const [trial,setTrial] = useState(null);
+  const [nextPreview] = useState(makeShuffle);
+  useEffect(()=>{
+    if (!trial) return;
+    // A mounted alert finishes six seconds after its image loads.
+    const timer = setTimeout(()=>setTrial(null),trial.daydream ? daydreamMs + 3500 : 3200);
+    return ()=>clearTimeout(timer);
+  },[trial]);
   const base = editorTheme(snapshot.studio.theme,snapshot.overlay_animation);
   const [history,dispatch] = useReducer(designHistory,base,theme=>startDesign(theme,snapshot.studio.theme_saved===false));
   const {theme,past,future} = history;
@@ -103,6 +140,15 @@ export function OverlayEditor({snapshot,busy,mutate,url}) {
     dispatch({type,theme:next});
   }
   const change = fields=>apply('edit',{...theme,...fields});
+  function testEvent(choice, requested) {
+    const shuffle = choice.kind==='sub' && theme.mascot && theme.peachyDaydream;
+    const clip = requested==='shuffle' || (!requested && shuffle) ? nextPreview() : requested;
+    const id = crypto.randomUUID();
+    const onFinish = ()=>setTrial(current=>current?.id===id ? null : current);
+    setTrial({...choice,id,clip,daydream:!!clip,onFinish});
+    if (requested && stageRef.current.getBoundingClientRect().top < -80)
+      stageRef.current.scrollIntoView({block:'center'});
+  }
   async function save() {
     setSaving(true);
     const result = await mutate('/api/studio/theme',{theme});
@@ -111,7 +157,7 @@ export function OverlayEditor({snapshot,busy,mutate,url}) {
     else setFailed(true);
   }
   return <div className="overlay-designer">
-    <OverlayStage {...{theme,snapshot,url,dirty,saving}}/>
+    <OverlayStage {...{theme,snapshot,url,dirty,saving,trial,testEvent,stageRef}}/>
     <fieldset className="design-fields" disabled={busy || saving} aria-label="Customize overlay">
       <div className="design-row">
         <h3>Customize</h3>
@@ -126,7 +172,11 @@ export function OverlayEditor({snapshot,busy,mutate,url}) {
       </div>
       {panel==='Style' && <StyleControls {...{theme,change}} openBeta={snapshot.plan?.open_beta} select={key=>apply('edit',changePalette(theme,key))}/>}
       {panel==='Content' && <ContentControls {...{theme,change}}/>}
-      {panel==='Pixel cat' && <CatControls {...{theme,change}}/>}
+      {panel==='Pixel cat' && <CatControls {...{theme,change}} playing={trial?.clip} previewDream={clip=>{
+        const choice = clip==='stretcher' ? stretcherTrial(snapshot.rules) :
+          previewChoices(snapshot.rules).find(choice=>choice.kind==='sub');
+        testEvent(choice,clip);
+      }}/>}
       <div className="design-actions">
         <span role="status" className="ef-caption">{saving?'Saving…':failed?'Save failed. Try again.':
           locked?<><LockKeyhole size={14}/>Pro preview only</>:dirty?'Unsaved changes':<><Check size={15}/>Saved</>}</span>
