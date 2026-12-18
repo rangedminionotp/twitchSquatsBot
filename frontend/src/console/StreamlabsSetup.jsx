@@ -1,8 +1,10 @@
 import {useEffect, useId, useRef, useState} from 'react';
 import {cloudLinks} from '../navigation.js';
 import copy from '../resourceProvider/CloudConsole.js';
-import {AutoCount} from './AutoCount.jsx';
+import {OverlayEditor} from './OverlayEditor.jsx';
 import {OverlayPreview} from './OverlayPreview.jsx';
+import {AutoCount} from './AutoCount.jsx';
+import {SyncCheck} from './OverlaySyncCheck.jsx';
 
 function SourceActions({camera = false, url, legacy, busy, mutate}) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -61,7 +63,7 @@ function SourceActions({camera = false, url, legacy, busy, mutate}) {
   return <>
     <div className="source-actions">
       {camera && <a className="btn btn-text" href={cloudLinks.camera} target="_blank" rel="noopener noreferrer">{copy.openCamera}</a>}
-      {url ? <button type="button" className={camera ? 'btn btn-secondary' : 'btn btn-primary'}
+      {url ? <button type="button" className="btn btn-secondary"
         onClick={copyUrl} aria-live="polite">{feedback === 'copied' ? copy.copied : copyLabel}</button>
         : !legacy && <button type="button" className={camera ? 'btn btn-secondary' : 'btn btn-primary'} disabled={busy}
             onClick={() => mutate(camera ? '/api/camera-feed/link' : '/api/overlay/rotate', {})}>
@@ -99,12 +101,9 @@ function SourceActions({camera = false, url, legacy, busy, mutate}) {
 
 export function StreamlabsSetup({snapshot, busy, mutate, error}) {
   const {url, legacy} = snapshot.overlay_link ?? {};
-  const [preview, setPreview] = useState(null);
   const [sent, setSent] = useState(false);
 
   async function previewAnimation(animation) {
-    // Linked sources receive the same preview event as Streamlabs. Don't replay it locally.
-    if (!url) setPreview({id:crypto.randomUUID(), animation});
     setSent(false);
     if (url || legacy) {
       const result = await mutate('/api/overlay/preview', {animation});
@@ -117,7 +116,6 @@ export function StreamlabsSetup({snapshot, busy, mutate, error}) {
       <h1>{copy.integrationTitle}</h1>
       <p>{copy.integrationDescription}</p>
     </header>
-    {snapshot.desktop && <AutoCount {...{snapshot,busy,mutate}}/>}
     <section className="card overlay-source" aria-labelledby="squat-overlay-title">
       <div className="source-row">
         <h2 id="squat-overlay-title">
@@ -126,22 +124,20 @@ export function StreamlabsSetup({snapshot, busy, mutate, error}) {
         </h2>
         <SourceActions key={url} url={url} legacy={legacy} busy={busy} mutate={mutate}/>
       </div>
-      <OverlayPreview url={url} snapshot={snapshot.overlay_preview} preview={preview}/>
-      <details className="cat-animations">
-        <summary>{copy.catAnimations}</summary>
+      {snapshot.studio ? <OverlayEditor {...{url,snapshot,busy,mutate}}/>
+        : <OverlayPreview url={url} snapshot={snapshot.overlay_preview}/>}
+      {url && snapshot.studio && <SyncCheck uid={snapshot.user.id}/>}
+      {(url || legacy) && <details className="cat-animations">
+        <summary>Send animation to Streamlabs</summary>
+        <p className="hint" role="status">{sent ? copy.animationPreviewSent : copy.animationPreviewHelp}</p>
         <div>
-          <label htmlFor="overlay-animation">{copy.animationLabel}</label>
-          <select className="control" id="overlay-animation" value={snapshot.overlay_animation ?? 'both'} disabled={busy}
-            onChange={event => void mutate('/api/overlay/animation', {animation:event.target.value})}>
-            {Object.entries(copy.animationOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-          {Object.entries(copy.animationPreviews).map(([kind, label]) =>
+          {Object.keys(copy.animationPreviews).map(kind =>
             <button className="btn btn-secondary" type="button" key={kind} disabled={busy}
-              onClick={() => previewAnimation(kind)}>{label}</button>)}
+              onClick={() => previewAnimation(kind)}>Send {kind}</button>)}
         </div>
-        {(url || legacy) && <p className="hint" role="status">{sent ? copy.animationPreviewSent : copy.animationPreviewHelp}</p>}
-      </details>
+      </details>}
     </section>
+    {snapshot.desktop && <AutoCount {...{snapshot,busy,mutate}}/>}
     <section className="card source-row camera-source" aria-labelledby="camera-feed-title">
       <div>
         <h2 id="camera-feed-title">

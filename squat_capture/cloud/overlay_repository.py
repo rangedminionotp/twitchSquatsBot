@@ -2,10 +2,10 @@
 import secrets
 import time
 
-from squat_capture.cloud import supporter_queries
+from squat_capture.cloud import overlay_studio, supporter_queries
 from squat_capture.cloud.calendar_periods import calendar_starts
-from squat_capture.cloud.token_hash import digest
 from squat_capture.cloud.stream_recap import stream_start
+from squat_capture.cloud.token_hash import digest
 
 
 class OverlayRepository:
@@ -96,12 +96,16 @@ class OverlayRepository:
         with self.connection() as db:
             return self.read_overlay_animation(db, uid)
 
-    def save_overlay_animation(self, uid, animation):
+    @staticmethod
+    def write_overlay_animation(db, uid, animation):
         if animation not in ('both', 'surprise', 'fries', 'off'):
             raise ValueError('Invalid overlay animation')
+        db.execute('INSERT INTO overlay_preferences(user_id,animation) VALUES(?,?) ON CONFLICT(user_id) '
+                   'DO UPDATE SET animation=excluded.animation', (uid, animation))
+
+    def save_overlay_animation(self, uid, animation):
         with self.connection(notify_uid=uid) as db:
-            db.execute('INSERT INTO overlay_preferences VALUES(?,?) ON CONFLICT(user_id) '
-                       'DO UPDATE SET animation=excluded.animation', (uid, animation))
+            self.write_overlay_animation(db, uid, animation)
         return animation
 
     def overlay(self, token, include_stream=False, include_challenge=False):
@@ -151,6 +155,9 @@ class OverlayRepository:
                         FROM broadcaster_rep_log WHERE user_id=:uid AND recorded BETWEEN :earliest AND :now
                     ''', {**starts, 'uid': row['id'], 'earliest': min(starts.values()), 'now': now}).fetchone())
             if include_challenge:
+                theme = overlay_studio.read_theme(db, row['id'])
+                if theme != overlay_studio.DEFAULT_THEME:
+                    result['theme'] = theme
                 challenge = db.execute(
                     "SELECT r.status,c.done,c.target FROM capture_runs r JOIN challenges c ON c.seq=r.challenge_seq "
                     "WHERE r.user_id=? AND r.status IN ('active','paused')",

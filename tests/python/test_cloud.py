@@ -1041,6 +1041,31 @@ class CloudTests(unittest.TestCase):
         for value in (-1,1.2,True,'42',1000000001):
             self.assertEqual(self.call('/api/owed','POST',self.a,{'owed':value})[0],400)
 
+    def test_overlay_editor_saves_display_and_reactions_together(self):
+        self.assertFalse(json.loads(self.call('/api/me', token=self.a)[1])['studio']['theme_saved'])
+        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        self.post_guide('studio/theme', {'theme':dict(DEFAULT_THEME,palette='orchid')},409)
+        original = self.store.broadcaster_overlay('11')
+        other = self.store.broadcaster_overlay('22')
+        theme = dict(DEFAULT_THEME, palette='sunset', layout='vertical', cat='radio',
+                     textColor='#ffFfff', numberColor='#fca500', backgroundColor='#402131',
+                     rotate=False, session=False, progress=True, owed=False, today=True)
+        self.post_guide('studio/theme', {'theme':dict(theme, animation='off')})
+        for bad in [dict(cat='none'),dict(layout='compact'),dict(animation='x'),
+                    dict(today=1),dict(numberColor='url(x)'),dict(progress=False,today=False),
+                    dict(textColor=None),dict(unknown=True)]:
+            self.post_guide('studio/theme',{'theme':{**theme,'animation':'both',**bad}},400)
+        after = self.store.broadcaster_overlay('11')
+        self.assertEqual(after['theme'], theme)
+        self.assertEqual(after['animation'], 'off')
+        for key in ('owed', 'lifetime', 'completed_periods'):
+            self.assertEqual(original[key],after[key])
+        self.assertEqual(self.store.broadcaster_overlay('22'),other)
+        self.post_guide('studio/theme',{'theme':DEFAULT_THEME})
+        self.assertTrue(json.loads(self.call('/api/me', token=self.a)[1])['studio']['theme_saved'])
+        self.assertFalse(json.loads(self.call('/api/me', token=self.b)[1])['studio']['theme_saved'])
+        self.assertEqual(self.store.broadcaster_overlay('11')['animation'],'off')
+
     def test_setup_preview_matches_real_overlay_without_issuing_or_resetting_links(self):
         path = '/api/me?overlay=1'
         self.assertEqual(self.call(path)[0], 401)

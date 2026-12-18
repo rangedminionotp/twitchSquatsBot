@@ -35,7 +35,7 @@ SHARED_UI = {
 
 
 def read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
-                community, challenges, rewards, react_entry, camera_feed, overlay_previews, registration, streamlabs, desktop, boards):
+                community, challenges, rewards, react_entry, camera_feed, overlay_previews, registration, streamlabs, desktop, boards, studio):
     overlays = OverlayReader(store, overlay_previews)
     ranking_reads = RateLimiter()
 
@@ -184,6 +184,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             rules = reward_snapshot['rules']
             interactions = store.interactions.snapshot(session['user_id'])
             kinds = desired(rules, any(item['reward_id'] for item in interactions['types']))
+            design = studio.public(session['user_id'])
             preview = {}
             if not link['url'] and parse_qs(parsed.query).get('overlay') == ['1']:
                 preview['overlay_preview'] = store.broadcaster_overlay(session['user_id'])
@@ -197,7 +198,8 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                              'overlay_animation': store.overlay_animation(session['user_id']),
                              'camera_feed_url': camera_feed.link(session['user_id']),
                              'desktop': desktop.public(session['user_id']),
-                             'studio': store.guide_state(session['user_id']),
+                             'studio': {**store.guide_state(session['user_id']), **design},
+                             'plan': {'pro': design['pro']},
                              'badges_authorized': 'user:read:chat' in (scopes or []),
                              **reward_snapshot, 'queue': store.queue(session['user_id']),
                              'stage': 'event-subscription-lifecycle', 'event_listener': store.listener(session['user_id']),

@@ -1,5 +1,5 @@
 """Cloud database bootstrap and idempotent upgrades."""
-from squat_capture.cloud import activity_audit
+from squat_capture.cloud import overlay_studio, activity_audit
 from squat_capture.cloud.challenges import install_capture
 from squat_capture.cloud.debt_rules import RULE_SWITCHES, UNIT_FIELDS
 
@@ -153,6 +153,7 @@ def install(db):
     db.execute("""CREATE TABLE IF NOT EXISTS channel_guide (
         user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         confirmed_overlay TEXT, deferred INTEGER NOT NULL DEFAULT 0, setup INTEGER NOT NULL DEFAULT 0)""")
+    overlay_studio.install(db)
     install_capture(db)
     activity_audit.install(db)
     install_subscription_reports(db)

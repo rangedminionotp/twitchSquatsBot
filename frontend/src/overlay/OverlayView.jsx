@@ -1,3 +1,5 @@
+import {useEffect, useRef, useState} from 'react';
+import {drawWrappedSky} from '../../../static/cloud/wrappedSky.js';
 import copy from '../resourceProvider/OverlayView.js';
 import {connecting} from '../resourceProvider/main.js';
 import {cloudOverlayData} from './data.js';
@@ -36,34 +38,79 @@ export function RefreshOverlayView({data}) {
   </main>;
 }
 
-export function CloudOverlayView({state, error, embedded = false, localPreview}) {
+function Sunset() {
+  const canvas = useRef(null);
+  useEffect(()=>{drawWrappedSky(canvas.current.getContext('2d'));},[]);
+  return <canvas ref={canvas} width="1200" height="555" className="cloud-sunset" aria-hidden="true"/>;
+}
+
+// React to new reps only, never to the first snapshot or a theme change.
+function useLiftEvent(state,enabled) {
+  const previous = useRef(null);
+  const [lift,setLift] = useState(null);
+  const lifetime = state?.lifetime;
+  const set = state?.challenge;
+  useEffect(()=>{
+    const last = previous.current;
+    previous.current = {lifetime,set};
+    if (!enabled) { setLift(null); return; }
+    if (last?.lifetime==null || !(lifetime>last.lifetime)) return;
+    const completed = last.set && last.set.done + lifetime - last.lifetime >= last.set.target;
+    setLift({id:'lift-'+lifetime,animation:completed?'complete':'rep'});
+  },[lifetime,enabled,set?.done,set?.target]);
+  useEffect(()=>{
+    if (!lift) return;
+    const timer = setTimeout(()=>setLift(null),1000);
+    return ()=>clearTimeout(timer);
+  },[lift]);
+  return enabled ? lift : null;
+}
+
+export function CloudOverlayView({state, error, embedded = false, draft}) {
+  const theme = draft ?? state?.theme ?? {};
   const data = cloudOverlayData(state);
   const {challenge, animation = 'both', supporters = [], supporter_periods: supporterPeriods,
     latest_supporter: latestSupporter, interaction} = state ?? {};
-  const {fries, support, preview = localPreview} = error ? {} : state ?? {};
+  const reactions = theme.animation ?? animation;
+  const {fries, support, preview} = error ? {} : state ?? {};
   const message = error || (!state ? connecting : '');
-  const completedPeriods = [
+  const completedPeriods = theme.today===false ? [] : [
     [copy.todayLabel, data.completedPeriods?.today],
     [periodCopy.weeklyPeriodLabel, data.completedPeriods?.weekly],
     [periodCopy.monthlyPeriodLabel, data.completedPeriods?.monthly],
-  ].filter(([, count]) => count != null);
+  ].filter(([, count],i) => count != null && (i===0 || theme.rotate!==false));
   const completedPeriod = completedPeriods[useOverlayRotation(completedPeriods.length)];
   const latestIsFries = fries && (!support || fries.created >= support.created);
+  const lift = useLiftEvent(state,theme.mascot!==false && theme.cat==='lift' && !error);
   const latestKind = latestIsFries ? 'fries' : 'surprise';
   const event = latestIsFries ? fries : support;
+  const active = preview ?? lift;
+  const kind = active?.animation ?? latestKind;
+  const allow = (active && !active.viewerEvent) || reactions==='both' || reactions===kind;
   const Container = embedded ? 'div' : 'main';
-  return <Container className="cloud-counter">
-    <CloudRewardMascot animation={preview?.animation ?? (animation === 'both' || animation === latestKind ? latestKind : null)}
-      eventId={preview ? `preview-${preview.id}` : event?.id} paused={challenge?.status === 'paused'}/>
-    <div><h1>{copy.squatsOwed}</h1><strong className="cloud-debt">{data.owed}</strong>
-      {challenge && <div className="cloud-set"><p>{challenge.status === 'paused' ? copy.paused : copy.thisSet}{copy.symbol3}{challenge.done}{copy.symbol4}{challenge.target}</p>
+  const period = completedPeriod && <p className="cloud-completed-period">
+    <strong>{completedPeriod[0]}</strong><span>{completedPeriod[1]}{copy.completed2}</span>
+  </p>;
+  const showOwed = theme.owed!==false;
+  return <Container className="cloud-counter" data-layout={theme.layout}
+    style={{'--palette':theme.numberColor,'--ef-text':theme.textColor,'--surface':theme.backgroundColor}} data-palette={theme.palette} data-font={theme.font}
+    data-compact={theme.compact} data-mascot={theme.mascot}>
+    {theme.palette==='sunset' && <Sunset/>}
+    {theme.mascot!==false && <CloudRewardMascot cat={theme.cat}
+      animation={allow ? kind : null}
+      eventId={active ? `preview-${active.id}` : event?.id} paused={challenge?.status === 'paused'}/>}
+    <div className="cloud-main">
+      {showOwed ? <><div className="cloud-label">{copy.squatsOwed}</div>
+        <strong className="cloud-debt">{data.owed}</strong></> : period}
+      {!showOwed && !period && !challenge && !message && <p>No active set</p>}
+      {theme.progress!==false && challenge && <div className="cloud-set"><p>{challenge.status === 'paused' ? copy.paused : copy.thisSet}{copy.symbol3}{challenge.done}{copy.symbol4}{challenge.target}</p>
         <progress value={challenge.done} max={challenge.target} aria-label={copy.currentSetProgress}/></div>}
       {message && <p role="status">{message}</p>}
       {event && <p className={latestIsFries ? 'cloud-fries-alert' : 'cloud-support-alert'} role="status">
         {latestIsFries ? copy.friesAlert(fries.viewer, fries.removed) : copy.supportAlert(support.viewer, support.added)}
       </p>}
     </div>
-    {data.completed !== '—' && <div className="cloud-session-stats">
+    {theme.session!==false && data.completed !== '—' && <div className="cloud-session-stats">
       <h2>{data.live ? periodCopy.livePeriodLabel : periodCopy.previousPeriodLabel}</h2>
       <p className="cloud-session-debt">
         <span>{data.completed}{copy.completed2}</span>
@@ -71,9 +118,7 @@ export function CloudOverlayView({state, error, embedded = false, localPreview})
         {data.removed != null && <span className="cloud-session-forgiven">{copy.sessionRemoved(data.removed)}</span>}
       </p>
     </div>}
-    {completedPeriod && <p className="cloud-completed-period">
-      <strong>{completedPeriod[0]}</strong><span>{completedPeriod[1]}{copy.completed2}</span>
-    </p>}
+    {showOwed && period}
     {interaction && <p className="cloud-interaction" role="status">
       {interaction.completed ? interactionCopy.overlayCompleted(interaction.title)
         : <>{interactionCopy.overlayPending(interaction.title, interaction.viewer)}
@@ -82,6 +127,6 @@ export function CloudOverlayView({state, error, embedded = false, localPreview})
           {(interaction.completion === 'counted' || interaction.completion === 'manual' && interaction.goal?.default > 1) &&
             <span>{copy.symbol3}{interactionCopy.progress(interaction.progress, interaction.goal.default)}</span>}</>}
     </p>}
-    <RotatingSupporters supporters={supporters} periods={supporterPeriods} latest={latestSupporter} live={data.live}/>
+    {theme.leaders!==false && <RotatingSupporters supporters={supporters} periods={supporterPeriods} latest={latestSupporter} live={data.live}/>}
   </Container>;
 }

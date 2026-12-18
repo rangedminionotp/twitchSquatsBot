@@ -3,7 +3,7 @@ export default {
   resetOverlayConfirmation: 'Create a new Overlay URL? Any previous URL for this account will stop working.',
   integrationTitle: "Streamlabs setup",
   integrationDescription: "In Streamlabs, add a Browser Source for each link you use.",
-  overlayTitle: "Squat overlay",
+  overlayTitle: "Overlay Studio",
   generateLinkButton: "Create overlay URL",
   resetLinkButton: "Reset URL",
   showUrl: "Show URL",

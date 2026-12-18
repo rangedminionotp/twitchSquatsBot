@@ -33,6 +33,7 @@ from squat_capture.cloud.registration import Registration, RegistrationDenied
 from squat_capture.cloud.settings import Settings
 from squat_capture.cloud.local_eventsub import LocalEventSub
 from squat_capture.cloud.overlay_previews import OverlayPreviews
+from squat_capture.cloud.overlay_studio import OverlayStudio
 from squat_capture.cloud.camera_feed import CloudCameraFeed
 from squat_capture.control_panel import REACT_ENTRY
 
@@ -47,6 +48,8 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     donations = donation_workers.repository if donation_workers else Donations(store)
     community = community or Community(store, settings.community_owner_id, settings.community_timezone)
     actions = ActionRegistry()
+    studio = OverlayStudio(store.connection, store.overlays)
+    actions.command('/api/studio/theme', studio.save, fields=('theme',))
     RenewalReview(store).register(actions)
     desktop = Desktop(store, challenges)
     desktop.register(actions)
@@ -82,7 +85,7 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
         register(actions, store.credit_owed_once)
     reads = read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
                         community, challenges, rewards, lambda: REACT_ENTRY, camera_feed, overlay_previews, registration,
-                        streamlabs, desktop, boards)
+                        streamlabs, desktop, boards, studio)
     return build_handler(settings, store.session, reads, actions,
                          partial(handle_event, store, settings.eventsub_secret), action_error, camera_feed, desktop)
 

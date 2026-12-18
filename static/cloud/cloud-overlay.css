@@ -33,7 +33,6 @@
 .cloud-session-forgiven { color:#ffdc90; }
 .cloud-counter .cloud-completed-period { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:2px 10px; margin:0; }
 .cloud-completed-period strong { color:#f8f5ff; }
-.cloud-counter h1 { margin:0; font-size:16px; letter-spacing:normal; }
 .cloud-counter .cloud-debt { color:#c5abff; font-size:clamp(32px,12vw,54px); line-height:1.05; overflow-wrap:anywhere; }
 .cloud-counter p { margin:4px 0; color:#d0cbd9; font-size:14px; }
 .cloud-set progress { width:100%; accent-color:#c5abff; }
@@ -71,3 +70,46 @@
 
 .cloud-counter .cloud-interaction { grid-column:1/-1; color:#c5abff; overflow-wrap:anywhere; }
 .cloud-interaction [role="timer"] { font-variant-numeric:tabular-nums; font-weight:700; }
+[data-palette="mint"] { --palette:#78e4ce; --surface:#102526; }
+[data-palette="peach"] { --palette:#ffbf9a; --surface:#301f24; }
+[data-palette="midnight"] { --palette:#96c9ff; --surface:linear-gradient(135deg,#183355,#070c23); }
+[data-palette="orchid"] { --palette:#ffacec; --surface:linear-gradient(130deg,#421c47,#181021); }
+[data-palette="arcade"] { --palette:#c9ff68; --surface:linear-gradient(#17172c,#1c2732); }
+.cloud-counter[data-palette] { background:var(--surface,#0f1922); border-color:var(--palette,#263847); }
+.cloud-counter[data-palette] :is(.cloud-debt,.broadcast-leaders strong,.cloud-interaction) { color:var(--palette,#c5abff); }
+.cloud-counter[data-palette] progress { accent-color:var(--palette,#c5abff); }
+.cloud-counter[data-font="mono"] { font-family:Consolas,monospace; }
+.cloud-counter[data-font="rounded"] { font-family:"Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif; }
+.cloud-counter[data-compact="true"] { padding:8px; gap:6px; font-size:13px; line-height:1.35; }
+.cloud-counter[data-compact="true"] .cloud-debt { font-size:40px; }
+.cloud-counter[data-mascot="false"] { grid-template-columns:minmax(0,1fr); }
+
+.cloud-counter { box-sizing:border-box; isolation:isolate; position:relative; overflow:hidden; color:var(--ef-text,#edf4f7); }
+.cloud-counter[data-palette] .broadcast-support-prompt strong,
+.cloud-counter[data-palette] .broadcast-support-prompt { color:var(--palette,#c5abff); }
+.cloud-counter[data-palette] .broadcast-support-prompt svg { fill:var(--palette,#c5abff); }
+.cloud-counter[data-palette] .broadcast-support-detail svg { stroke:var(--palette,#c5abff); }
+.cloud-counter .broadcast-leaders header span,.cloud-counter .broadcast-support-detail { color:inherit; }
+.cloud-counter[data-palette="sunset"] { text-shadow:0 1px 3px #180a28; }
+.cloud-counter .cloud-label { font-size:16px; font-weight:700; }
+.cloud-counter .cloud-main { min-width:0; overflow-wrap:anywhere; }
+.cloud-counter[data-palette="light"] { --palette:#6336b0; --ef-text:#272132; --surface:#faf7ff; --ef-gold:#894207; }
+.cloud-counter[data-palette="sunset"] { --palette:#ffe293; --ef-text:#fff8ff; --surface:#29153e; }
+.cloud-counter .cloud-sunset {
+  position:absolute; inset:0; width:100%; height:100%; z-index:-1; image-rendering:pixelated; opacity:.68;
+}
+.cloud-counter[data-palette="transparent"] {
+  --palette:#d7bcff; --ef-text:white; background:transparent; border-color:transparent;
+  text-shadow:0 1px 3px #090610,0 0 5px #090610;
+}
+.cloud-counter :is(.cloud-session-stats h2,.broadcast-leaders h2,.cloud-session-debt,
+  .cloud-completed-period,.cloud-completed-period strong,.broadcast-rank,.broadcast-support-prompt ul,.cloud-main p) { color:inherit; }
+.cloud-counter .cloud-main .cloud-support-alert,.cloud-counter .cloud-session-added { color:var(--palette,#c5abff); }
+.cloud-counter .cloud-main .cloud-fries-alert,.cloud-counter .cloud-session-forgiven { color:var(--ef-gold,#ffdc90); }
+.cloud-counter[data-layout="vertical"] { grid-template-columns:minmax(0,1fr); text-align:center; width:min(260px,100%); }
+.cloud-counter[data-layout="vertical"] .cloud-reward-mascot { width:min(116px,100%); margin:auto; }
+.cloud-counter[data-layout="vertical"] :is(.cloud-session-debt,.cloud-completed-period) { justify-content:center; }
+.cloud-counter[data-compact="true"]:not([data-mascot="false"]) { grid-template-columns:60px minmax(0,1fr); }
+.cloud-counter[data-compact="true"] :is(.cloud-label,p) { font-size:13px; margin:0; }
+.cloud-counter .cloud-main .cloud-completed-period { font-size:16px; }
+.cloud-counter .cloud-main .cloud-completed-period span { font-size:1.32em; font-weight:700; color:var(--palette,#c5abff); }

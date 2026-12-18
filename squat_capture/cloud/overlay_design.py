@@ -1,0 +1,36 @@
+"""Overlay validation and Free / Pro entitlements."""
+import re
+
+
+DEFAULT_THEME = dict(palette='classic', font='system', compact=False, mascot=True, leaders=True)
+ADVANCED = {'midnight', 'orchid', 'arcade'}
+DISPLAY = ('owed', 'today', 'progress', 'session')
+COLORS = ('numberColor', 'textColor', 'backgroundColor')
+
+
+def requires_pro(theme):
+    return theme['palette'] in ADVANCED
+
+
+def free_theme(theme):
+    theme = theme.copy()
+    if theme['palette'] in ADVANCED:
+        theme['palette'] = 'classic'
+    return theme
+
+
+def validate_theme(theme):
+    if not isinstance(theme, dict) or not DEFAULT_THEME.keys() <= theme.keys():
+        raise ValueError()
+    allowed = {*DEFAULT_THEME, *DISPLAY, *COLORS, 'layout', 'cat', 'rotate'}
+    if (theme.keys() - allowed
+            or theme['palette'] not in ('classic','mint','peach','light','transparent','sunset',*ADVANCED)
+            or theme['font'] not in ('system','mono','rounded')
+            or theme.get('layout','horizontal') not in ('horizontal','vertical','compact')
+            or ('layout' in theme and (theme['layout']=='compact') != theme['compact'])
+            or theme.get('cat','classic') not in ('classic','lift','radio')
+            or any(type(theme.get(k, True)) is not bool for k in ('compact','mascot','leaders','rotate',*DISPLAY))
+            or not any(theme.get(k, True) for k in ('owed','today','progress'))
+            or any(not isinstance(theme[k], str) or not re.fullmatch(r'#[0-9a-fA-F]{6}',theme[k])
+                   for k in COLORS if k in theme)):
+        raise ValueError()
