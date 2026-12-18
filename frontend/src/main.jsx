@@ -5,7 +5,13 @@ import {resolveRoute} from './navigation.js';
 const ConsoleApp = lazy(() => import('./LocalConsole.jsx'));
 const ViewerApp = lazy(() => import('./ViewerApp.jsx'));
 const OverlayApp = lazy(() => import('./OverlayApp.jsx'));
-const CloudAccount = lazy(() => import('./console/CloudAccount.jsx').then(m => ({default:m.CloudAccount})));
+const CloudAccount = lazy(async () => {
+  const {CloudAccount} = await import('./console/CloudAccount.jsx');
+  // Reuse the native module already loaded by settings. Camera Studio has no settings shell.
+  const shell = '/assets/cloud.js';
+  const {settings} = document.getElementById('account') ? await import(/* @vite-ignore */ shell) : {};
+  return {default: props => <CloudAccount {...props} settings={settings}/>};
+});
 const CloudConsole = lazy(() => import('./console/CloudConsole.jsx').then(m => ({default:m.CloudConsole})));
 const LegalView = lazy(() => import('./legal/LegalView.jsx').then(m => ({default:m.LegalView})));
 const PublicLeaderboard = lazy(() => import('./console/Leaderboard.jsx').then(m => ({default:m.PublicLeaderboard})));

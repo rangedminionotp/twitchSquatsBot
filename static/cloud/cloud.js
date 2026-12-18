@@ -1,6 +1,6 @@
 import {renderDonations} from './donations.js';
 import {showDonations} from './resourceProvider/rewardRules.js';
-import {request as cloudRequest} from './api.js';
+import {request as cloudRequest, readSettings} from './api.js';
 import {drawWrappedSky} from './wrappedSky.js';
 import {liveEventsView, permissions} from './liveEvents.mjs';
 let csrf = '';
@@ -126,7 +126,48 @@ function renderLiveEvents(data) {
   button.textContent = view.enabled ? button.dataset.stop : button.dataset.start;
 }
 
-async function refresh() {
+// The shell, top bar and rule editor share one account read, including retries.
+const subscribers = new Set();
+let snapshot = null;
+let activeRead;
+let refreshTimer;
+export const settings = {
+  subscribe(callback) {
+    subscribers.add(callback);
+    callback(snapshot);
+    return () => subscribers.delete(callback);
+  },
+  refresh: () => activeRead?.promise ?? refresh(),
+  afterChange: refresh,
+};
+
+function publish(data) {
+  snapshot = data;
+  for (const callback of subscribers) callback(data);
+}
+
+function showReadStatus(key, retry = false) {
+  const message = $('message');
+  message.textContent = key ? message.dataset[key] : '';
+  $('retrySettings').hidden = !retry;
+}
+
+function refresh() {
+  // An explicit refresh after a change must not reuse a pre-change response.
+  clearTimeout(refreshTimer);
+  activeRead?.abort();
+  const controller = new AbortController();
+  const {signal} = controller;
+  const promise = load(signal).finally(() => {
+    if (signal.aborted) return;
+    activeRead = null;
+    if ($('login').hidden) refreshTimer = setTimeout(refresh, 10000);
+  });
+  activeRead = {promise, abort: () => controller.abort()};
+  return promise;
+}
+
+async function load(signal) {
   const requestedRevision = listenerRevision;
   try {
     if (overlay) {
@@ -135,7 +176,12 @@ async function refresh() {
       $('message').textContent = 'Overall owed · Twitch stream completed';
     } else {
       const revision = ownerRevision;
-      const data = await request('/api/me'); csrf = data.csrf;
+      const data = await readSettings('/api/me', {signal, onRetry() {
+        // A brief interruption shouldn't move a form while someone is typing.
+        if (!snapshot) showReadStatus('retrying');
+      }});
+      if (signal.aborted) return;
+      csrf = data.csrf;
       if (accountId && accountId!==data.user.id) { csrf=''; location.reload(); return; }
       const firstLoad = accountId === null;
       accountId=data.user.id;
@@ -162,15 +208,19 @@ async function refresh() {
         avatar.removeAttribute('src');
       }
       if (requestedRevision === listenerRevision) renderLiveEvents(data);
-      $('message').textContent = '';
+      publish(data);
+      showReadStatus();
     }
   } catch (error) {
-    if (!overlay && error.status === 401) {
+    if (signal?.aborted) return;
+    if (!overlay && (error.status === 401 || error.status === 403)) {
       $('deleteDialog').close();
       csrf = ''; $('account').hidden = true; $('login').hidden = false;
-      $('message').textContent = 'Sign in to continue. Your session may have expired or Twitch authorization may have been revoked.';
+      publish(null);
+      showReadStatus(error.status === 401 ? 'expired' : 'forbidden');
     } else {
-      $('message').textContent = error.message + ' · displayed values may be outdated';
+      if (overlay) $('message').textContent = error.message + ' · displayed values may be outdated';
+      else showReadStatus(snapshot ? 'stale' : 'failed', true);
       if (!overlay && requestedRevision === listenerRevision) {
         $('event-listener').dataset.tone = 'attention';
         $('listenerStatus').textContent = 'Checking';
@@ -181,6 +231,10 @@ async function refresh() {
   }
 }
 if (!overlay) {
+  $('retrySettings').onclick = () => {
+    showReadStatus('retrying');
+    void settings.refresh();
+  };
   for (const canvas of document.querySelectorAll('.account-sky')) {
     const sky = canvas.getContext('2d');
     if (sky) drawWrappedSky(sky);
@@ -300,5 +354,9 @@ if (!overlay) {
     catch (error) { $('message').textContent = error.message; }
   };
 }
-await refresh();
-setInterval(refresh, overlay ? 3000 : 10000);
+if (overlay) {
+  await load();
+  setInterval(() => load(), 3000);
+} else {
+  void refresh();
+}

@@ -1,7 +1,8 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {request} from '../../../static/cloud/api.js';
+import {request, isTransientFailure} from '../../../static/cloud/api.js';
+import labels from '../../../static/cloud/resourceProvider/rewardRules.js';
 
-export function useCloudConsole(includeOverlay = false) {
+export function useCloudConsole(includeOverlay = false, settings) {
   const [snapshot, setSnapshot] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -10,6 +11,7 @@ export function useCloudConsole(includeOverlay = false) {
   const identity = useRef(null);
 
   async function refresh() {
+    if (settings) return settings.refresh();
     const version = ++revision.current;
     try {
       const next = await request(includeOverlay ? '/api/me?overlay=1' : '/api/me');
@@ -25,10 +27,11 @@ export function useCloudConsole(includeOverlay = false) {
   }
 
   useEffect(() => {
+    if (settings) return settings.subscribe(setSnapshot);
     void refresh();
     const interval = setInterval(() => { if (!pending.current) void refresh(); }, 2500);
     return () => { clearInterval(interval); revision.current++; };
-  }, [includeOverlay]);
+  }, [includeOverlay, settings]);
 
   async function mutate(path, payload) {
     if (pending.current || !snapshot) return;
@@ -42,12 +45,16 @@ export function useCloudConsole(includeOverlay = false) {
       else {
         if (data.rules_revision) setSnapshot(current => current && {...current,
           rules:data.rules, donations:data.donations, rules_revision:data.rules_revision});
-        await refresh();
+        if (settings) void settings.afterChange();
+        else await refresh();
       }
       return data;
     } catch (failure) {
-      if (failure.status === 401 || failure.status === 403 || failure.code === 'rules_conflict') await refresh();
-      setError(failure.message);
+      if (failure.status === 401 || failure.status === 403 || failure.code === 'rules_conflict') {
+        if (settings) void settings.afterChange();
+        else await refresh();
+      }
+      setError(path === '/api/rules' && isTransientFailure(failure) ? labels.saveUnconfirmed : failure.message);
     } finally {
       pending.current = false;
       setBusy(false);

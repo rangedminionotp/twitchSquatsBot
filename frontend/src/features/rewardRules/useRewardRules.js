@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useState} from 'react';
-import {request} from '../../../../static/cloud/api.js';
+import {readSettings} from '../../../../static/cloud/api.js';
 import {accessFor, bindings, buildDraft, same, savePayload} from './data.js';
 import {copy, showDonations} from './resources.js';
 
@@ -21,14 +21,15 @@ export function useTwitchRewards(snapshot, panel) {
       return;
     }
     if (!visible) return;
-    let cancelled = false;
+    const controller = new AbortController();
+    const {signal} = controller;
     setResult({rewards:[], status:'loading'});
-    request('/api/rewards').then(({rewards}) => {
-      if (!cancelled) setResult({rewards, status:rewards.length ? '' : 'empty'});
+    readSettings('/api/rewards', {signal}).then(({rewards}) => {
+      if (!signal.aborted) setResult({rewards, status:rewards.length ? '' : 'empty'});
     }).catch(error => {
-      if (!cancelled) setResult({rewards:[], status:error.status === 401 ? 'reconnect' : error.code || 'unavailable'});
+      if (!signal.aborted) setResult({rewards:[], status:error.status === 401 ? 'reconnect' : error.code || 'unavailable'});
     });
-    return () => { cancelled = true; };
+    return () => controller.abort();
   }, [visible,access,attempt]);
   return {...result, retry:() => retry(n => n+1)};
 }

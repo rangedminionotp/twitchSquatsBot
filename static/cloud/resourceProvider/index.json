@@ -167,5 +167,11 @@
   "reviewEvents": "Review live events",
   "deleteAccountButton": "Delete my cloud data",
   "signOutButton": "Sign out",
-  "sessionPlaceholder": "Checking session…"
+  "sessionPlaceholder": "Checking session…",
+  "settingsRetrying": "Taking a little longer to load settings. Trying again…",
+  "settingsFailed": "We couldn’t load your settings. Check your connection or try again.",
+  "settingsStale": "We couldn’t refresh your settings. You can keep editing while we reconnect.",
+  "settingsExpired": "Your session has expired. Sign in again to continue.",
+  "settingsForbidden": "Sign in with a broadcaster account to manage settings.",
+  "retrySettings": "Try again"
 }

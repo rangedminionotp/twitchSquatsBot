@@ -116,6 +116,13 @@ html.overlay-page { background:transparent; }
 
 
 .account-page [role="status"]:empty { display: none; }
+.account-page .settings-status { justify-content:flex-start; }
+.settings-status:has(#message:not(:empty)) {
+  margin-bottom:1rem; padding:.5rem 1rem; border:1px solid var(--line);
+  border-radius:1rem; background:var(--panel);
+}
+.settings-status #message { margin:0; flex:1 1 16rem; font:var(--body-font); color:var(--muted); }
+#retrySettings { min-height:var(--control-height); font:var(--button-font); color:var(--mint); }
 
 @media (max-width: 820px) {
   .account-page main { width:calc(100% - 28px); margin-top:20px; }

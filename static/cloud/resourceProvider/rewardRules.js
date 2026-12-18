@@ -4,6 +4,7 @@ const providers = {streamlabs:'Streamlabs', streamelements:'StreamElements'};
 export const showDonations = false;
 export default {
   providers,
+  saveUnconfirmed: 'We couldn’t confirm the save. Check your saved rules before trying again.',
   options: {gift:'🎁 Gift subs', bits:'💎 Bits'},
   number,
   unit(kind, value) {

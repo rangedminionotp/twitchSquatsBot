@@ -13,6 +13,11 @@
 <div id="account-topbar-root" class="shell react-console"></div>
 <div class="account-page"><main>
 <p id="authorizationCancelled" role="status" hidden>{{authorizationCancelled}}</p>
+<div class="account-row settings-status react-console">
+  <p id="message" role="status" data-retrying="{{settingsRetrying}}" data-failed="{{settingsFailed}}"
+    data-stale="{{settingsStale}}" data-expired="{{settingsExpired}}" data-forbidden="{{settingsForbidden}}">{{sessionPlaceholder}}</p>
+  <button type="button" class="account-text-button" id="retrySettings" hidden>{{retrySettings}}</button>
+</div>
 <section id="login" hidden><h1>{{loginTitle}}</h1><p>{{loginDescription}}</p><a class="button" href="/auth/twitch">{{loginButton}}</a></section>
 <div id="account" class="account-layout" hidden>
     <header class="account-header">
@@ -414,4 +419,4 @@
     </dialog>
   </section>
   </div>
-</div><p id="message" role="status">{{sessionPlaceholder}}</p></main></div></body></html>
+</div></main></div></body></html>

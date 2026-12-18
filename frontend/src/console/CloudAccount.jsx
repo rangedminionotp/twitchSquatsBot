@@ -4,8 +4,8 @@ import {CloudAccountTopbar} from './CloudAccountTopbar.jsx';
 import {useCloudConsole} from './useCloudConsole.js';
 
 // The account shell and Camera Studio share a top bar. Only settings has an editor.
-export function CloudAccount({pageLabel, panel}) {
-  const {snapshot, busy, error, mutate, refresh} = useCloudConsole();
+export function CloudAccount({pageLabel, panel, settings}) {
+  const {snapshot, busy, error, mutate, refresh} = useCloudConsole(false, settings);
   return <>
     <CloudAccountTopbar {...{pageLabel, snapshot, busy, mutate, refresh}}/>
     {panel && snapshot && createPortal(

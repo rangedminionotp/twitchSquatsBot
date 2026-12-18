@@ -1,5 +1,7 @@
 import {editableRules} from './rewardMath.mjs';
 import {createRateEditor} from './rewardRules.js';
+import {isTransientFailure, readSettings} from './api.js';
+import copy from './resourceProvider/rewardRules.js';
 
 // Compatibility adapter for Python installations without a frontend build.
 export function mountLegacyRewards(request, refresh) {
@@ -171,7 +173,7 @@ export function mountLegacyRewards(request, refresh) {
     loadingRewards = true;
     showRewardStatus('loading');
     try {
-      const data = await request('/api/rewards');
+      const data = await readSettings('/api/rewards');
       if (rewardAccess !== 'granted') return;
       rewards = data.rewards;
       if (!rewards.length) {
@@ -282,7 +284,7 @@ export function mountLegacyRewards(request, refresh) {
       loadRuleFields(result.rules, result.donations, result.rules_revision);
       void refresh();
       $('rulesMessage').textContent = $('rules').dataset.saved;
-    } catch (error) { $('rulesMessage').textContent = error.message; }
+    } catch (error) { $('rulesMessage').textContent = isTransientFailure(error) ? copy.saveUnconfirmed : error.message; }
     finally {
       $('rules').inert = false;
       $('discardRules').disabled = $('migrateRules').disabled = false;
