@@ -106,8 +106,8 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
       {theme.progress!==false && challenge && <div className="cloud-set"><p>{challenge.status === 'paused' ? copy.paused : copy.thisSet}{copy.symbol3}{challenge.done}{copy.symbol4}{challenge.target}</p>
         <progress value={challenge.done} max={challenge.target} aria-label={copy.currentSetProgress}/></div>}
       {message && <p role="status">{message}</p>}
-      {event && <p className={latestIsFries ? 'cloud-fries-alert' : 'cloud-support-alert'} role="status">
-        {latestIsFries ? copy.friesAlert(fries.viewer, fries.removed) : copy.supportAlert(support.viewer, support.added)}
+      {(draft || event) && <p className={`cloud-event ${latestIsFries ? 'cloud-fries-alert' : 'cloud-support-alert'}`} role="status">
+        {event && (latestIsFries ? copy.friesAlert(fries.viewer, fries.removed) : copy.supportAlert(support.viewer, support.added))}
       </p>}
     </div>
     {theme.session!==false && data.completed !== '—' && <div className="cloud-session-stats">

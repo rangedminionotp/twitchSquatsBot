@@ -514,6 +514,12 @@
 .design-stage { overflow:auto; display:flex; height:clamp(340px,45vh,448px); border:1px solid var(--line); border-radius:12px; }
 .design-zoom { flex:none; margin:auto; }
 .design-preview .inline-overlay-preview { margin:0; min-height:0; padding:0; background:none; border:0; }
+/* Fit measures the card. Allow two lines plus rounding room for emoji at fractional zoom. */
+.design-preview .cloud-counter .cloud-event {
+  margin:0; line-height:1.3; block-size:calc(2lh + 4px);
+  align-content:center; text-wrap:balance; overflow:auto;
+}
+.design-preview .cloud-counter { font-variant-numeric:tabular-nums; }
 .design-scale { justify-content:center; padding:4px 0; border-bottom:1px solid var(--line); margin-bottom:20px; }
 .design-scale button:nth-child(2) { min-width:64px; }
 .design-full:is([open],:fullscreen) {
