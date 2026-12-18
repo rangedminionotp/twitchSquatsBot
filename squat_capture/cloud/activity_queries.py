@@ -9,6 +9,7 @@ from squat_capture.cloud.ranking import ranking
 from squat_capture.cloud.receipt_identity import PAGE_SIZE, contribution_reference
 from squat_capture.cloud.receipt_queries import RESULTS, activity_bounds, report_receipts
 from squat_capture.cloud.subscription_audit import subscription_status
+from squat_capture.cloud.renewal_review import review_status
 from squat_capture.cloud.subscription_rules import SUBSCRIPTION, RESUBSCRIPTION
 
 EVENT_TYPES = {'subs': (SUBSCRIPTION, RESUBSCRIPTION, 'manual-prime-sub', 'manual-leaderboard-resub'),
@@ -69,7 +70,7 @@ def _reconcile(db, uid, bounds, sql, args):
     dates = ' AND created>=? AND created<?' if bounds else ''
     added, forgiven = db.execute("""SELECT COALESCE(SUM(MAX(amount,0)),0),COALESCE(SUM(MAX(-amount,0)),0)
         FROM event_receipts WHERE user_id=?""" + dates, (uid, *bounds)).fetchone()
-    credits = db.execute("SELECT COALESCE(SUM(amount),0) FROM subscription_credits WHERE user_id=?" + dates,
+    credits = db.execute("SELECT COALESCE(SUM(amount),0) FROM visible_subscription_credits WHERE user_id=?" + dates,
                          (uid, *bounds)).fetchone()[0]
     if credits:
         activity['report_only'] = credits
@@ -86,6 +87,7 @@ def _reconcile(db, uid, bounds, sql, args):
         activity['matches'] &= activity[metric] == board['ranked'] + board['unattributed']
     activity['balance'] = activity_audit.balance(db, uid)
     if not bounds and (status := subscription_status(db, uid, time.time())):
+        status['review'] = review_status(db, uid, time.time())
         activity['subscriptions'] = status
     return activity
 

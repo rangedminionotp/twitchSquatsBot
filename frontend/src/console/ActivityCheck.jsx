@@ -1,4 +1,6 @@
 import {activityReason} from './activityReason.js';
+import {useState} from 'react';
+import {RenewalReview} from './RenewalReview.jsx';
 
 function stamp(seconds, timeZone) {
   return new Date(seconds*1000).toLocaleString('en-US', {
@@ -20,7 +22,7 @@ export function EventDetails({item,timezone}) {
   const formula = units>0 && base>0 && units*rule.reps===base;
   const explanation = item.amount===0 ? item.reason.split(' · Every ')[0] : item.reason;
   return <dl className="receipt-details">
-    <div><dt>Source</dt><dd>{item.details?.report_only ? 'Twitch report · Manual' : origin(item.source)}{tier && ' · Tier '+Number(tier)/1000}
+    <div><dt>Source</dt><dd>{item.details?.report_only ? 'Subscription review · Manual' : origin(item.source)}{tier && ' · Tier '+Number(tier)/1000}
       {item.recovered && ' · Name restored'}</dd></div>
     {occurred!=null && <div><dt>{item.source.includes('redemption') ? 'Redeemed' : 'Twitch notification'}</dt>
       <dd>{stamp(occurred,timezone)}</dd></div>}
@@ -42,8 +44,10 @@ const issues = {
   unconfirmed: 'Credited viewer missing from the current Twitch list',
 };
 
-function SubscriptionCheck({check,timezone,onViewer}) {
+function SubscriptionCheck({check,timezone,onViewer,renewalAccess,refresh}) {
   const {checked,failed,stale,count,findings} = check;
+  const [review,setReview] = useState(check.review);
+  const total = count + (review?.items.length || 0);
   const failure = {
     permission: 'Check your Twitch subscription permissions in Live events.',
     limited: 'Twitch is limiting requests. We’ll retry automatically.',
@@ -56,13 +60,14 @@ function SubscriptionCheck({check,timezone,onViewer}) {
   const status = failed ? 'Check failed' : stale ? 'Check overdue' : !checked ? 'Checking…' :
     check.waiting ? 'Waiting for notices' : '';
   return <details className="activity-check subscription-check">
-    <summary>Twitch subscriptions <span data-alert={failed || stale || count>0}>
-      {[status, count>0 && count+' to review'].filter(Boolean).join(' · ') || 'No flags'}
+    <summary>Twitch subscriptions <span data-alert={failed || stale || total>0}>
+      {[status, total>0 && total+' to review'].filter(Boolean).join(' · ') || 'No flags'}
     </span></summary>
     {checked && <p>Last successful check · {stamp(checked,timezone)}</p>}
     {(failed || stale) && <p>Results may be out of date. {failure}</p>}
-    <p>We compare membership changes with Activity. Twitch may not report automatic renewals.
-      This check never changes squats owed.</p>
+    <p>Twitch may skip automatic renewal notices. These checks never change squats owed.</p>
+    {review && renewalAccess && <RenewalReview {...{review,setReview,onViewer,refresh,timezone}}
+      access={renewalAccess} badgeStatus={check.badge_status} unavailable={!checked || failed || stale}/>}
     {count>0 && <p>Review the last 7 days against your Twitch subscriber report.
       {count>findings.length && ' Showing the latest '+findings.length+' flags.'}</p>}
     {findings.map((item,i)=><div className="subscription-flag" key={i}>
@@ -76,12 +81,12 @@ function SubscriptionCheck({check,timezone,onViewer}) {
   </details>;
 }
 
-export function ActivityCheck({audit,timezone,onViewer}) {
+export function ActivityCheck({audit,timezone,onViewer,renewalAccess,refresh}) {
   const {balance,legacy,unexplained,added_unknown,forgiven_unknown,missing_names} = audit;
   const mismatch = !audit.matches || balance?.matches===false;
   const gap = added_unknown+forgiven_unknown;
   return <>
-  {audit.subscriptions && <SubscriptionCheck check={audit.subscriptions} timezone={timezone} onViewer={onViewer}/>}
+  {audit.subscriptions && <SubscriptionCheck check={audit.subscriptions} {...{timezone,onViewer,renewalAccess,refresh}}/>}
   <details className="activity-check">
     <summary>Activity check <span data-alert={mismatch || gap>0}>
       {mismatch ? 'Review totals' : gap ? 'Unranked contributions' : 'View totals'}

@@ -241,6 +241,31 @@ Membership changes, gaps in reported months and two credits within 24 hours
 are clues, not proof of a charge. Gifts, trials and multi-month plans can affect
 membership. The monitor never creates rewards, edits balances or controls capture.
 
+#### Checking renewals without a Twitch notice
+
+In **History → Activity → Twitch subscriptions**, authorize chat reading and
+enable badge checks separately. They default to off. The optional reader
+uses `user:read:chat` and never enables replies. It compares subscriber and
+founder badge months for current eligible members of this channel. It does
+not store chat messages. Silent viewers may never provide badge data.
+
+Use **Import Twitch report** for the current unedited English subscriber
+CSV (up to 2 MB and 20,000 rows). The channel login must appear in the file.
+Only exact logins and tiers matched to a fresh, complete Twitch snapshot
+are considered. The original file is not saved. The channel owner, gifted
+seats and trials are excluded. A first observation without known tenure
+sets a baseline. Later increases from either source share one review per
+viewer ID and cumulative month. Refresh Activity after two minutes to allow
+late notices to arrive. Pausing subscription monitoring clears observations,
+pending reviews and the badge opt-in.
+
+An increase is not evidence of a specific payment. Verify the actual renewal
+time independently before confirming. The form uses the browser time zone
+and the displayed current single-sub rate. Batch rates cannot be applied.
+Confirmation adds one manual entry only to Activity and rankings. A matching
+late notice takes precedence over this entry. Neither importing a report
+nor reviewing an observation changes the balance, camera sync or Wrapped.
+
 ### Streamlabs tips
 
 1. [Register a Streamlabs OAuth application](https://dev.streamlabs.com/docs/register-your-application).

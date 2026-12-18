@@ -3,6 +3,8 @@ from functools import partial
 from http.server import ThreadingHTTPServer  # Existing callers import this here.
 
 from squat_capture.cloud.oauth import TwitchOAuth
+from squat_capture.cloud.renewal_review import RenewalReview
+from squat_capture.cloud.badge_reader import BadgeService
 from squat_capture.cloud.store import Store
 from squat_capture.cloud.desktop import Desktop
 from squat_capture.cloud.stream_recap import stream_recap
@@ -45,6 +47,7 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     donations = donation_workers.repository if donation_workers else Donations(store)
     community = community or Community(store, settings.community_owner_id, settings.community_timezone)
     actions = ActionRegistry()
+    RenewalReview(store).register(actions)
     desktop = Desktop(store, challenges)
     desktop.register(actions)
     actions.command('/api/studio/recap', partial(stream_recap, store.connection), fields=('stream_id',))
@@ -105,6 +108,8 @@ def main(*, bind_host='127.0.0.1'):
         monitor = SubscriptionMonitor(store, twitch_data,
                                       owner=settings.community_owner_id if settings.local_eventsub else None)
         monitor.start()
+        badges = BadgeService(store, tokens, settings.client_id)
+        badges.start()
     print('Cloud prototype: identity, rules, event receiver and persistent queue. Not a public release.')
     print(f'Listening on {bind_host}:{settings.port}. Live events configured: {settings.events_available}. Camera preview: /camera.')
     try:
@@ -115,6 +120,7 @@ def main(*, bind_host='127.0.0.1'):
         donation_workers.stop()
         twitch_data.stop()
         if subscriptions:
+            badges.stop()
             monitor.stop()
             subscriptions.stop()
         tokens.stop()

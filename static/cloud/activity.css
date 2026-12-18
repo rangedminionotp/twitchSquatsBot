@@ -208,6 +208,18 @@ button.event-action::after { content:""; position:absolute; inset:0; }
 .check-grid div:nth-child(2) strong { color:#ffcd72; }
 .activity-check p { margin:6px 0; }
 .subscription-check summary { padding-block:12px; }
+.renewal-tools { margin-block:16px; display:grid; gap:12px; overflow-wrap:anywhere; }
+.renewal-tools strong { color:var(--text,inherit); font-weight:600; }
+.renewal-tools [role=status]:empty { display:none; }
+.renewal-tools [role=alert] { color:var(--warning); }
+.renewal-option,.renewal-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.renewal-option { justify-content:space-between; border-top:1px solid var(--line); padding-top:12px; }
+.renewal-option > div:first-child { flex:1 1 320px; }
+.renewal-tools .btn { min-height:44px; white-space:normal; max-width:100%; }
+.renewal-confirm { background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:16px; }
+.renewal-confirm label { display:grid; gap:8px; margin-block:12px; }
+.renewal-confirm .control { min-width:0; width:min(100%,300px); font-size:1rem; }
+.renewal-confirm .btn { margin-top:8px; }
 .subscription-flag {
   display:grid; grid-template-columns:minmax(0,1fr) 2fr auto; gap:12px; align-items:center;
   border-top:1px solid var(--line); padding:8px 0; overflow-wrap:anywhere;

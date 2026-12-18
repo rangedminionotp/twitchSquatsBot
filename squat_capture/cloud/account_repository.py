@@ -16,7 +16,7 @@ class AccountRepository:
         self.cipher = cipher
 
     def start_oauth(self, purpose='admin', *, session_binding=None):
-        if purpose not in ('admin', 'viewer', 'events', 'rewards', 'setup', 'streamlabs'):
+        if purpose not in ('admin', 'viewer', 'events', 'rewards', 'setup', 'streamlabs', 'badges'):
             raise ValueError('Invalid OAuth purpose')
         if (purpose == 'streamlabs') != bool(session_binding):
             raise ValueError('Unexpected OAuth session binding')

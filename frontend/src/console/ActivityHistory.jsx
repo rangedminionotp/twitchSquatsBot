@@ -187,7 +187,7 @@ function EventList({entries, timezone, onViewer, avatar, workout, setsOnly, onTo
   </div>;
 }
 
-function ActivityFeed({load,avatar}) {
+function ActivityFeed({load,avatar,renewalAccess}) {
   const [selection,setSelection] = useState(()=>activityFilters(location.search,eventOptions));
   const {viewer,viewerRef,dates,filter,offset} = selection;
   const search = useRef(null);
@@ -258,7 +258,8 @@ function ActivityFeed({load,avatar}) {
       </button>
     </div>
     {filtered && <button type="button" className="btn btn-text clear-events" onClick={()=>selectViewer(null)}>Clear filters</button>}
-    {page?.audit && <ActivityCheck audit={page.audit} timezone={page.timezone} onViewer={selectViewer}/>}
+    {page?.audit && <ActivityCheck audit={page.audit} timezone={page.timezone} onViewer={selectViewer}
+      renewalAccess={renewalAccess} refresh={restart}/>}
     {page && <EventList entries={page.entries}
       timezone={page.timezone} onViewer={selectViewer} avatar={avatar}
       workout={page.workout} setsOnly={setsOnly}
@@ -278,7 +279,7 @@ const tabs = {
 };
 const tabIds = Object.keys(tabs);
 
-export function HistoryPage({page,navigate,login,avatar,loadHistory,loadActivity,loadRecap,stream}) {
+export function HistoryPage({page,navigate,login,avatar,loadHistory,loadActivity,loadRecap,stream,renewalAccess}) {
   const tab = tabIds.find(key=>tabs[key].section===page) ?? 'activity';
   function rememberReview() {
     history.replaceState({...history.state,reviewScroll:window.scrollY},'');
@@ -319,7 +320,7 @@ export function HistoryPage({page,navigate,login,avatar,loadHistory,loadActivity
     </div>
     </header>
     <section className="activity-history" id="panel-activity" role="tabpanel" aria-labelledby="tab-activity" hidden={tab!=='activity'}>
-      {tab==='activity' && <ActivityFeed load={loadActivity} avatar={avatar}/>}
+      {tab==='activity' && <ActivityFeed load={loadActivity} avatar={avatar} renewalAccess={renewalAccess}/>}
     </section>
     <section id="panel-recap" role="tabpanel" aria-labelledby="tab-recap" hidden={tab!=='recap'}>
       {tab==='recap' && <StreamRecap login={login} load={loadRecap} stream={stream}/>}

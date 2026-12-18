@@ -117,7 +117,7 @@ export function CloudConsole() {
     </Activity>
     <Suspense fallback={<p role="status">{copy.loadingStatus}</p>}>
     {inHistory && <HistoryPage key={accountId+':'+entry} login={snapshot.user.login} avatar={snapshot.user.avatar_url}
-      page={page} navigate={navigate}
+      page={page} navigate={navigate} renewalAccess={{csrf:snapshot.csrf,authorized:snapshot.badges_authorized}}
       loadActivity={loadActivity} loadHistory={loadHistory} loadRecap={loadRecap} stream={snapshot.stream}/>}
     {page === leaderboardSection && <DashboardLeaderboard key={accountId+':'+entry} navigate={navigate}
       load={loadLeaderboard} loadHistory={loadHistory} share={shareLeaderboard}/>}

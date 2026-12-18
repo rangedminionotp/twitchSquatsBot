@@ -42,7 +42,7 @@ class LeaderboardRepository:
                 # The channel balance is current even on historical or empty boards.
                 result['channel'], result['channel_avatar'], result['owed'] = db.execute(
                     'SELECT login, avatar_url, owed FROM users WHERE id=?', (uid,)).fetchone()
-                for (created,) in db.execute('SELECT created FROM subscription_credits WHERE user_id=?', (uid,)):
+                for (created,) in db.execute('SELECT created FROM visible_subscription_credits WHERE user_id=?', (uid,)):
                     years.add(datetime.fromtimestamp(created, zone).year)
                 # Do not use the private Wrapped report (it also includes personal workouts).
                 before = datetime(2101, 1, 1, tzinfo=zone).timestamp()

@@ -11,7 +11,7 @@ RETENTION = 7 * DAY
 GRACE = 120
 
 
-def _records(db, uid, since):
+def subscription_records(db, uid, since):
     # Notices include zero-value batch progress and paired messages, but not gifted seats.
     # A manually verified report credit has no reliable tier.
     return db.execute("""
@@ -22,7 +22,7 @@ def _records(db, uid, since):
         WHERE r.user_id=? AND r.created>=? AND a.twitch_id=s.viewer_id
         UNION ALL
         SELECT twitch_id, NULL, viewer, created, amount, months, 0
-        FROM subscription_credits WHERE user_id=? AND created>=?
+        FROM visible_subscription_credits WHERE user_id=? AND created>=?
         ORDER BY created
     """, (uid, since, uid, since))
 
@@ -51,7 +51,7 @@ def compare(uid, previous, current, records, now):
     pending = json.loads(previous['pending'])
     checked = previous['checked']
     if checked is not None:
-        for viewer, (tier, name) in current.items():
+        for viewer, (tier, name, _) in current.items():
             if tier and old.get(viewer) != tier:
                 pending.append(dict(id=viewer, tier=tier, viewer=name, seen=now,
                                     since=checked - SUBSCRIPTION_PAIR_WINDOW_SECONDS))
@@ -102,20 +102,21 @@ def save_snapshot(db, uid, state, current, now):
     start = state['started'] or now
     # Limit tenure context to this listening session and at most four prior months.
     since = max(start, now - RETENTION - 120 * DAY)
-    pending, findings = compare(uid, state, current, _records(db, uid, since), now)
-    members = {viewer: tier for viewer, (tier, _) in current.items() if tier}
-    db.execute("""UPDATE subscription_checks SET started=?, checked=?, failed=0,error_code='',
+    pending, findings = compare(uid, state, current, subscription_records(db, uid, since), now)
+    members = {viewer: tier for viewer, (tier, _, _) in current.items() if tier}
+    logins = {login:viewer for viewer, (tier, _, login) in current.items() if tier and login}
+    db.execute("""UPDATE subscription_checks SET logins=?, started=?, checked=?, failed=0,error_code='',
                   members=?, pending=?, findings=? WHERE user_id=? AND attempted=?""",
-               (start, now, json.dumps(members), json.dumps(pending), json.dumps(findings), uid, now))
+               (json.dumps(logins), start, now, json.dumps(members), json.dumps(pending), json.dumps(findings), uid, now))
 
 
 def subscription_status(db, uid, now):
-    row = db.execute('SELECT checked,attempted,failed,error_code,findings,pending FROM subscription_checks WHERE user_id=?',
+    row = db.execute('SELECT checked,attempted,failed,error_code,findings,pending,badge_status FROM subscription_checks WHERE user_id=?',
                      (uid,)).fetchone()
     if row is not None:
         findings = json.loads(row['findings'])
         return dict(checked=row['checked'], failed=bool(row['failed']),
-                    error=row['error_code'],
+                    error=row['error_code'], badge_status=row['badge_status'],
                     waiting=any(item['seen'] == row['checked'] for item in json.loads(row['pending'])),
                     stale=now - (row['checked'] or row['attempted']) > 2 * INTERVAL,
                     count=len(findings), findings=findings[:25])

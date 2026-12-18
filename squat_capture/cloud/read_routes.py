@@ -95,8 +95,22 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             if events:
                 target = query.get('return', [''])[0]
                 purpose = target if target in ('rewards', 'setup') else 'events'
+            session = store.session(self.cookie(session_cookie))
+            badges = query.get('badges') == ['1']
+            if badges:
+                if not session or session['role'] != 'admin':
+                    self.reply(403, {'error': 'Broadcaster access required'})
+                    return
+                purpose = 'badges'
+            if session and session['role']=='admin' and (events or badges):
+                granted = set(store.credential_snapshot(session['user_id'])[1].get('scopes') or [])
+                badges = badges or 'user:read:chat' in granted
+                events = events or bool(granted.intersection(SCOPES.values()))
             state, binding = store.start_oauth(purpose)
-            target = oauth.authorize_url(state, events=True) if events else oauth.authorize_url(state)
+            if badges:
+                target = oauth.authorize_url(state,events=events,badges=True)
+            else:
+                target = oauth.authorize_url(state, events=True) if events else oauth.authorize_url(state)
             self.redirect(target, [self.cookie_header(state_cookie, binding, 600)])
         elif path == '/viewer/login':
             state, binding = store.start_oauth('viewer')
@@ -110,18 +124,29 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                 self.reply(400, {'error': 'Invalid or expired login. Start again.'}, headers=[clear])
                 return
             destination = {'events': '/dashboard/settings/live-events', 'rewards': '/dashboard/settings/rewards', 'setup':'/',
-                           'admin': '/', 'viewer': '/viewer'}[purpose]
+                           'admin': '/', 'viewer': '/viewer', 'badges':'/history'}[purpose]
             if 'error' in query or not query.get('code'):
-                if purpose in ('events', 'rewards', 'setup') and store.session(self.cookie(session_cookie)):
+                if purpose in ('events', 'rewards', 'setup', 'badges') and store.session(self.cookie(session_cookie)):
                     self.redirect(destination + '?authorization=cancelled', [clear])
                     return
                 self.reply(400, {'error': 'Authorization was not completed. Start again.'}, headers=[clear])
                 return
-            preserve = SCOPES.values() if purpose == 'admin' and settings.events_available else ()
-            if purpose in ('events', 'rewards', 'setup'):
+            preserve = ('user:read:chat', *(SCOPES.values() if settings.events_available else ())) if purpose == 'admin' else ()
+            badges = purpose == 'badges'
+            if purpose in ('events', 'rewards', 'setup', 'badges'):
                 purpose = 'admin'
             try:
                 identity, tokens = oauth.exchange(query['code'][0])
+                if badges:
+                    current = store.session(self.cookie(session_cookie))
+                    if not current or current['role'] != 'admin' or current['user_id'] != identity['user_id']:
+                        self.reply(403, {'error':'Reconnect the same broadcaster account.'}, headers=[clear])
+                        return
+                    existing = store.credential_snapshot(current['user_id'])[1].get('scopes') or []
+                    required = set(existing).intersection(('user:read:chat', *SCOPES.values()))
+                    if not (required | {'user:read:chat'}).issubset(tokens.get('scopes') or []):
+                        self.redirect('/history?authorization=cancelled', [clear])
+                        return
                 token = store.login(identity, tokens, role=purpose, check_admission=registration.check,
                                     preserve_scopes=preserve)
                 if token_service:
@@ -173,6 +198,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                              'camera_feed_url': camera_feed.link(session['user_id']),
                              'desktop': desktop.public(session['user_id']),
                              'studio': store.guide_state(session['user_id']),
+                             'badges_authorized': 'user:read:chat' in (scopes or []),
                              **reward_snapshot, 'queue': store.queue(session['user_id']),
                              'stage': 'event-subscription-lifecycle', 'event_listener': store.listener(session['user_id']),
                              'events_available': settings.events_for(session['user_id']),

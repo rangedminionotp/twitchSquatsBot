@@ -165,8 +165,10 @@ def install_subscription_reports(db):
         attempted REAL NOT NULL, checked REAL, started REAL, failed INTEGER NOT NULL DEFAULT 0,
         members TEXT NOT NULL DEFAULT '{}', pending TEXT NOT NULL DEFAULT '[]',
         findings TEXT NOT NULL DEFAULT '[]')""")
-    if 'error_code' not in {row['name'] for row in db.execute('PRAGMA table_info(subscription_checks)')}:
-        db.execute("ALTER TABLE subscription_checks ADD COLUMN error_code TEXT NOT NULL DEFAULT ''")
+    columns = {row['name'] for row in db.execute('PRAGMA table_info(subscription_checks)')}
+    for column, default in [('error_code', "''"), ('logins', "'{}'"), ('badge_status', "'off'")]:
+        if column not in columns:
+            db.execute(f"ALTER TABLE subscription_checks ADD COLUMN {column} TEXT NOT NULL DEFAULT {default}")
     db.execute("""CREATE TABLE IF NOT EXISTS subscription_tenure (
         user_id TEXT NOT NULL, event_key TEXT NOT NULL, months INTEGER NOT NULL CHECK(months BETWEEN 1 AND 12000),
         PRIMARY KEY(user_id,event_key),
@@ -177,3 +179,17 @@ def install_subscription_reports(db):
         label TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount>0),
         months INTEGER NOT NULL CHECK(months BETWEEN 1 AND 12000),
         UNIQUE(user_id,event_key), UNIQUE(user_id,twitch_id,created))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS renewal_observations (
+        user_id TEXT NOT NULL REFERENCES subscription_checks(user_id) ON DELETE CASCADE,
+        viewer_id TEXT NOT NULL, viewer TEXT NOT NULL, months INTEGER NOT NULL,
+        prior INTEGER, observed REAL NOT NULL, source TEXT NOT NULL,
+        decision TEXT NOT NULL, PRIMARY KEY(user_id,viewer_id,months))""")
+    # Prefer a late real receipt over its manually confirmed display-only counterpart.
+    db.execute("""CREATE VIEW IF NOT EXISTS visible_subscription_credits AS
+        SELECT c.* FROM subscription_credits c WHERE c.event_key NOT LIKE 'renewal:%'
+        OR NOT EXISTS (
+            SELECT 1 FROM subscription_notices s JOIN event_receipts r USING(user_id,event_key)
+            LEFT JOIN subscription_tenure t USING(user_id,event_key)
+            WHERE s.user_id=c.user_id AND s.viewer_id=c.twitch_id
+            AND (t.months=c.months OR (t.months IS NULL AND ABS(r.created-c.created)<=86400))
+        )""")

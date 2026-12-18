@@ -65,7 +65,8 @@ def _scan(twitch, uid, stopping, size):
             if not isinstance(name, str) or not name.strip():
                 raise ListError('name')
             tier = None if row['is_gift'] or trial or viewer == uid else row['tier']
-            members[viewer] = (tier, name[:100])
+            login = row.get('user_login') or ''
+            members[viewer] = (tier, name[:100], login.lower())
         cursor = page['pagination'].get('cursor')
         if not cursor:
             if len(members) < total:

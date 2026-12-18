@@ -27,9 +27,9 @@ def report_receipts(uid, bounds, *, include_credits=True):
     if include_credits:
         sql += """ UNION ALL
             SELECT 1-2*r.id,r.event_key,r.created,'channel.subscription.message',r.amount,r.label,
-                   'Twitch subscriber report · Activity and leaderboard only. No change to squats owed.',
+                   'Verified subscription · Activity and leaderboard only. No change to squats owed.',
                    r.viewer,'1',NULL,NULL,r.twitch_id,NULL,NULL,NULL,r.months,1
-            FROM subscription_credits r WHERE r.user_id=?""" + dates
+            FROM visible_subscription_credits r WHERE r.user_id=?""" + dates
         args.extend([uid, *bounds])
     return sql, args
 
