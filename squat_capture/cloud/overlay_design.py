@@ -5,6 +5,7 @@ import re
 DEFAULT_THEME = dict(palette='classic', font='system', compact=False, mascot=True, leaders=True)
 ADVANCED = {'midnight', 'orchid', 'arcade'}
 DISPLAY = ('owed', 'today', 'progress', 'session')
+VOLUMES = ('subVolume', 'stretcherVolume')
 COLORS = ('numberColor', 'textColor', 'backgroundColor')
 
 
@@ -22,12 +23,15 @@ def free_theme(theme):
 def validate_theme(theme):
     if not isinstance(theme, dict) or not DEFAULT_THEME.keys() <= theme.keys():
         raise ValueError()
-    allowed = {*DEFAULT_THEME, *DISPLAY, *COLORS, 'layout', 'cat', 'rotate', 'peachyDaydream', 'stretcherSound'}
+    allowed = {*DEFAULT_THEME, *DISPLAY, *COLORS, *VOLUMES, 'layout', 'cat', 'rotate',
+               'peachyDaydream', 'stretcherSound', 'alertSounds'}
     if (theme.keys() - allowed
             or theme['palette'] not in ('classic','mint','peach','light','transparent','sunset',*ADVANCED)
             or theme['font'] not in ('system','mono','rounded')
             or theme.get('layout','horizontal') not in ('horizontal','vertical','compact')
             or ('layout' in theme and (theme['layout']=='compact') != theme['compact'])
+            or type(theme.get('alertSounds', True)) is not bool
+            or any(type(theme[k]) is not int or not 0 <= theme[k] <= 100 for k in VOLUMES if k in theme)
             or theme.get('stretcherSound', 'mochi') not in ('mochi', 'arcade', 'off')
             or theme.get('cat','classic') not in ('classic','lift','radio')
             or any(type(theme.get(k, True)) is not bool for k in ('compact','mascot','leaders','rotate','peachyDaydream',*DISPLAY))

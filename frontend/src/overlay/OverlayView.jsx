@@ -5,7 +5,7 @@ import {connecting} from '../resourceProvider/main.js';
 import {cloudOverlayData} from './data.js';
 import {RotatingSupporters} from './RotatingSupporters.jsx';
 import {CloudRewardMascot} from './CloudRewardMascot.jsx';
-import {alertVideo, daydreamEnabled} from './daydream.js';
+import {alertMedia, daydreamEnabled} from './daydream.js';
 import {PeachyDaydream, useDaydream} from './PeachyDaydream.jsx';
 import periodCopy from '../resourceProvider/SupporterLeaderboard.js';
 import {useOverlayRotation} from './useOverlayRotation.js';
@@ -111,7 +111,7 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
     data-compact={theme.compact} data-mascot={theme.mascot}>
     {theme.palette==='sunset' && <Sunset/>}
     {dream && <PeachyDaydream key={dream.id} event={dream}
-      videoSrc={alertVideo(dream.clip,theme.stretcherSound,embedded,dream!==subscription)}
+      media={alertMedia(dream.clip,theme,embedded,dream!==subscription)}
       onFinish={dream===subscription ? finish : state.preview.onFinish}/>}
     {theme.mascot!==false && <CloudRewardMascot cat={theme.cat}
       animation={allow ? kind : null}

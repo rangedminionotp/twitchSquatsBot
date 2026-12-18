@@ -1,6 +1,6 @@
 import {channelRewardRules, groupRewardRules} from './cloudConsoleData.js';
 import {bonusPreview} from '../../../static/cloud/rewardMath.mjs';
-import {daydreamEnabled} from '../overlay/daydream.js';
+import {daydreamEnabled, soundDefaults} from '../overlay/daydream.js';
 
 export const palettes = {
   classic:['Dark','#c5abff','#edf4f7','#0f1922'],
@@ -25,7 +25,7 @@ export function canApplyTheme(theme,pro) {
 export function editorTheme(theme,animation) {
   return {palette:'classic',font:'system',compact:false,mascot:true,leaders:true,
     layout:theme?.compact?'compact':'horizontal',cat:'classic',owed:true,today:true,
-    progress:true,session:true,stretcherSound:'mochi',rotate:theme?.rotate ?? true,peachyDaydream:daydreamEnabled(theme ?? {},animation ?? 'both'),
+    progress:true,session:true,...soundDefaults,rotate:theme?.rotate ?? true,peachyDaydream:daydreamEnabled(theme ?? {},animation ?? 'both'),
     ...theme,animation:animation ?? 'both'};
 }
 
@@ -53,7 +53,7 @@ export function designHistory(state,action) {
       return future.length ? {...state,theme:future[0],past:[...past,theme],future:future.slice(1)} : state;
     case 'edit':
       if (sameDesign(theme,action.theme)) return state;
-      return {...state,theme:action.theme,past:[...past.slice(-49),theme],future:[]};
+      return {...state,theme:action.theme,past:action.continuous ? past : [...past.slice(-49),theme],future:[]};
     case 'saved':
       return {...state,base:theme};
     case 'discard':

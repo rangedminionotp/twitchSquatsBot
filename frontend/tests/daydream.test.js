@@ -1,16 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {alertVideo, subscriptionInbox, daydreamEnabled, subClips} from '../src/overlay/daydream.js';
-import {editorTheme, simulatedOverlay, stretcherTrial} from '../src/console/overlayDesign.js';
+import {alertMedia, subscriptionInbox, daydreamEnabled, subClips} from '../src/overlay/daydream.js';
+import {editorTheme, startDesign, designHistory, simulatedOverlay, stretcherTrial} from '../src/console/overlayDesign.js';
 
-test('only Stretcher has sound, with silent dashboards and isolated manual trials',()=>{
-  assert.equal(editorTheme({}).stretcherSound,'mochi');
-  assert.equal(alertVideo('stretcher'),'/assets/stretcher-mochi.webm');
-  assert.equal(alertVideo('stretcher','arcade',true,true),'/assets/stretcher-arcade.webm');
-  assert.equal(alertVideo('stretcher','mochi',true,false),null);
-  assert.equal(alertVideo('stretcher','off'),null);
-  assert.equal(alertVideo('stretcher','unknown'),null);
-  for (const clip of Object.keys(subClips)) assert.equal(alertVideo(clip,'mochi'),null);
+test('each accepted alert uses its matching soundtrack only in the source or a manual trial',()=>{
+  const theme = editorTheme({subVolume:34,stretcherVolume:79,stretcherSound:'arcade'});
+  const muted = {src:null,volume:0};
+  for (const clip of [...Object.keys(subClips),'stretcher']) {
+    const gift = clip==='stretcher';
+    const player = {src:'/assets/'+(gift?'stretcher-arcade':clip)+'.webm',volume:gift ? .79 : .34};
+    assert.deepEqual(alertMedia(clip,theme),player);
+    assert.deepEqual(alertMedia(clip,theme,true,true),player);
+    assert.deepEqual(alertMedia(clip,theme,true,false),muted);
+    assert.deepEqual(alertMedia(clip,{...theme,alertSounds:false}),muted);
+    assert.deepEqual(alertMedia(clip,{...theme,[gift?'stretcherVolume':'subVolume']:0}),muted);
+  }
+  assert.deepEqual(alertMedia('stretcher'),{src:'/assets/stretcher-mochi.webm',volume:1});
+  assert.equal(alertMedia('extra-life',{stretcherSound:'off'}).volume,.7);
+  assert.deepEqual(alertMedia('stretcher',{stretcherSound:'off'}),muted);
+  assert.deepEqual(alertMedia('stretcher',{stretcherSound:'unknown'}),muted);
+  assert.deepEqual(alertMedia('../bad'),muted);
+});
+
+test('volume drag is one undo step and independent of the animation and sound switches',()=>{
+  const initial = startDesign(editorTheme({}));
+  const first = designHistory(initial,{type:'edit',theme:{...initial.theme,subVolume:30}});
+  const end = designHistory(first,{type:'edit',theme:{...first.theme,subVolume:20},continuous:true});
+  const undone = designHistory(end,{type:'undo'});
+  assert.deepEqual(undone.theme,initial.theme);
+  assert.deepEqual(designHistory(undone,{type:'redo'}).theme,end.theme);
+  assert.equal(daydreamEnabled({...end.theme,alertSounds:false},'both'),true);
+  assert.equal(alertMedia('stretcher',end.theme).volume,1);
 });
 
 test('daydream respects old muted themes, explicit choices and no companion',()=>{

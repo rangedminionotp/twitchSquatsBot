@@ -1,10 +1,20 @@
 export const daydreamMs = 6000;
 export const stretcherSounds = {mochi:'Mochi',arcade:'Arcade',off:'Silent'};
 
+export const soundDefaults = {alertSounds:true,subVolume:70,stretcherVolume:100,stretcherSound:'mochi'};
+
 // Only the broadcast source or a deliberately started local trial should make sound.
-export function alertVideo(clip, sound = 'mochi', embedded = false, localTrial = false) {
-  if (clip!=='stretcher' || (embedded && !localTrial)) return null;
-  return sound==='mochi' || sound==='arcade' ? `/assets/stretcher-${sound}.webm` : null;
+export function alertMedia(clip, theme = {}, embedded = false, localTrial = false) {
+  const silent = {src:null,volume:0};
+  if (theme.alertSounds===false || (embedded && !localTrial)) return silent;
+  const gift = clip==='stretcher';
+  const field = gift ? 'stretcherVolume' : 'subVolume';
+  const percent = theme[field] ?? soundDefaults[field];
+  if (!Number.isInteger(percent) || percent<=0 || percent>100) return silent;
+  const sound = theme.stretcherSound ?? soundDefaults.stretcherSound;
+  if (gift ? !['mochi','arcade'].includes(sound) : !Object.hasOwn(subClips,clip)) return silent;
+  const file = gift ? 'stretcher-'+sound : clip;
+  return {src:`/assets/${file}.webm`,volume:percent/100};
 }
 
 export const subClips = {

@@ -1411,6 +1411,24 @@ class CloudTests(unittest.TestCase):
         with patch('squat_capture.cloud.overlay_repository.time.time',return_value=time.time()+7):
             self.assertNotIn('subscriptions',json.loads(self.call(endpoint)[1]))
 
+    def test_sub_sound_assets_and_independent_volumes(self):
+        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
+        for clip in ('fry-day', 'lift-off', 'extra-life', 'peachy-daydream'):
+            status, body, headers = self.call('/assets/' + clip + '.webm')
+            self.assertEqual((status, dict(headers)['Content-Type']), (200, 'video/webm'))
+            for marker in (b'A_OPUS', b'V_VP9', b'\x53\xc0\x81\x01'):
+                self.assertIn(marker, body[:1024])
+        for enabled, sub, gift in [(True, 0, 100), (True, 100, 0), (False, 33, 45)]:
+            theme = dict(DEFAULT_THEME, alertSounds=enabled, subVolume=sub, stretcherVolume=gift)
+            self.assertEqual(self.call('/api/studio/theme', 'POST', self.a, {'theme': theme})[0], 200)
+            self.assertEqual(json.loads(self.call(endpoint)[1])['theme'], theme)
+        for key in ('subVolume', 'stretcherVolume', 'alertSounds'):
+            for value in ([1, 'off', None] if key == 'alertSounds' else [-1, 101, 0.1, True, '50', None]):
+                bad = dict(theme, **{key: value})
+                self.assertEqual(self.call('/api/studio/theme', 'POST', self.a, {'theme': bad})[0], 400)
+        self.assertEqual(json.loads(self.call(endpoint)[1])['theme'], theme)
+
     def test_stretcher_sound_assets_and_settings(self):
         from squat_capture.cloud.overlay_design import DEFAULT_THEME
         link = '/overlay/' + self.store.rotate_overlay('11')

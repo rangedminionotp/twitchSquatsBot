@@ -18,8 +18,13 @@ export function useDaydream(events, enabled) {
   return [current,finish];
 }
 
-function SoundClip({src,onFinish,onFallback}) {
+function SoundClip({src,volume,onFinish,onFallback}) {
   const ref = useRef(null);
+  // Set gain before play(), and let the mixer change it without restarting the clip.
+  useLayoutEffect(()=>{
+    ref.current.volume = volume;
+    ref.current.muted = volume===0;
+  },[volume]);
   useLayoutEffect(()=>{
     const video = ref.current;
     let cancelled = false;
@@ -39,13 +44,13 @@ function SoundClip({src,onFinish,onFallback}) {
   return <video ref={ref} src={src} playsInline aria-hidden="true" onEnded={onFinish} onError={onFallback}/>;
 }
 
-export function PeachyDaydream({event,onFinish,videoSrc}) {
+export function PeachyDaydream({event,onFinish,media}) {
   const [still,setStill] = useState(()=>matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [ready,setReady] = useState(false);
   const [failed,setFailed] = useState(false);
   const fallback = useCallback(()=>setFailed(true),[]);
   // Capture the selection once so theme refreshes cannot restart a playing alert.
-  const [source] = useState(videoSrc);
+  const [source] = useState(media.src);
   const video = !still && !failed && source;
   useEffect(()=>{
     if (video) return;
@@ -54,7 +59,7 @@ export function PeachyDaydream({event,onFinish,videoSrc}) {
     return ()=>clearTimeout(timer);
   },[ready,onFinish,video]);
   return <div className="cloud-daydream" role="status">
-    {video ? <SoundClip src={video} onFinish={onFinish} onFallback={fallback}/> :
+    {video ? <SoundClip src={video} volume={source===media.src ? media.volume : 0} onFinish={onFinish} onFallback={fallback}/> :
       <img alt="" src={still ? mascot.lift.cheer : mascot.subscription(event.clip)+'?play='+encodeURIComponent(event.id)}
       onLoad={()=>setReady(true)} onError={()=>still ? onFinish() : setStill(true)}/>}
     <div className="dream-caption">

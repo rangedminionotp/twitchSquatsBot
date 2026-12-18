@@ -358,7 +358,8 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                       '/assets/counter-retry.webp', '/assets/counter-retry.png',
                       '/assets/lift-rep.webp', '/assets/lift-complete.webp', '/assets/peachy-daydream.webp',
                       '/assets/fry-day.webp', '/assets/lift-off.webp', '/assets/extra-life.webp', '/assets/stretcher.webp',
-                      '/assets/stretcher-mochi.webm', '/assets/stretcher-arcade.webm',
+                      '/assets/fry-day.webm', '/assets/lift-off.webm', '/assets/extra-life.webm',
+                      '/assets/peachy-daydream.webm', '/assets/stretcher-mochi.webm', '/assets/stretcher-arcade.webm',
                       '/assets/lift-ready0.png', '/assets/lift-cheer0.png', '/assets/lift-blink.png',
                       '/assets/exerfries-logo.png', '/assets/exerfries-wordmark.png', '/assets/camera-feed.css'):
             name = path.removeprefix('/assets/')
