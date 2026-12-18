@@ -6,7 +6,7 @@ from collections import defaultdict
 from squat_capture.cloud.receipt_identity import viewer_reference
 from squat_capture.cloud.renewal_evidence import badge_months, subscriber_report
 from squat_capture.cloud.rep_rules import ChallengeConflict
-from squat_capture.cloud.subscription_audit import DAY, GRACE, INTERVAL, subscription_records
+from squat_capture.cloud.subscription_audit import DAY, GRACE, INTERVAL, subscription_records, subscription_status
 from squat_capture.cloud.subscription_rules import SUBSCRIPTION
 
 
@@ -100,10 +100,22 @@ class RenewalReview:
         self.store = store
 
     def register(self, actions):
+        actions.command('/api/studio/notifications', self.notifications)
         actions.command('/api/studio/renewals/import', self.report, fields=('csv',), max_body=3_000_000)
         actions.command('/api/studio/renewals/badges', self.badges, fields=('enabled',))
         actions.command('/api/studio/renewals/review', self.review,
                         fields=('viewer_ref', 'months', 'decision', 'created', 'amount'))
+
+    def notifications(self, uid):
+        """One read snapshot, without fetching avatars or recalculating the Activity totals."""
+        with self.store.connection() as db:
+            db.execute('BEGIN')
+            now = time.time()
+            status = subscription_status(db, uid, now)
+            if not status:
+                return {'subscriptions': None}
+            items = [item for item in review_status(db, uid, now)['items'] if not item['waiting']]
+            return {'subscriptions': {**status, 'renewals': items[:25], 'renewal_count': len(items)}}
 
     def badges(self, uid, enabled):
         if type(enabled) is not bool:

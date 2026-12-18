@@ -94,6 +94,7 @@ export function CloudConsole() {
         stream={snapshot.stream} load={loadRecap}/>
     </Suspense>}
     {!focused && <ConsoleTopbar page={inHistory ? 'history' : page} account={data} onNavigate={navigateFromDemo} busy={busy} base={cloudLinks.console}
+      alerts={{csrf:snapshot.csrf,listener:snapshot.event_listener,navigate}}
       sections={sections} signOut onDisconnect={() => mutate('/api/logout', {})}
       authorization={snapshot.authorization?.state ?? 'checking'} eventsAvailable={snapshot.events_available} onRetry={refresh}/>}
     <Activity mode={live ? 'visible' : 'hidden'}>

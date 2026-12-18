@@ -1,5 +1,6 @@
 import {useRef, useState} from 'react';
 import {request} from '../../../static/cloud/api.js';
+import {reviewKey} from './notifications.js';
 
 const sources = {badge:'Chat badge',csv:'Twitch report',both:'Chat badge and report'};
 
@@ -12,7 +13,7 @@ function RenewalRow({item,amount,busy,unavailable,onViewer,submit,timezone}) {
   const decide = (decision,created=null)=>submit('review',{
     viewer_ref,months,decision,created,amount:decision==='confirm' ? amount : null,
   });
-  return <div className="renewal-row">
+  return <div className="renewal-row" tabIndex={-1} data-review={reviewKey(item)}>
     <div className="subscription-flag">
       <button type="button" className="btn btn-text" onClick={()=>onViewer(item)}>{item.viewer}</button>
       <div><strong>{prior} to {months} months</strong> · {sources[item.source]}
@@ -58,6 +59,7 @@ export function RenewalReview({access,badgeStatus,review,setReview,onViewer,refr
         payload = {csv:await payload.text()};
       }
       const data = await request('/api/studio/renewals/'+action,payload,access.csrf,{timeout:20000});
+      window.dispatchEvent(new Event('exerfries:review'));
       if (data.review) setReview(data.review);
       if (data.summary) {
         const {baseline,unchanged,excluded,unmatched,pending} = data.summary;

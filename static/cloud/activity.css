@@ -208,6 +208,9 @@ button.event-action::after { content:""; position:absolute; inset:0; }
 .check-grid div:nth-child(2) strong { color:#ffcd72; }
 .activity-check p { margin:6px 0; }
 .subscription-check summary { padding-block:12px; }
+.subscription-check [data-review]:focus {
+  background:var(--selected); outline:2px solid var(--mint); outline-offset:4px; border-radius:8px;
+}
 .renewal-tools { margin-block:16px; display:grid; gap:12px; overflow-wrap:anywhere; }
 .renewal-tools strong { color:var(--text,inherit); font-weight:600; }
 .renewal-tools [role=status]:empty { display:none; }

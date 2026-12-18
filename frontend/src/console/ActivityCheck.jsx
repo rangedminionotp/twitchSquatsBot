@@ -1,5 +1,6 @@
 import {activityReason} from './activityReason.js';
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
+import {reviewKey} from './notifications.js';
 import {RenewalReview} from './RenewalReview.jsx';
 
 function stamp(seconds, timeZone) {
@@ -47,6 +48,17 @@ const issues = {
 function SubscriptionCheck({check,timezone,onViewer,renewalAccess,refresh}) {
   const {checked,failed,stale,count,findings} = check;
   const [review,setReview] = useState(check.review);
+  const panel = useRef(null);
+  useEffect(()=>{
+    const target = new URLSearchParams(location.search).get('review');
+    if (!target) return;
+    const box = panel.current;
+    box.open = true;
+    const row = Array.from(box.querySelectorAll('[data-review]')).find(el=>el.dataset.review===target);
+    const focus = row || box.querySelector('summary');
+    focus.focus({preventScroll:true});
+    focus.scrollIntoView({block:'center'});
+  },[]);
   const total = count + (review?.items.length || 0);
   const failure = {
     permission: 'Check your Twitch subscription permissions in Live events.',
@@ -59,7 +71,7 @@ function SubscriptionCheck({check,timezone,onViewer,renewalAccess,refresh}) {
   }[check.error] || 'We’ll retry automatically.';
   const status = failed ? 'Check failed' : stale ? 'Check overdue' : !checked ? 'Checking…' :
     check.waiting ? 'Waiting for notices' : '';
-  return <details className="activity-check subscription-check">
+  return <details className="activity-check subscription-check" ref={panel}>
     <summary>Twitch subscriptions <span data-alert={failed || stale || total>0}>
       {[status, total>0 && total+' to review'].filter(Boolean).join(' · ') || 'No flags'}
     </span></summary>
@@ -70,7 +82,7 @@ function SubscriptionCheck({check,timezone,onViewer,renewalAccess,refresh}) {
       access={renewalAccess} badgeStatus={check.badge_status} unavailable={!checked || failed || stale}/>}
     {count>0 && <p>Review the last 7 days against your Twitch subscriber report.
       {count>findings.length && ' Showing the latest '+findings.length+' flags.'}</p>}
-    {findings.map((item,i)=><div className="subscription-flag" key={i}>
+    {findings.map((item,i)=><div className="subscription-flag" key={i} tabIndex={-1} data-review={reviewKey(item)}>
       <button type="button" className="btn btn-text" onClick={()=>onViewer(item)}
         aria-label={'View activity for '+item.viewer}>{item.viewer}</button>
       <span>{item.reason==='tenure'

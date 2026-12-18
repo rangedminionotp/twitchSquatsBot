@@ -32,8 +32,11 @@ export function useConsoleNavigation(base, sections) {
   }, [base, sections]);
   return {page, entry, navigate: (section, state = null, search = '') => {
     const url = consoleSectionHref(section, base, search);
-    if (section === page) return;
-    history.pushState(state, '', url);
+    const review = cloud && section==='history' && search.startsWith('?review=');
+    if (section === page && !review) return;
+    if (review && url===location.pathname+location.search) history.replaceState(state,'',url);
+    else history.pushState(state, '', url);
+    if (review) setEntry(id=>id+1);
     setPage(section);
     window.scrollTo({top:0, behavior:'instant'});
   }};

@@ -1,5 +1,6 @@
 import {ChevronDown, History, Layers, Radio, Trophy} from 'lucide-react';
 import copy from '../resourceProvider/ConsoleTopbar.js';
+import {NotificationBell} from './NotificationBell.jsx';
 import {useEffect, useRef, useState} from 'react';
 import {accountSettingsHref, cloudEventLogin, cloudLinks, consoleLinks, consoleSectionHref, consoleSections, isOfflinePreview, setupEventLogin} from '../navigation.js';
 
@@ -30,7 +31,7 @@ function TwitchAvatar({src, className}) {
     hidden={state !== 'ready'} onLoad={() => setState('ready')} onError={() => setState('failed')}/>;
 }
 
-export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, onNavigate, onDisconnect, busy, base, sections = consoleSections, signOut = false, authorization, eventsAvailable, onRetry}) {
+export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, onNavigate, onDisconnect, busy, base, sections = consoleSections, signOut = false, authorization, eventsAvailable, onRetry, alerts}) {
   const primarySections = Object.entries(sections).filter(([id]) => id !== 'settings');
   const primaryPage = signOut && page === 'settings' ? 'live' : page;
   const {connected, username, avatar} = account;
@@ -82,6 +83,7 @@ export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, o
         })}
       </nav>
       <div className="header-actions">
+        {!preview && alerts?.csrf && <NotificationBell key={alerts.csrf} {...alerts} authorization={authorization}/>}
         <details className="account-dropdown" ref={menu} onKeyDown={event => { if (event.key === 'Escape' && menu.current.open) { event.preventDefault(); menu.current.open = false; toggle.current.focus(); } }}>
           <summary ref={toggle} aria-label={copy.accountMenuLabel}><span className={`connection-pill${verified ? ' online' : ''}`}>
             {connected && avatar?.startsWith('https://') && <TwitchAvatar key={avatar} className="header-twitch-avatar" src={avatar}/>}

@@ -12,6 +12,7 @@ export function CloudAccountTopbar({pageLabel, snapshot, busy, mutate, refresh})
 
   return <ConsoleTopbar page="" pageLabel={pageLabel} account={account} base={cloudLinks.console} sections={copy.sections}
     signOut busy={busy} authorization={snapshot?.authorization?.state}
+    alerts={{csrf:snapshot?.csrf,listener:snapshot?.event_listener}}
     eventsAvailable={snapshot?.events_available} onRetry={refresh}
     onDisconnect={() => mutate('/api/logout', {})}
     onNavigate={section => location.assign(consoleSectionHref(section, cloudLinks.console))}/>;
