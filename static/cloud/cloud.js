@@ -16,6 +16,7 @@ const accountPanels = Array.from(document.querySelectorAll('[data-account-panel]
   .filter(panel => showDonations || panel.dataset.accountPanel !== 'donations');
 const accountLinks = document.querySelectorAll('[data-account-nav]');
 function showAccountSection() {
+  if ($('deleteDialog').open) $('deleteDialog').close();
   const anchor = location.hash.slice(1);
   const eventDetail = anchor === 'twitch-permissions' || anchor === 'event-listener';
   const legacy = eventDetail ? 'live-events' : anchor === 'friesTitle' ? 'reward-rules' : anchor;
@@ -95,6 +96,14 @@ const showBeta = !overlay && ownerSwitch('beta','openBeta','/api/studio/open-bet
 
 function renderLiveEvents(data) {
   const view = liveEventsView(data);
+  const block = $('deleteBlock');
+  const reason = view.enabled ? block.dataset.listening :
+    data.event_listener.subscriptions?.length ? block.dataset.pending : '';
+  if (block.textContent !== reason) {
+    block.textContent = reason;
+    // A focused navigation link must never turn into a destructive action.
+    if ($('deleteDialog').open) $('deleteDialog').close();
+  }
   const labels = $('eventPermissions').dataset;
   for (const [id, scope] of Object.entries(permissions)) {
     const state = !view.scopes ? 'unknown' : view.scopes.includes(scope) ? 'granted' : 'missing';
@@ -157,6 +166,7 @@ async function refresh() {
     }
   } catch (error) {
     if (!overlay && error.status === 401) {
+      $('deleteDialog').close();
       csrf = ''; $('account').hidden = true; $('login').hidden = false;
       $('message').textContent = 'Sign in to continue. Your session may have expired or Twitch authorization may have been revoked.';
     } else {
@@ -215,10 +225,31 @@ if (!overlay) {
   });
   window.addEventListener('popstate', navigateAccount);
   window.addEventListener('hashchange', showAccountSection);
-  $('deleteAccount').onclick=async()=>{
-    if(!confirm('Permanently delete your cloud counters, queue, saved tokens and overlay links? This cannot be undone from this app.'))return;
-    try{await request('/api/account/delete',{confirm:'DELETE'});location.replace('/');}
-    catch(error){$('message').textContent=error.message;}
+  const dialog = $('deleteDialog');
+  const confirmDelete = $('confirmDelete');
+  $('deleteAccount').onclick = () => {
+    const blocked = Boolean($('deleteBlock').textContent);
+    $('reviewEvents').hidden = !blocked;
+    confirmDelete.hidden = blocked;
+    $('deleteError').hidden = true;
+    dialog.showModal();
+  };
+  $('cancelDelete').onclick = () => dialog.close();
+  dialog.oncancel = event => {
+    if (confirmDelete.disabled) event.preventDefault();
+  };
+  confirmDelete.onclick = async () => {
+    if (!dialog.open || confirmDelete.hidden || confirmDelete.disabled) return;
+    confirmDelete.disabled = $('cancelDelete').disabled = true;
+    $('deleteError').hidden = true;
+    try {
+      await request('/api/account/delete', {confirm:'DELETE'});
+      location.replace('/');
+    } catch (error) {
+      $('deleteError').textContent = error.message;
+      $('deleteError').hidden = false;
+      confirmDelete.disabled = $('cancelDelete').disabled = false;
+    }
   };
   if (showDonations) document.querySelector('[data-account-nav="donations"]').hidden = false;
   if (document.body.hasAttribute('data-legacy-rewards')) {

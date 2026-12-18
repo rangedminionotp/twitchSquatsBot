@@ -24,8 +24,7 @@ html:has(.overlay){background:transparent}
 :where(.account-page,.overlay) summary{font-weight:600}
 :where(.account-page,.overlay) .totals{display:flex;flex-wrap:wrap;gap:40px;color:#9bb0c1}
 :where(.account-page,.overlay) .totals strong{display:block;color:#edf4f7;font-size:48px;font-variant-numeric:tabular-nums}
-:where(.account-page,.overlay) #logout,:where(.account-page,.overlay) #loadRewards{background:#172532;color:#edf4f7;border-color:var(--line)}
-:where(.account-page,.overlay) #deleteAccount{background:transparent;color:#ef8b8b;border-color:#60363e}
+:where(.account-page,.overlay) #loadRewards{background:#172532;color:#edf4f7;border-color:var(--line)}
 :where(.account-page,.overlay) :focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 @media(max-width:560px){:where(.account-page,.overlay) main{margin:16px auto;padding:16px} :where(.account-page,.overlay) section{padding:16px} :where(.account-page,.overlay) h1{font-size:28px} :where(.account-page,.overlay) form button{margin-top:12px}}
 html.overlay-page { background:transparent; }
@@ -200,24 +199,24 @@ body.account-settings-shell { background:#16151a; }
 }
 
 /* Shared account panels and pixel landscape. */
-:is(#overview, #live-events) {
+:is(#overview, #live-events, #privacy) {
   --accent:var(--mint);
   background:transparent;
   container-type:inline-size;
 }
-:is(#overview, #live-events) > h1 { margin-bottom:1.25rem; }
-:is(#overview, #live-events) svg {
+:is(#overview, #live-events, #privacy) > h1 { margin-bottom:1.25rem; }
+:is(#overview, #live-events, #privacy) svg {
   width:1.125rem; height:1.125rem; flex:none;
   stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fill:none;
 }
-:is(#overview, #live-events) .account-scene {
+:is(#overview, #live-events, #privacy) .account-scene {
   position:relative; isolation:isolate; overflow:hidden;
   display:flex; align-items:center; gap:1rem;
   min-height:7rem; padding:1rem var(--gutter);
   background:color-mix(in srgb, var(--panel) 93%, var(--mint));
   border-color:color-mix(in srgb, var(--mint) 16%, var(--line));
 }
-.account-sky, .overview-lifter, .event-radio { position:absolute; pointer-events:none; image-rendering:pixelated; z-index:-1; }
+.account-sky, .overview-lifter, .event-radio, .privacy-cat { position:absolute; pointer-events:none; image-rendering:pixelated; z-index:-1; }
 .account-sky {
   inset:0 0 0 auto; height:100%; width:70%; object-fit:cover; object-position:60% 78%;
   mask-image:linear-gradient(90deg,transparent 3%,#000 72%);
@@ -302,6 +301,53 @@ body.account-settings-shell { background:#16151a; }
   .access-row { grid-template-columns:minmax(0,1fr) auto; }
   .access-row > svg { display:none; }
   .access-row label { gap:.375rem; }
+}
+
+/* Privacy */
+#privacy .account-scene { min-height:8.25rem; }
+.privacy-cat { width:19%; height:auto; max-height:95%; object-fit:contain; right:4%; }
+.privacy-intro { max-width:58%; }
+#privacy .privacy-intro p { color:var(--text); font-weight:400; margin:.5rem 0 0; }
+#privacy > .overview-heading { margin:1.5rem 0 .875rem; }
+#privacy .privacy-rows { margin:0; list-style:none; padding-block:0; }
+.privacy-rows li { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:1rem; align-items:center; padding:1rem 0; }
+.privacy-rows li + li { border-top:1px solid var(--line); }
+#privacy .privacy-rows svg {
+  width:2.5rem; height:2.5rem; padding:.625rem; border-radius:var(--radius-control);
+  color:var(--mint); background:color-mix(in srgb,currentColor 13%,transparent);
+}
+#privacy .privacy-rows li:nth-child(2):not(.privacy-delete) svg { color:var(--success); }
+#privacy .privacy-rows li:nth-child(3) svg { color:#88c6ff; }
+.privacy-rows strong { font-weight:600; }
+.privacy-rows p { margin:.25rem 0 0; }
+#privacy .ef-button {
+  display:inline-flex; align-items:center; justify-content:center; min-height:var(--control-height);
+  background:var(--panel2); border:1px solid var(--line); border-radius:var(--radius-control);
+  color:var(--text); text-decoration:none; padding:.5rem 1rem; margin:0;
+}
+#privacy .privacy-delete svg, #privacy #deleteError { color:var(--danger); }
+#privacy #deleteAccount {
+  color:var(--danger); background:transparent; border-color:color-mix(in srgb,currentColor 40%,transparent);
+}
+#privacy #confirmDelete { background:var(--danger); color:var(--on-primary); }
+#privacy #reviewEvents { background:var(--mint); color:var(--on-primary); }
+#privacy .ef-button:not(:disabled):hover { border-color:currentColor; filter:brightness(1.12); }
+#privacy #deleteAccount:hover { background:color-mix(in srgb,currentColor 10%,transparent); }
+#privacy #deleteDialog {
+  margin:auto; width:min(30rem,100% - 2rem); max-height:calc(100dvh - 2rem); color:var(--text);
+}
+#deleteDialog::backdrop { background:rgb(0 0 0 / 65%); }
+#deleteDialog p { margin:.875rem 0 0; }
+#deleteDialog #deleteWarning { color:var(--text); }
+#deleteDialog #deleteBlock { color:var(--warning); }
+.privacy-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:.75rem; margin-top:1.5rem; }
+@container (max-width:36rem) {
+  .privacy-rows li { grid-template-columns:auto minmax(0,1fr); gap:.75rem; }
+  .privacy-rows button { grid-column:2; justify-self:start; }
+  .privacy-intro { max-width:73%; }
+  #privacy .privacy-intro h2 { font-size:1.125rem; }
+  #privacy .privacy-intro p { font-size:.8125rem; }
+  .privacy-cat { right:1%; width:27%; bottom:10%; }
 }
 
 /* Live events */

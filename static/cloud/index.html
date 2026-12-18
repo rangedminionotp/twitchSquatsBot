@@ -360,10 +360,58 @@
 <h1>{{donationTitle}}</h1>
 <div id="donations"></div>
   </section>
-  <section class="account-panel" id="privacy" data-account-panel="privacy" aria-label="{{privacyTitle}}" hidden>
-<h1>{{privacyTitle}}</h1>
-<p>{{privacyDescription}}</p><button id="deleteAccount" type="button">{{deleteAccountButton}}</button>
-<button id="logout" type="button">{{signOutButton}}</button>
+  <section class="account-panel react-console" id="privacy" data-account-panel="privacy" aria-label="{{privacyNav}}" hidden>
+    <h1 class="ef-title">{{privacyNav}}</h1>
+    <div class="account-scene ef-card">
+      <canvas class="account-sky" width="1200" height="555" aria-hidden="true"></canvas>
+      <img class="privacy-cat" src="/assets/counter-paired.png" width="384" height="256" alt="">
+      <div class="privacy-intro">
+        <h2 class="ef-heading">{{cameraPrivacyTitle}}</h2>
+        <p class="ef-body">{{cameraPrivacyNote}}</p>
+      </div>
+    </div>
+
+    <h2 class="ef-heading overview-heading" id="cloudDataTitle">{{cloudDataTitle}}</h2>
+    <ul class="ef-card privacy-rows" aria-labelledby="cloudDataTitle">
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2"/></svg>
+        <div><strong>{{identityTitle}}</strong><p class="ef-caption">{{identityNote}}</p></div>
+      </li>
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>
+        <div><strong>{{activityTitle}}</strong><p class="ef-caption">{{activityNote}}</p></div>
+      </li>
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
+        <div><strong>{{connectionsTitle}}</strong><p class="ef-caption">{{connectionsNote}}</p></div>
+      </li>
+    </ul>
+
+    <h2 class="ef-heading overview-heading" id="accountActionsTitle">{{accountActionsTitle}}</h2>
+    <ul class="ef-card privacy-rows" aria-labelledby="accountActionsTitle">
+      <li>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4M10 12h11m-5-5 5 5-5 5"/></svg>
+        <div><strong>{{sessionTitle}}</strong><p class="ef-caption">{{sessionNote}}</p></div>
+        <button id="logout" class="ef-button" type="button">{{signOutButton}}</button>
+      </li>
+      <li class="privacy-delete">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M10 10v7m4-7v7"/></svg>
+        <div><strong>{{deleteTitle}}</strong><p class="ef-caption">{{deleteNote}}</p></div>
+        <button id="deleteAccount" class="ef-button" type="button" aria-haspopup="dialog">{{deleteAccountButton}}</button>
+      </li>
+    </ul>
+    <dialog id="deleteDialog" class="ef-card" aria-labelledby="deleteDialogTitle" aria-describedby="deleteWarning deleteRetention">
+      <h2 id="deleteDialogTitle" class="ef-heading">{{deleteDialogTitle}}</h2>
+      <p id="deleteWarning" class="ef-body">{{deleteWarning}}</p>
+      <p id="deleteRetention" class="ef-caption">{{deleteRetention}}</p>
+      <p id="deleteBlock" class="ef-caption" role="status" data-listening="{{deleteListening}}" data-pending="{{deletePending}}"></p>
+      <p id="deleteError" class="ef-caption" role="alert" hidden></p>
+      <div class="privacy-actions">
+        <button id="cancelDelete" type="button" class="ef-button" autofocus>{{cancelButton}}</button>
+        <a id="reviewEvents" class="ef-button" href="/dashboard/settings/live-events" hidden>{{reviewEvents}}</a>
+        <button id="confirmDelete" class="ef-button" type="button" hidden>{{deleteAccountButton}}</button>
+      </div>
+    </dialog>
   </section>
   </div>
 </div><p id="message" role="status">{{sessionPlaceholder}}</p></main></div></body></html>
