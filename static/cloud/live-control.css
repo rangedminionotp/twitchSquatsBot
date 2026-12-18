@@ -47,6 +47,11 @@
 .console-topbar[data-cloud=true] .header-actions { gap: 14px; }
 /* The account menu already has a Lucide chevron. */
 .console-topbar[data-cloud=true] .account-dropdown > summary::after { content: none; }
+.console-topbar[data-cloud=true] .account-dropdown-panel {
+  max-height: calc(100dvh - 80px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .console-topbar[data-cloud=true] .header-twitch-state {
   order: -1;
   border-right: 1px solid var(--line);
@@ -130,16 +135,50 @@
   .notification-bell { position: static; }
   .notification-panel { right: 0; width: min(360px, 100vw - 2 * max(var(--gutter),var(--console-inset))); }
 }
-@media (max-width: 490px) {
-  .console-topbar[data-cloud=true] .header-actions:has(.notification-bell) .header-twitch-state {
-    max-width: 76px; flex-wrap: wrap; justify-content: center;
+/* Keep the connection action clear of the last navigation link. */
+@media (min-width: 1280px) and (max-width: 1599px) {
+  .console-topbar[data-cloud=true] .header-twitch-state:has(.btn) {
+    flex-direction: column;
+    justify-content: center;
+  }
+}
+@media (max-width: 1023px) {
+  .console-topbar[data-cloud=true] .header-twitch-state:has(.btn) [role=status] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 520px) {
+  .console-topbar[data-cloud=true] .header-twitch-state .btn {
+    max-width: 76px;
+    min-height: var(--control-height);
+    white-space: normal;
+    text-align: center;
+    font-size: .75rem;
+    padding: 2px;
   }
   .console-topbar[data-cloud=true] .header-twitch-state [role=status] {
     width: 8px; white-space: nowrap; overflow: hidden;
   }
   .console-topbar[data-cloud=true] .header-twitch-state [role=status]::before { flex: none; }
-  .console-topbar[data-cloud=true] .header-twitch-state:has(.btn) [role=status] { display: none; }
-  .console-topbar[data-cloud=true] .header-twitch-state .btn { white-space: normal; }
+}
+@media (max-width: 460px) {
+  .console-topbar[data-cloud=true]:has(.header-twitch-state .btn) .exerfries-brand-mascot { display: none; }
+  .console-topbar[data-cloud=true]:has(.header-twitch-state .btn) .brand-wordmark { height: 24px; }
+}
+@media (max-width: 389px) {
+  .shell > .console-topbar[data-cloud=true]:has(.header-twitch-state .btn) {
+    padding-inline: 8px;
+  }
+  .console-topbar[data-cloud=true]:has(.header-twitch-state .btn) .topbar-beta {
+    font-size: 0;
+    padding: 3px;
+    gap: 0;
+  }
+  .console-topbar[data-cloud=true]:has(.header-twitch-state .btn) .topbar-beta svg { display: block; }
 }
 
 /* Live control */
@@ -413,9 +452,9 @@
   .shell > .console-topbar[data-cloud=true] { column-gap: 12px; }
 }
 @media (max-width: 1279px) {
-  .shell > .console-topbar[data-cloud=true] { grid-template-columns: 1fr auto; padding-block: 10px; row-gap: 8px; }
+  .shell > .console-topbar[data-cloud=true] { grid-template-columns: 1fr auto; padding-block: 4px 0; }
+  .console-topbar[data-cloud=true] .connection-pill { margin-block: 0; }
   .console-topbar[data-cloud=true] .sidebar { grid-column: 1/-1; grid-row: 2; }
-  .react-console .console-topbar[data-cloud=true] .nav-item[aria-current]::after { bottom: -11px; }
   .console-topbar[data-cloud=true] .sidebar-brand { width: fit-content; }
   .console-topbar[data-cloud=true] .sidebar-brand::after { display: none; }
   .console-topbar[data-cloud=true] .account-name { max-width: clamp(70px, 100vw - 740px, 200px); }
@@ -429,7 +468,7 @@
 }
 @media (max-width: 760px) {
   .console-topbar[data-cloud=true] + .react-console-mobile-nav { display: none; }
-  .shell > .console-topbar[data-cloud=true] { padding: 6px var(--gutter) 10px; }
+  .shell > .console-topbar[data-cloud=true] { padding-inline: var(--gutter); }
   .console-topbar[data-cloud=true] .sidebar { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 2px; }
   .react-console .console-topbar[data-cloud=true] .nav-item { font-size: 13px; padding: 6px 0; }
   .console-topbar[data-cloud=true] .header-actions { gap: 6px; }
@@ -438,7 +477,13 @@
 @media (max-width: 600px) {
   .topbar-beta { margin: 0; padding: .125rem .375rem; font-size: .6875rem; }
   .topbar-beta svg { display: none; }
-  .react-console .console-topbar[data-cloud=true] .nav-item { flex-direction: column; gap: 4px; font-size: clamp(10px, 3vw, 13px); }
+  .react-console .console-topbar[data-cloud=true] .nav-item {
+    flex-direction: column;
+    gap: 2px;
+    padding-block: 3px;
+    font-size: clamp(10px, 3vw, 13px);
+    line-height: 1.25;
+  }
   .console-topbar[data-cloud=true] .header-twitch-state { border: 0; padding: 0; font-size: 11px; }
   .console-topbar[data-cloud=true]:has(.brand-wordmark) > .header-actions { flex-direction: row; align-items: center; }
   .console-topbar[data-cloud=true] .connection-pill { gap: 4px; padding: 0; }
