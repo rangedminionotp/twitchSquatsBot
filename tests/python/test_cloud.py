@@ -1681,6 +1681,7 @@ class CloudTests(unittest.TestCase):
 
     def test_static_routes_are_allowlisted(self):
         for path,mime in [('/', 'text/html'),('/assets/cloud.js','text/javascript'),('/assets/cloud.css','text/css'),
+                          ('/assets/liveEvents.mjs','text/javascript'),
                           ('/assets/ranking-feeder-cat.png','image/png')]:
             status,body,headers = self.call(path)
             self.assertEqual(status,200)

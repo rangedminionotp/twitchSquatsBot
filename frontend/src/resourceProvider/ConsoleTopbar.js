@@ -1,5 +1,5 @@
 export default {
-  openBetaTitle: 'Exerfries is in Open Beta!',
+  openBetaTitle: 'Open beta',
   openBetaText: 'Enjoy all Pro features for free during the beta.',
   twitchHandle: username => `@${username}`,
   disconnectConfirmation: "Disconnect Twitch from Exerfries? Your counters and queue will be kept.",

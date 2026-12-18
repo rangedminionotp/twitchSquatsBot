@@ -1,4 +1,4 @@
-import {ChevronDown, History, Layers, Radio, Trophy} from 'lucide-react';
+import {ChevronDown, History, Layers, Radio, Sparkle, Trophy} from 'lucide-react';
 import copy from '../resourceProvider/ConsoleTopbar.js';
 import {NotificationBell} from './NotificationBell.jsx';
 import {useEffect, useRef, useState} from 'react';
@@ -72,6 +72,9 @@ export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, o
       <a className="sidebar-brand" href={consoleSectionHref('live', base)} onClick={event => follow(event, 'live')} aria-label={copy.brandLinkLabel}>
         <CatLogo cloud={signOut}/>
         <span>{signOut ? <img className="brand-wordmark" src="/assets/exerfries-wordmark.png" alt={copy.header}/> : copy.header}</span>
+        {openBeta && <small className="topbar-beta" title={copy.openBetaText}>
+          <Sparkle size={14} aria-hidden="true"/>{copy.openBetaTitle}
+        </small>}
       </a>
       <nav className="sidebar" aria-label={copy.navigationLabel}>
         {primarySections.map(([id, title]) => {
@@ -113,10 +116,6 @@ export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, o
       {primaryPage === '' && <option value="" hidden>{pageLabel}</option>}
       {(signOut ? primarySections : Object.entries(sections)).map(([id,title]) => <option key={id} value={id}>{title}</option>)}
     </select></div>
-    {openBeta && <div className="ef-beta-banner">
-      <strong><span aria-hidden="true">✦</span> {copy.openBetaTitle}</strong>
-      <span>{copy.openBetaText}</span>
-    </div>}
   </>;
 }
 

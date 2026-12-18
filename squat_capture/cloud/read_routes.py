@@ -315,7 +315,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8')
         elif path in ('/assets/camera.js', '/assets/capture-core.mjs', '/assets/pose.mjs', '/assets/camera.css',
                       '/assets/activity.css', '/assets/leaderboard.css', '/assets/wrapped.css', '/assets/exerfries.css', '/assets/live-control.css',
-                      '/assets/api.js', '/assets/legacyRewards.js', '/assets/rewardRules.css',
+                      '/assets/api.js', '/assets/liveEvents.mjs', '/assets/legacyRewards.js', '/assets/rewardRules.css',
                       '/assets/rewardRules.js', '/assets/rewardMath.mjs', '/assets/resourceProvider/rewardRules.js',
                       '/assets/donations.js', '/assets/viewer.js', '/assets/viewer-core.mjs', '/assets/viewer.css',
                       '/assets/legal.css', '/assets/wrappedSky.js'):

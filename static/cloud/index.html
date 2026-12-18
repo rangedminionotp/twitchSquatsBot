@@ -43,62 +43,162 @@
     </nav>
   </aside>
   <div class="account-content">
-  <section class="account-panel" id="overview" data-account-panel="overview" aria-label="{{overviewNav}}" hidden>
-<h1>{{overviewNav}}</h1>
-<div class="account-block account-row">
-  <div class="account-identity"><img id="settingsAvatar" alt="" referrerpolicy="no-referrer" hidden>
-    <div><strong id="settingsHandle"></strong><div class="account-muted">{{signedInLabel}}</div></div>
-  </div>
-  <a id="overviewAuthState" href="/dashboard/settings/live-events"></a>
-</div>
-<div class="account-metrics totals">
-  <div class="account-block">
-    <div class="account-row"><span>{{owedLabel}}</span><button id="adjustOwed" type="button" class="account-text-button" aria-controls="counter" aria-expanded="false">{{adjustOwedButton}}</button></div>
-    <strong id="owed">{{emptyValue}}</strong>
-    <form id="counter" hidden>
-      <label for="newOwed">{{owedFieldLabel}}</label>
-      <div class="account-controls"><input id="newOwed" type="number" min="0" max="1000000000" step="1" required>
-      <button>{{saveOwedButton}}</button><button id="cancelOwed" class="account-text-button" type="button">{{cancelButton}}</button></div>
-    </form>
-    <p id="owedStatus" role="status" data-saved="{{savedStatus}}"></p>
-  </div>
-  <div class="account-block">{{lifetimeLabel}}<strong id="lifetime">{{emptyValue}}</strong></div>
-</div>
-<p>{{accountDescription}}</p>
-<p>{{streamMetricLabel}} <strong id="streamCompleted">{{emptyValue}}</strong> · <span id="streamState">{{streamPlaceholder}}</span></p>
-<div id="betaSettings" class="account-block" hidden>
-  <div class="account-row">
-    <h2><label for="openBeta">{{betaTitle}}</label></h2>
-    <input id="openBeta" type="checkbox" role="switch" aria-describedby="betaHelp">
-  </div>
-  <p class="account-muted" id="betaHelp" data-open="{{betaOpen}}" data-paused="{{betaClosed}}"></p>
-  <p id="betaStatus" role="status" data-saved="{{savedStatus}}" data-failed="{{registrationFailed}}"></p>
-</div>
-<div id="registrationSettings" class="account-block" hidden>
-  <div class="account-row">
-    <h2><label for="publicRegistration">{{registrationTitle}}</label></h2>
-    <input id="publicRegistration" type="checkbox" role="switch" aria-describedby="registrationHelp">
-  </div>
-  <p class="account-muted" id="registrationHelp" data-open="{{registrationOpen}}" data-paused="{{registrationPaused}}"></p>
-  <p id="registrationStatus" role="status" data-saved="{{savedStatus}}" data-failed="{{registrationFailed}}"></p>
-</div>
+  <section class="account-panel react-console" id="overview" data-account-panel="overview" aria-label="{{overviewNav}}" hidden>
+    <h1 class="ef-title">{{overviewNav}}</h1>
+    <div class="account-identity account-scene ef-card">
+      <canvas class="account-sky" width="1200" height="555" aria-hidden="true"></canvas>
+      <img class="overview-lifter" src="/assets/lift-ready0.png" alt="">
+      <div class="overview-avatar">
+        <img id="settingsAvatar" alt="" referrerpolicy="no-referrer" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M5 2 2 6v13h5v4l4-4h4l7-7V2zm15 9-4 4h-4l-3 3v-3H6V4h14zm-3-5h-2v5h2zm-5 0h-2v5h2z"/></svg>
+      </div>
+      <div class="overview-user">
+        <strong class="ef-heading" id="settingsHandle"></strong>
+        <a class="ef-caption" href="/dashboard/settings/live-events">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg>
+          <span id="overviewAuthState"></span>
+        </a>
+      </div>
+    </div>
+
+    <div class="account-row overview-heading">
+      <h2 class="ef-heading">{{statsTitle}}</h2>
+      <span class="ef-caption" id="streamState" data-live="{{streamLive}}" data-offline="{{streamOffline}}"
+        data-checking="{{streamChecking}}" data-unavailable="{{streamUnavailable}}">{{streamPlaceholder}}</span>
+    </div>
+    <div class="ef-card overview-stats">
+      <div class="account-metrics">
+        <div>
+          <div class="metric-label">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M1 12h3m3 0h10m3 0h3"/><rect x="4" y="5" width="3" height="14" rx="1"/><rect x="17" y="5" width="3" height="14" rx="1"/><path d="M2 8v8m20-8v8"/></g></svg>
+            {{owedLabel}}
+          </div>
+          <div class="metric-value">
+            <strong id="owed" class="ef-stat">{{emptyValue}}</strong>
+            <button id="adjustOwed" type="button" class="ef-button" aria-controls="counter" aria-expanded="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 21 4-1 13-13a3 3 0 0 0-4-4L3 16zM14 5l5 5"/></svg>{{adjustOwedButton}}
+            </button>
+          </div>
+        </div>
+        <div>
+          <div class="metric-label">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v6a6 6 0 0 1-12 0zM6 5H2v2a5 5 0 0 0 5 5m11-7h4v2a5 5 0 0 1-5 5m-5 3v6m-5 0h10"/></svg>
+            {{lifetimeLabel}}
+          </div>
+          <div class="metric-value"><strong id="lifetime" class="ef-stat">{{emptyValue}}</strong></div>
+        </div>
+        <div>
+          <div class="metric-label">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 7-4v12l-7-4"/></svg>
+            <span id="streamMetric" data-live="{{liveMetricLabel}}" data-last="{{streamMetricLabel}}">{{streamMetricLabel}}</span>
+          </div>
+          <div class="metric-value">
+            <strong id="streamCompleted" class="ef-stat">{{emptyValue}}</strong>
+            <span id="streamUnit" class="ef-caption" hidden>{{streamCompletedLabel}}</span>
+          </div>
+        </div>
+      </div>
+      <form id="counter" hidden>
+        <label for="newOwed">{{owedFieldLabel}}</label>
+        <div class="account-controls">
+          <input id="newOwed" type="number" min="0" max="1000000000" step="1" required>
+          <button class="ef-button">{{saveOwedButton}}</button>
+          <button id="cancelOwed" class="account-text-button ef-button" type="button">{{cancelButton}}</button>
+        </div>
+      </form>
+      <p id="owedStatus" role="status" data-saved="{{savedStatus}}"></p>
+      <p class="ef-caption overview-note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 19a6 6 0 1 1 10-7h1a4 4 0 1 1 0 7z"/></svg>
+        {{accountDescription}}
+      </p>
+    </div>
+
+    <div id="platformAccess" hidden>
+      <div class="account-row overview-heading">
+        <h2 class="ef-heading">{{accessTitle}}</h2>
+        <span class="ef-caption">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg>
+          {{ownerLabel}}
+        </span>
+      </div>
+      <div class="ef-card overview-access">
+        <div id="betaSettings" class="access-row" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2 2 7 7 2-7 2-2 7-2-7-7-2 7-2zM5 16v6m-3-3h6M4 2v4M2 4h4"/></svg>
+          <div>
+            <label for="openBeta">{{betaTitle}} <span>{{betaBadge}}</span></label>
+            <p class="ef-caption" id="betaHelp" data-open="{{betaOpen}}" data-paused="{{betaClosed}}"></p>
+            <p id="betaStatus" role="status" data-saved="{{savedStatus}}" data-failed="{{registrationFailed}}"></p>
+          </div>
+          <input id="openBeta" type="checkbox" role="switch" aria-describedby="betaHelp">
+        </div>
+        <div id="registrationSettings" class="access-row" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2m3-14v6m-3-3h6"/></svg>
+          <div>
+            <label for="publicRegistration">{{registrationTitle}}</label>
+            <p class="ef-caption" id="registrationHelp" data-open="{{registrationOpen}}" data-paused="{{registrationPaused}}"></p>
+            <p id="registrationStatus" role="status" data-saved="{{savedStatus}}" data-failed="{{registrationFailed}}"></p>
+          </div>
+          <input id="publicRegistration" type="checkbox" role="switch" aria-describedby="registrationHelp">
+        </div>
+      </div>
+    </div>
   </section>
-  <section class="account-panel" id="live-events" data-account-panel="live-events" aria-label="{{eventsTitle}}" hidden>
-<h1>{{eventsTitle}}</h1>
-<div class="account-block" id="twitch-permissions" tabindex="-1">
-  <div class="account-row"><h2>{{permissionsTitle}}</h2><span id="authState" role="status"></span></div>
-  <ul class="account-permissions" id="eventPermissions" data-granted="{{permissionGranted}}" data-missing="{{permissionMissing}}" data-unknown="{{permissionUnknown}}">
-    <li>{{subscriptionPermission}} <span id="permissionSubscriptions"></span></li>
-    <li>{{bitsPermission}} <span id="permissionBits"></span></li>
-    <li>{{pointsPermission}} <span id="permissionPoints"></span></li>
-  </ul>
-  <p>{{permissionsDescription}}</p>
-  <a id="eventAuthorize" class="button" href="/auth/twitch?events=1" hidden>{{authorizeButton}}</a>
-</div>
-<div class="account-block" id="event-listener" tabindex="-1">
-  <div class="account-row"><h2>{{listeningTitle}}</h2><span id="listenerStatus" role="status">{{listenerPlaceholder}}</span></div>
-  <p>{{listenerDescription}}</p><button id="listenerToggle" type="button" disabled>{{enableListenerButton}}</button>
-</div>
+  <section class="account-panel react-console" id="live-events" data-account-panel="live-events" aria-label="{{eventsTitle}}" hidden>
+    <h1 class="ef-title">{{eventsTitle}}</h1>
+    <div class="account-scene ef-card" id="event-listener" tabindex="-1">
+      <canvas class="account-sky" width="1200" height="555" aria-hidden="true"></canvas>
+      <div class="event-radio" aria-hidden="true">
+        <img src="/assets/radio-idle.png" width="144" height="104" alt="">
+        <img class="event-waves" src="/assets/radio-connected.png" width="144" height="104" alt="">
+      </div>
+      <div class="listener-copy">
+        <div class="listener-heading">
+          <h2 class="ef-heading">{{listeningTitle}}</h2>
+          <span id="listenerStatus" role="status">{{listenerPlaceholder}}</span>
+        </div>
+        <p id="listenerHelp"></p>
+        <button id="listenerToggle" type="button" class="ef-button" data-start="{{enableListenerButton}}" data-stop="{{stopListenerButton}}" hidden disabled></button>
+        <a id="eventRules" class="ef-button" href="/dashboard/settings/rewards" hidden>{{editEventRules}}</a>
+      </div>
+    </div>
+    <div id="twitch-permissions" tabindex="-1">
+      <div class="account-row overview-heading">
+        <h2 class="ef-heading">{{permissionsTitle}}</h2>
+        <span class="ef-caption" id="permissionCount" role="status" data-count="{{permissionCount}}" data-unknown="{{permissionCountUnknown}}"></span>
+      </div>
+      <div class="ef-card permission-card">
+        <ul class="account-permissions" id="eventPermissions" data-granted="{{permissionGranted}}" data-missing="{{permissionMissing}}" data-unknown="{{permissionUnknown}}">
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3 6.4 7 1-5 5 .95 7L12 18l-6 3.4 1-7-5-5 7-1Z"/></svg>
+            {{subscriptionPermission}} <span id="permissionSubscriptions" class="ef-caption"></span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 9 4-6h12l4 6-10 12zM2 9h20M10 3 8 9l4 12 4-12-2-6"/></svg>
+            {{bitsPermission}} <span id="permissionBits" class="ef-caption"></span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v4a3 3 0 0 0 0 6v4H2v-4a3 3 0 0 0 0-6zM13 5v2m0 4v2m0 4v2"/></svg>
+            {{pointsPermission}} <span id="permissionPoints" class="ef-caption"></span>
+          </li>
+        </ul>
+        <div class="overview-note">
+          <p class="ef-caption">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 11v5m0-9v.1"/></svg>
+            {{permissionsDescription}}
+          </p>
+          <a id="eventAuthorize" class="button ef-button" href="/auth/twitch?events=1" hidden>{{authorizeButton}}</a>
+        </div>
+      </div>
+    </div>
+    <details class="ef-card listening-guide" open>
+      <summary>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 3v.1"/></svg>
+        {{howListeningWorks}}
+      </summary>
+      <p class="ef-caption"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6h4"/></svg>{{startListeningHelp}}</p>
+      <p class="ef-caption"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 9v6m4-6v6"/></svg>{{stopListeningHelp}}</p>
+      <p class="ef-caption"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3H4v18h6m-1-9h13m-5-5 5 5-5 5"/></svg>{{signOutListeningHelp}}</p>
+    </details>
   </section>
   <section class="account-panel" id="reward-rules" data-account-panel="reward-rules" aria-label="{{rulesNav}}" hidden>
   <template id="legacyRewardFields">

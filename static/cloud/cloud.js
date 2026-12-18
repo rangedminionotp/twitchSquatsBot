@@ -1,9 +1,13 @@
 import {renderDonations} from './donations.js';
 import {showDonations} from './resourceProvider/rewardRules.js';
 import {request as cloudRequest} from './api.js';
+import {drawWrappedSky} from './wrappedSky.js';
+import {liveEventsView, permissions} from './liveEvents.mjs';
 let csrf = '';
 let legacyRewards;
 let listenerEnabled = false;
+let listenerBusy = false;
+let listenerRevision = 0;
 let accountId = null;
 let ownerRevision = 0;
 const $ = id => document.getElementById(id);
@@ -43,6 +47,17 @@ function totals(user) {
   $('lifetime').textContent = user.lifetime;
 }
 function streamTotals(stream) {
+  if (!overlay) {
+    const state = $('streamState');
+    const label = $('streamMetric');
+    const known = ['live', 'offline'].includes(stream.state) && stream.stream_id != null && stream.completed != null;
+    state.dataset.state = stream.state;
+    state.textContent = state.dataset[stream.state] || state.dataset.checking;
+    label.textContent = stream.state === 'live' ? label.dataset.live : label.dataset.last;
+    $('streamCompleted').textContent = known ? stream.completed : '—';
+    $('streamUnit').hidden = !known;
+    return;
+  }
   $('streamCompleted').textContent = stream.state==='checking' || stream.state==='unavailable' ? '—' : stream.completed;
   $('streamState').textContent = {live:'Live',offline:'Offline · last stream retained',checking:'Checking Twitch stream',unavailable:'Twitch unavailable · lifetime still counts'}[stream.state] || 'Checking';
 }
@@ -78,7 +93,32 @@ function ownerSwitch(id, toggleId, path, field) {
 const showRegistration = !overlay && ownerSwitch('registration','publicRegistration','/api/registration','public_registration');
 const showBeta = !overlay && ownerSwitch('beta','openBeta','/api/studio/open-beta','open_beta');
 
+function renderLiveEvents(data) {
+  const view = liveEventsView(data);
+  const labels = $('eventPermissions').dataset;
+  for (const [id, scope] of Object.entries(permissions)) {
+    const state = !view.scopes ? 'unknown' : view.scopes.includes(scope) ? 'granted' : 'missing';
+    $(id).dataset.state = state;
+    $(id).textContent = labels[state];
+  }
+  const count = $('permissionCount');
+  count.textContent = view.count === null ? count.dataset.unknown :
+    count.dataset.count.replace('{count}', view.count).replace('{total}', Object.keys(permissions).length);
+  $('event-listener').dataset.tone = view.tone;
+  $('event-listener').dataset.enabled = String(view.enabled);
+  $('listenerStatus').textContent = view.label;
+  $('listenerHelp').textContent = view.help;
+  $('eventAuthorize').hidden = !view.authorize;
+  $('eventRules').hidden = view.action !== 'rules';
+  listenerEnabled = view.enabled;
+  const button = $('listenerToggle');
+  button.hidden = !['start', 'stop'].includes(view.action);
+  button.disabled = button.hidden || listenerBusy;
+  button.textContent = view.enabled ? button.dataset.stop : button.dataset.start;
+}
+
 async function refresh() {
+  const requestedRevision = listenerRevision;
   try {
     if (overlay) {
       const data=await request('/api' + location.pathname);
@@ -93,6 +133,7 @@ async function refresh() {
       if (revision === ownerRevision) {
         showRegistration(data.public_registration);
         showBeta(data.can_manage_beta ? data.plan.open_beta : undefined);
+        $('platformAccess').hidden = $('betaSettings').hidden && $('registrationSettings').hidden;
       }
       $('login').hidden = true; $('account').hidden = false;
       if (firstLoad) showAccountSection();
@@ -101,8 +142,8 @@ async function refresh() {
       if (showDonations) renderDonations(data, request);
       legacyRewards?.update(data);
       const authLabels = {connected:'Twitch authorization verified',checking:'Checking Twitch authorization',temporarily_unavailable:'Twitch verification unavailable · retrying',reconnect_required:'Reconnect Twitch'};
-      $('authState').textContent = authLabels[data.authorization.state] || 'Authorization status unknown';
-      $('overviewAuthState').textContent = $('authState').textContent;
+      $('overviewAuthState').textContent = authLabels[data.authorization.state] || 'Authorization status unknown';
+      $('overviewAuthState').parentElement.dataset.verified = String(data.authorization.state === 'connected');
       $('settingsHandle').textContent = '@' + data.user.login;
       const avatar = $('settingsAvatar');
       if (data.user.avatar_url?.startsWith('https://') && avatar.getAttribute('src') !== data.user.avatar_url) {
@@ -111,29 +152,29 @@ async function refresh() {
         avatar.hidden = true;
         avatar.removeAttribute('src');
       }
-      const labels = $('eventPermissions').dataset;
-      for (const [id, scope] of [['permissionSubscriptions','channel:read:subscriptions'],
-        ['permissionBits','bits:read'], ['permissionPoints','channel:read:redemptions']]) {
-        $(id).textContent = !data.event_permissions || data.authorization.state === 'reconnect_required'
-          ? labels.unknown : data.event_permissions.includes(scope) ? labels.granted : labels.missing;
-      }
+      if (requestedRevision === listenerRevision) renderLiveEvents(data);
       $('message').textContent = '';
-      listenerEnabled = !!data.event_listener.enabled;
-      const listenerLabels = {disabled:'Listening off',stopping:'Stopping subscriptions',sync_pending:'Waiting to sync',listening:'Twitch events listening',missing_permission:'Authorize event permissions, then wait for sync',reconnect_required:'Reconnect Twitch',authorization_unavailable:'Checking authorization · retrying',service_unavailable:'Twitch unavailable · retrying',subscription_conflict:'Subscription conflict · needs operator review',rate_limited:'Twitch rate limit · retrying',no_rules:'Select at least one trigger rule',pending_or_attention:'Waiting for Twitch verification · if persistent, stop and re-enable listening',subscription_revoked:'Subscription revoked · review Twitch permissions'};
-      $('listenerStatus').textContent = data.events_available ? (listenerLabels[data.event_listener.message] || 'Checking listener') : 'Live events are not enabled on this server.';
-      $('eventAuthorize').hidden = !data.events_available;
-      $('listenerToggle').disabled = !listenerEnabled && (!data.events_available ||
-        !data.event_permissions?.length || data.authorization.state === 'reconnect_required');
-      $('listenerToggle').textContent = listenerEnabled ? 'Stop listening' : 'Enable listening';
     }
   } catch (error) {
     if (!overlay && error.status === 401) {
       csrf = ''; $('account').hidden = true; $('login').hidden = false;
       $('message').textContent = 'Sign in to continue. Your session may have expired or Twitch authorization may have been revoked.';
-    } else $('message').textContent = error.message + ' · displayed values may be outdated';
+    } else {
+      $('message').textContent = error.message + ' · displayed values may be outdated';
+      if (!overlay && requestedRevision === listenerRevision) {
+        $('event-listener').dataset.tone = 'attention';
+        $('listenerStatus').textContent = 'Checking';
+        $('listenerHelp').textContent = 'Couldn’t refresh the listening status. Retrying shortly.';
+        if (!listenerEnabled) $('listenerToggle').hidden = true;
+      }
+    }
   }
 }
 if (!overlay) {
+  for (const canvas of document.querySelectorAll('.account-sky')) {
+    const sky = canvas.getContext('2d');
+    if (sky) drawWrappedSky(sky);
+  }
   $('authorizationCancelled').hidden = new URLSearchParams(location.search).get('authorization') !== 'cancelled';
   $('settingsAvatar').onload = () => { $('settingsAvatar').hidden = false; };
   $('settingsAvatar').onerror = () => { $('settingsAvatar').hidden = true; };
@@ -185,9 +226,24 @@ if (!overlay) {
     legacyRewards = mountLegacyRewards(request, refresh);
   }
   $('listenerToggle').onclick = async () => {
+    listenerBusy = true;
     $('listenerToggle').disabled = true;
-    try { await request('/api/listener', {enabled:!listenerEnabled}); await refresh(); }
-    catch (error) { $('listenerStatus').textContent = error.message; $('listenerToggle').disabled = false; }
+    try {
+      const {listener} = await request('/api/listener', {enabled:!listenerEnabled});
+      listenerRevision++;
+      listenerEnabled = Boolean(listener.enabled);
+      $('listenerToggle').hidden = !listenerEnabled;
+      $('listenerToggle').textContent = $('listenerToggle').dataset.stop;
+      $('event-listener').dataset.tone = 'attention';
+      $('listenerStatus').textContent = 'Checking';
+      $('listenerHelp').textContent = '';
+      await refresh();
+    } catch (error) {
+      $('listenerHelp').textContent = error.message;
+    } finally {
+      listenerBusy = false;
+      $('listenerToggle').disabled = $('listenerToggle').hidden;
+    }
   };
   function showAdjustment(editing) {
     $('counter').hidden = !editing;
