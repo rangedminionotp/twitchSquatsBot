@@ -88,6 +88,110 @@ class CloudTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_download_budget(self):
+        from squat_capture.cloud.download_budget import DownloadBudget
+        from concurrent.futures import ThreadPoolExecutor
+        from sqlite3 import OperationalError
+
+        handler = self.server.RequestHandlerClass
+        budget = handler.download_budget
+        url = '/assets/fry-day.webm'
+        status, body, headers = self.call(url)
+        self.assertEqual(status, 200)
+        self.assertFalse(Path(budget.path).exists())
+        with self.assertRaises(ValueError):
+            replace(self.settings, public_download_mb=-1)
+        handler.download_budget = DownloadBudget(self.settings.database, 1)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            codes = list(pool.map(lambda _: self.call(url)[0], range(4)))
+        self.assertEqual(codes.count(200), 1_000_000 // len(body))
+        self.assertEqual(set(codes), {200, 429})
+        handler.download_budget = DownloadBudget(self.settings.database, 1)
+        status, raw, blocked = self.call(url + '?cache=2')
+        self.assertEqual((status, raw), (429, b''))
+        self.assertGreater(int(dict(blocked)['Retry-After']), 0)
+        self.assertEqual(dict(blocked)['Cache-Control'], 'no-store')
+        self.assertEqual(self.call(url, headers={'If-None-Match':dict(headers)['ETag']})[0], 304)
+        self.assertEqual(self.call('/api/me', token=self.a)[0], 200)
+        self.assertEqual(self.call('/assets/cloud.css')[0], 200)
+        self.assertEqual(self.call('/health')[0], 200)
+        with patch.object(handler.download_budget, 'reserve', side_effect=OperationalError()):
+            self.assertEqual(self.call(url)[0], 503)
+        budget = handler.download_budget
+        december = datetime(2020, 12, 31, 23, 59, 59, tzinfo=timezone.utc)
+        self.assertEqual(budget.reserve(1_000_000, december), 0)
+        self.assertEqual(budget.reserve(1, december), 1)
+        self.assertEqual(budget.reserve(1, datetime(2021, 1, 1, tzinfo=timezone.utc)), 0)
+
+    def test_download_budget_compressed_size(self):
+        from squat_capture.cloud.download_budget import DownloadBudget
+        from squat_capture.cloud.transfer import asset_response
+        asset = Path(self.directory.name) / 'camera.wasm'
+        asset.write_bytes(b'A' * 1_200_000)
+        budget = DownloadBudget(self.settings.database, 1)
+        request = Mock(headers={'Accept-Encoding':'gzip'}, download_budget=budget)
+        asset_response(request, asset, 'application/wasm')
+        status, body, _ = request.reply.call_args.args
+        self.assertEqual(status, 200)
+        self.assertLess(len(body), 1_000_000)
+        self.assertEqual(budget.reserve(1_000_000 - len(body)), 0)
+        self.assertGreater(budget.reserve(1), 0)
+        self.assertFalse(budget.protects('text/javascript', 1_200_000))
+        self.assertFalse(budget.protects('image/webp', 128 * 1024 - 1))
+
+    def test_console_health_and_recap(self):
+        path = '/api/me?console=1'
+        def snapshot(checked, state='connected'):
+            with patch.object(self.store, 'auth_health', return_value={'checked':checked, 'state':state}), \
+                 patch.object(self.store, 'stream_summary',
+                              return_value={'state':'offline', 'ended':1000, 'checked':checked}):
+                status, body, headers = self.call(path, token=self.a)
+                self.assertEqual(status, 200)
+                return dict(headers)['ETag'], json.loads(body)['stream']
+        tag, stream = snapshot(1901)
+        self.assertNotIn('checked', stream)
+        self.assertEqual(tag, snapshot(1902)[0])
+        self.assertNotEqual(tag, snapshot(1902, 'checking')[0])
+        self.assertEqual(snapshot(1900)[1]['checked'], 1900)
+
+    def test_console_events(self):
+        events = '/api/me/events?overlay=1'
+        path = '/api/me?console=1&overlay=1'
+        self.assertEqual(self.call(events)[0], 401)
+        self.assertEqual(self.call(events, token=self.a)[0], 406)
+        self.assertEqual(self.call(events, token=self.a, headers={'Origin':'https://example.org'})[0], 403)
+        streams = self.store.console_updates
+        with streams.subscribe('11'), streams.subscribe('11'):
+            self.assertEqual(self.call(events, token=self.a, headers={'Accept':'text/event-stream'})[0], 503)
+        headers = {'Host':urlsplit(self.settings.origin).netloc, 'Accept':'text/event-stream',
+                   'Cookie':'sc_session=' + self.a}
+        with closing(http.client.HTTPConnection(*self.server.server_address, timeout=6)) as conn:
+            conn.request('GET', events, headers=headers)
+            response = conn.getresponse()
+            self.assertEqual(response.status, 200)
+            def packet():
+                line = response.readline()
+                self.assertEqual(response.readline(), b'\n')
+                return line.strip()
+            def expected():
+                status, raw, meta = self.call(path, token=self.a)
+                self.assertEqual(status, 200)
+                self.assertNotIn('checked', json.loads(raw)['authorization'])
+                return b'data: ' + dict(meta)['ETag'].encode()
+            first = packet()
+            self.assertEqual(first, expected())
+            self.assertIn('checked', json.loads(self.call('/api/me', token=self.a)[1])['authorization'])
+            self.store.console_updates.notify('11')
+            self.assertEqual(packet(), b'data: .')
+            self.store.set_owed('11', 17)
+            second = packet()
+            self.assertNotEqual(second, first)
+            self.assertEqual(second, expected())
+            self.store.logout(self.a)
+            self.store.console_updates.notify('11')
+            self.assertEqual(response.readline(), b'event: invalid\n')
+            self.assertEqual(response.read(), b'data: 1\n\n')
+
     def test_public_assets_compress_and_revalidate(self):
         import gzip
         path = '/assets/cloud.css'
@@ -1831,6 +1935,7 @@ class CloudTests(unittest.TestCase):
         viewer_token = raw_session.split(';',1)[0].split('=',1)[1]
         self.assertEqual(self.store.session(viewer_token)['role'],'viewer')
         self.assertEqual(self.call('/api/me',token=viewer_token)[0],403)
+        self.assertEqual(self.call('/api/me/events', token=viewer_token)[0], 403)
         self.assertEqual(self.call('/api/owed','POST',viewer_token,{'owed':10})[0],403)
         self.assertEqual(self.call('/camera',token=viewer_token)[0],303)
 

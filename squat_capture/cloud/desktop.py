@@ -203,6 +203,7 @@ class Desktop:
                 reply = {'ticket':nonce,'status':'Live sync'}
         if ticket:
             self.store.overlay_updates.notify(uid)
+            self.store.console_updates.notify(uid)
         return reply
 
     def receive(self, handler, limiter):

@@ -18,6 +18,36 @@ If Twitch rejects the reward list, check the broadcaster's Affiliate or Partner
 status and Channel Points settings. An empty list means the channel should
 create a custom reward first. Never paste tokens into logs or support requests.
 
+## Optional public download budget
+
+Leave `CLOUD_PUBLIC_DOWNLOAD_MB` unset or set it to `0` to disable this guard
+(the default). To allocate 1 GB to large public downloads, set
+`CLOUD_PUBLIC_DOWNLOAD_MB=1000` on the web service and restart it. Choose a
+budget below the remaining workspace allowance. Activation does not import
+past traffic from Render.
+
+- All visitors share one quota for public images, audio, videos, fonts and
+  camera WASM of at least 128 KiB on disk. A new camera session or an uncached
+  animation may fail to load after the limit. HTML, JS, CSS, small assets,
+  signed-in Windows downloads, APIs, Twitch callbacks and event streams remain
+  available.
+- The origin reserves the compressed response body size when gzip is used and
+  the original size otherwise. A 304 costs nothing here. A disconnected client
+  still consumes the reservation. A request that won't fit gets an empty 429
+  with Retry-After until the next UTC month. Smaller files can still fit.
+- The per-month byte counts persist next to the cloud database in
+  `<CLOUD_DATABASE>.downloads.sqlite3`. A restart or a changed limit keeps the
+  current month's count. When disabled no reservations are made. If the ledger
+  is inaccessible the guarded requests return 503.
+- This is only a download budget. It excludes response headers, unguarded
+  traffic and other workspace services. Monitor actual outbound usage in the
+  Render dashboard. It cannot guarantee a bill limit or prevent DDoS.
+
+Visible Live control and Overlay Studio tabs use authenticated change notices.
+A separate pool allows six console streams, up to two per account. Hidden tabs
+disconnect. Additional tabs or failed streams fall back to conditional reads
+every 2.5 seconds. The read-only Overlay has its own pool.
+
 ## Alternative invite-only cloud beta
 
 No infrastructure has been created. This is a template, not a verified production

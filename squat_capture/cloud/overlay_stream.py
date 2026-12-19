@@ -2,6 +2,8 @@
 import json
 import time
 
+from squat_capture.cloud.transfer import start_events
+
 
 class OverlayReader:
     def __init__(self, store, previews, *, access):
@@ -33,14 +35,7 @@ class OverlayReader:
         request.reply(404, {'error': 'Overlay link invalid or reset'})
 
     def stream(self, request, token, changed, heartbeat=False):
-        request.send_response(200)
-        request.send_header('Content-Type', 'text/event-stream')
-        request.send_header('Cache-Control', 'no-store, no-transform')
-        request.send_header('X-Accel-Buffering', 'no')
-        request.send_header('Referrer-Policy', 'no-referrer')
-        request.send_header('X-Content-Type-Options', 'nosniff')
-        request.send_header('Connection', 'close')
-        request.end_headers()
+        start_events(request)
         previous = None
         while True:
             # Subscribe before reading. A concurrent commit during the read

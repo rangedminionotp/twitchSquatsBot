@@ -7,6 +7,7 @@ import re
 
 from squat_capture.cloud.http_safety import RateLimiter
 from squat_capture.cloud.transfer import asset_response
+from squat_capture.cloud.console_stream import console_snapshot, serve_console
 from squat_capture.cloud.leaderboard import leaderboard
 from squat_capture.cloud.dashboard_paths import CONSOLE_PATHS, DASHBOARD_PATHS
 from squat_capture.cloud.community import CommunityConflict
@@ -79,6 +80,49 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             page = page.replace('class="session-notice" role="status" hidden', 'class="session-notice" role="status"')
         headers = [handler.cookie_header(session_cookie, '', 0)] if expired and session_token else ()
         handler.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8', headers=headers, landing_page=True)
+
+    def account(session, include_overlay):
+        try:
+            _, credentials = store.credential_snapshot(session['user_id'])
+            scopes = credentials.get('scopes')
+        except ValueError:
+            scopes = None
+        link = store.overlay_link(session['user_id'], settings.origin)
+        reward_snapshot = rewards.read(session['user_id'])
+        rules = reward_snapshot['rules']
+        interactions = store.interactions.snapshot(session['user_id'])
+        kinds = desired(rules, any(item['reward_id'] for item in interactions['types']))
+        design = studio.public(session['user_id'])
+        preview = {}
+        if not link['url'] and include_overlay:
+            preview['overlay_preview'] = store.broadcaster_overlay(session['user_id'], access=studio.access)
+        return {'user': store.profile(session['user_id'], include_completion=True), 'csrf': session['csrf'],
+                **registration.controls(session['user_id']),
+                'event_permissions': None if scopes is None else sorted(set(scopes) & set(SCOPES.values())),
+                'required_event_permissions': sorted({SCOPES[kind] for kind in kinds}),
+                'authorization': store.auth_health(session['user_id']),
+                'onboarding_pending': store.onboarding_pending(session['user_id']),
+                'overlay_link': link, **preview,
+                'overlay_animation': store.overlay_animation(session['user_id']),
+                'camera_feed_url': camera_feed.link(session['user_id']),
+                'camera_publishing': camera_feed.publishing(session['user_id']),
+                'desktop': desktop.public(session['user_id']),
+                'studio': {**store.guide_state(session['user_id']), **design},
+                'plan': {'pro': design['pro'], 'open_beta': design['open_beta']},
+                'can_manage_beta': studio.access.is_owner(session['user_id']),
+                'badges_authorized': 'user:read:chat' in (scopes or []),
+                **reward_snapshot, 'queue': store.queue(session['user_id']),
+                'stage': 'event-subscription-lifecycle', 'event_listener': store.listener(session['user_id']),
+                'events_available': settings.events_for(session['user_id']),
+                'challenge': challenges.state(session['user_id']),
+                'interactions': interactions,
+                'challenge_templates': {key: template.public() for key, template in CHALLENGE_TEMPLATES.items()},
+                'can_edit_set_target': True,
+                'daily_reps': challenges.daily.state(session['user_id']),
+                'stream': store.stream_summary(session['user_id']),
+                'streamlabs_connect_available': streamlabs.available,
+                'donation_status': donation_workers.status(session['user_id']) if donation_workers else {},
+                'capture': 'browser_preview'}
 
     def dispatch(self, parsed, session_cookie, state_cookie):
         path = parsed.path
@@ -169,7 +213,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             store.logout(self.cookie(session_cookie))
             self.redirect(destination,
                           [clear, self.cookie_header(session_cookie, token, SESSION_SECONDS)])
-        elif path == '/api/me':
+        elif path in ('/api/me', '/api/me/events'):
             session = store.session(self.cookie(session_cookie))
             if not session:
                 self.reply(401, {'error': 'Login required'})
@@ -177,47 +221,17 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             if session['role'] != 'admin':
                 self.reply(403, {'error': 'Broadcaster access required'})
                 return
-            try:
-                _, credentials = store.credential_snapshot(session['user_id'])
-                scopes = credentials.get('scopes')
-            except ValueError:
-                scopes = None
-            link = store.overlay_link(session['user_id'], settings.origin)
-            reward_snapshot = rewards.read(session['user_id'])
-            rules = reward_snapshot['rules']
-            interactions = store.interactions.snapshot(session['user_id'])
-            kinds = desired(rules, any(item['reward_id'] for item in interactions['types']))
-            design = studio.public(session['user_id'])
-            preview = {}
-            if not link['url'] and parse_qs(parsed.query).get('overlay') == ['1']:
-                preview['overlay_preview'] = store.broadcaster_overlay(session['user_id'], access=studio.access)
-            self.reply(200, {'user': store.profile(session['user_id'], include_completion=True), 'csrf': session['csrf'],
-                             **registration.controls(session['user_id']),
-                             'event_permissions': None if scopes is None else sorted(set(scopes) & set(SCOPES.values())),
-                             'required_event_permissions': sorted({SCOPES[kind] for kind in kinds}),
-                             'authorization': store.auth_health(session['user_id']),
-                             'onboarding_pending': store.onboarding_pending(session['user_id']),
-                             'overlay_link': link, **preview,
-                             'overlay_animation': store.overlay_animation(session['user_id']),
-                             'camera_feed_url': camera_feed.link(session['user_id']),
-                             'camera_publishing': camera_feed.publishing(session['user_id']),
-                             'desktop': desktop.public(session['user_id']),
-                             'studio': {**store.guide_state(session['user_id']), **design},
-                             'plan': {'pro': design['pro'], 'open_beta': design['open_beta']},
-                             'can_manage_beta': studio.access.is_owner(session['user_id']),
-                             'badges_authorized': 'user:read:chat' in (scopes or []),
-                             **reward_snapshot, 'queue': store.queue(session['user_id']),
-                             'stage': 'event-subscription-lifecycle', 'event_listener': store.listener(session['user_id']),
-                             'events_available': settings.events_for(session['user_id']),
-                             'challenge': challenges.state(session['user_id']),
-                             'interactions': interactions,
-                             'challenge_templates': {key: template.public() for key, template in CHALLENGE_TEMPLATES.items()},
-                             'can_edit_set_target': True,
-                             'daily_reps': challenges.daily.state(session['user_id']),
-                             'stream': store.stream_summary(session['user_id']),
-                             'streamlabs_connect_available': streamlabs.available,
-                             'donation_status': donation_workers.status(session['user_id']) if donation_workers else {},
-                             'capture': 'browser_preview'}, snapshot=True)
+            query = parse_qs(parsed.query)
+            include_overlay = query.get('overlay') == ['1']
+            if path == '/api/me/events':
+                if self.headers.get('Origin', settings.origin) != settings.origin:
+                    return self.reply(403)
+                return serve_console(self, store, session, self.cookie(session_cookie),
+                                     lambda: console_snapshot(account(session, include_overlay)))
+            data = account(session, include_overlay)
+            if query.get('console') == ['1']:
+                console_snapshot(data)
+            self.reply(200, data, snapshot=True)
         elif path == '/downloads/Exerfries-Windows.zip':
             session = store.session(self.cookie(session_cookie))
             if not session or session['role'] != 'admin':

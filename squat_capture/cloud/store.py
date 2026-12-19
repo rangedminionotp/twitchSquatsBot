@@ -22,6 +22,7 @@ class Store:
 
     def __init__(self, path, encryption_key):
         self.overlay_updates = OverlayUpdates()
+        self.console_updates = OverlayUpdates(capacity=6, per_owner=2)
         self.cipher = Fernet(encryption_key)
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -45,6 +46,7 @@ class Store:
             # Only wake readers after a successful commit, never on an exception.
             if notify_uid and db.total_changes:
                 self.overlay_updates.notify(notify_uid)
+                self.console_updates.notify(notify_uid)
         finally:
             db.close()
 

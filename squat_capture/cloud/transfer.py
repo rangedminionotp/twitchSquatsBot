@@ -1,7 +1,24 @@
 """HTTP transfer policy for allowlisted public files and private snapshots."""
 import gzip
 import hashlib
+import json
+import sqlite3
 from functools import lru_cache
+
+
+def start_events(request):
+    request.send_response(200)
+    request.send_header('Content-Type', 'text/event-stream')
+    request.send_header('Cache-Control', 'no-store, no-transform')
+    request.send_header('X-Accel-Buffering', 'no')
+    request.send_header('Referrer-Policy', 'no-referrer')
+    request.send_header('X-Content-Type-Options', 'nosniff')
+    request.send_header('Connection', 'close')
+    request.end_headers()
+
+
+def json_bytes(body):
+    return json.dumps(body, separators=(',', ':')).encode()
 
 
 def validator(body):
@@ -55,4 +72,12 @@ def asset_response(request, path, mime, *, immutable=False):
     if encoded and accepts_gzip(request.headers):
         headers.append(('Content-Encoding', 'gzip'))
         raw = encoded
+    budget = request.download_budget
+    if budget.protects(mime, stat.st_size):
+        try:
+            retry = budget.reserve(len(raw))
+        except sqlite3.Error:
+            return request.reply(503, headers=[('Retry-After', '60')])
+        if retry:
+            return request.reply(429, headers=[('Retry-After', str(retry))])
     return request.reply(200, raw, mime, headers=headers, cache=policy)

@@ -23,6 +23,7 @@ class Settings:
     streamlabs_client_id: str = ''
     streamlabs_client_secret: str = field(default='', repr=False)
     open_beta: bool = False
+    public_download_mb: int = 0
 
     @property
     def events_available(self):
@@ -32,6 +33,8 @@ class Settings:
         return self.enable_events or (self.local_eventsub and uid == self.community_owner_id)
 
     def __post_init__(self):
+        if not 0 <= self.public_download_mb <= (2**63 - 1) // 1_000_000:
+            raise ValueError('CLOUD_PUBLIC_DOWNLOAD_MB must be a non-negative monthly budget')
         url = urlsplit(self.origin)
         if not url.hostname or url.username or url.password or url.path or url.query or url.fragment:
             raise ValueError('CLOUD_ORIGIN must be an origin without a trailing slash or path')
@@ -71,4 +74,5 @@ class Settings:
                    os.environ.get('CLOUD_PUBLIC_REGISTRATION') == '1',
                    streamlabs_client_id=os.environ.get('CLOUD_STREAMLABS_CLIENT_ID', '').strip(),
                    streamlabs_client_secret=os.environ.get('CLOUD_STREAMLABS_CLIENT_SECRET', '').strip(),
-                   open_beta=os.environ.get('CLOUD_OPEN_BETA') == '1')
+                   open_beta=os.environ.get('CLOUD_OPEN_BETA') == '1',
+                   public_download_mb=int(os.environ.get('CLOUD_PUBLIC_DOWNLOAD_MB', '0')))

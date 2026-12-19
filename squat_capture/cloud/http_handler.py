@@ -6,8 +6,9 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlsplit
 
 from squat_capture.cloud.dashboard_paths import CONSOLE_PATHS, DASHBOARD_PATHS
+from squat_capture.cloud.download_budget import DownloadBudget
 from squat_capture.cloud.http_safety import RateLimiter
-from squat_capture.cloud.transfer import matches, validator
+from squat_capture.cloud.transfer import json_bytes, matches, validator
 
 
 def build_handler(settings, session_lookup, get_routes, actions, eventsub, action_error, camera_feed=None, desktop=None):
@@ -16,6 +17,8 @@ def build_handler(settings, session_lookup, get_routes, actions, eventsub, actio
     state_cookie = 'sc_oauth' if settings.development else '__Host-sc_oauth'
 
     class Handler(BaseHTTPRequestHandler):
+        download_budget = DownloadBudget(settings.database, settings.public_download_mb)
+
         def setup(self):
             super().setup()
             self.connection.settimeout(10)
@@ -38,7 +41,7 @@ def build_handler(settings, session_lookup, get_routes, actions, eventsub, actio
 
         def reply(self, status, body=b'', mime='application/json', headers=(), *, landing_page=False, cache='no-store', snapshot=False):
             if isinstance(body, dict):
-                body = json.dumps(body, separators=(',', ':')).encode()
+                body = json_bytes(body)
             # The caller has already checked the session / link and filters.
             # A validator lets a polling tab reuse its own in-memory copy only.
             if snapshot and status == 200 and self.command == 'GET':

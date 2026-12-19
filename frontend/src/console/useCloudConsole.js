@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {request, isTransientFailure} from '../../../static/cloud/api.js';
+import {consoleFeed} from './consoleFeed.js';
 import labels from '../../../static/cloud/resourceProvider/rewardRules.js';
 
 export function useCloudConsole(includeOverlay = false, settings) {
@@ -16,7 +17,7 @@ export function useCloudConsole(includeOverlay = false, settings) {
     const version = ++revision.current;
     try {
       const slot = {...lastRead.current};
-      const next = await request(includeOverlay ? '/api/me?overlay=1' : '/api/me', null, null, {snapshot:slot});
+      const next = await request(includeOverlay ? '/api/me?console=1&overlay=1' : '/api/me?console=1', null, null, {snapshot:slot});
       if (version !== revision.current) return;
       if (identity.current && identity.current !== next.user.id) { location.reload(); return; }
       identity.current = next.user.id;
@@ -35,19 +36,13 @@ export function useCloudConsole(includeOverlay = false, settings) {
 
   useEffect(() => {
     if (settings) return settings.subscribe(setSnapshot);
-    let reading = false;
-    async function poll() {
-      if (document.hidden || pending.current || reading) return;
-      reading = true;
-      try { await refresh(); }
-      finally { reading = false; }
-    }
-    void poll();
-    const interval = setInterval(poll, 2500);
-    document.addEventListener('visibilitychange', poll);
+    const stop = consoleFeed({
+      url:includeOverlay ? '/api/me/events?overlay=1' : '/api/me/events',
+      refresh, tag:() => lastRead.current.tag, busy:() => pending.current,
+      heartbeat:() => setSnapshot(current => current && {...current}),
+    });
     return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', poll);
+      stop();
       revision.current++;
     };
   }, [includeOverlay, settings]);
