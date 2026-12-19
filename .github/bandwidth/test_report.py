@@ -28,6 +28,14 @@ class ReportTest(unittest.TestCase):
         for expected in ('47/48', '3.00 MB/', '数据不完整', '服务当前已暂停'):
             self.assertIn(expected, text)
         self.assertNotIn('还剩', text)
+        self.assertIn('余量上限', text)
+
+    def test_no_rate_division_at_zero_or_before_first_monthly_sample(self):
+        for p in self.points:
+            p['value'] = 0
+        self.assertIn('0.00 MB/', report.report(self.rows, self.clock, False))
+        self.assertIn('本月还没有', report.report(
+            self.rows, report.parse('2026-12-01T01:10:00Z'), False))
 
     def test_reject_bad_series(self):
         for row in (dict(self.total, unit='bytes'), dict(self.total, values=[]),

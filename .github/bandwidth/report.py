@@ -68,17 +68,23 @@ def report(rows, clock, paused):
     next_month = (first + timedelta(days=32)).replace(day=1)
     month = [v for t, v in samples.items() if first < t <= end]
     used = math.fsum(month)
-    if end > first and len(month) == (end - first) // HOUR:
-        lines.append(f'本月截至统计时点约 **{used / 1024:.3f} GB**，'
-                     f'按此均速月底约 **{(used + rate * ((next_month - end) / HOUR)) / 1024:.3f} GB**。')
+    if end > first:
+        complete = len(month) == (end - first) // HOUR
+        if not complete:
+            lines.append('月度数据不完整，以下为乐观估算，请核对工作区账单。')
+        projected = used + rate * ((next_month - end) / HOUR)
+        qualifier = '约' if complete else '至少'
+        lines.append(f'本月截至统计时点{qualifier} **{used / 1024:.3f} GB**，'
+                     f'按此均速月底{qualifier} **{projected / 1024:.3f} GB**。')
         for label, limit in [('95% 保护线（4.75 GB）', CUTOFF), ('5 GB 额度', LIMIT)]:
             left = limit - used
-            message = '已达到' if left <= 0 else f'还剩 {left:.1f} MB'
-            if 0 < left <= rate * ((next_month - end) / HOUR):
+            message = '还剩' if complete else '余量上限'
+            message = '已达到' if left <= 0 else f'{message} {left:.1f} MB'
+            if left > 0 and projected >= limit:
                 message += '，按此均速预计 ' + stamp(end + HOUR * (left / rate)) + ' 达到'
             lines.append(f'- {label}：{message}')
     else:
-        lines.append(f'本月仅能确认已记录 {used:.1f} MB。月度数据不完整，无法准确估算剩余额度。')
+        lines.append('本月还没有完整小时数据。')
     lines += ['', '数据来自 Render 单服务小时指标，按 1024 MB/GB 换算。工作区共享额度，'
               '账单可能有延迟。预测假设用量不变且不中断，应用保护可能提前触发。']
     return '\n'.join(lines)
