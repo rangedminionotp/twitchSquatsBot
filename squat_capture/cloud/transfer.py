@@ -74,7 +74,7 @@ def asset_response(request, path, mime, *, immutable=False):
         headers.append(('Vary', 'Accept-Encoding'))
     if immutable:
         policy = 'public, max-age=31536000, immutable'
-    elif mime.startswith(('image/', 'font/', 'video/')):
+    elif mime.startswith(('image/', 'font/', 'video/', 'audio/')):
         policy = 'public, max-age=86400'
     else:
         # Unversioned entry points must pick up the next deploy immediately.

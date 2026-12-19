@@ -6,6 +6,8 @@ import {cloudOverlayData} from './data.js';
 import {RotatingSupporters} from './RotatingSupporters.jsx';
 import {CloudRewardMascot} from './CloudRewardMascot.jsx';
 import {alertLayout, alertMedia, giftClips, selectedClips, previewClips} from './daydream.js';
+import {SetCelebration} from './SetCelebration.jsx';
+import {setGain, setPicks} from './setFX.js';
 import {PeachyDaydream, useDaydream} from './PeachyDaydream.jsx';
 import periodCopy from '../resourceProvider/SupporterLeaderboard.js';
 import {useOverlayRotation} from './useOverlayRotation.js';
@@ -47,7 +49,7 @@ function Sunset() {
 }
 
 // React to new reps only, never to the first snapshot or a theme change.
-function useLiftEvent(state,enabled) {
+function useLiftEvent(state,enabled,customSets) {
   const previous = useRef(null);
   const [lift,setLift] = useState(null);
   const lifetime = state?.lifetime;
@@ -58,8 +60,9 @@ function useLiftEvent(state,enabled) {
     if (!enabled) { setLift(null); return; }
     if (last?.lifetime==null || !(lifetime>last.lifetime)) return;
     const completed = last.set && last.set.done + lifetime - last.lifetime >= last.set.target;
+    if (completed && customSets) { setLift(null); return; }
     setLift({id:'lift-'+lifetime,animation:completed?'complete':'rep'});
-  },[lifetime,enabled,set?.done,set?.target]);
+  },[lifetime,enabled,customSets,set?.done,set?.target]);
   useEffect(()=>{
     if (!lift) return;
     const timer = setTimeout(()=>setLift(null),1000);
@@ -78,9 +81,10 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
   const preview = signal && Object.hasOwn(previewClips,signal.animation) ? null : signal;
   const enabled = state && theme.mascot!==false;
   const subs = enabled ? selectedClips(theme,reactions) : [];
-  const [subscription,finish] = useDaydream(state?.subscriptions,subs,signal,enabled ? giftClips(theme,subs) : []);
-  const dream = state?.preview?.daydream ?? (draft && preview ? null : subscription);
-  // Freeze the card for the entire queue, even as the six-second support row expires.
+  const sets = enabled ? setPicks(theme) : [];
+  const [queued,finish] = useDaydream(state,subs,signal,enabled ? giftClips(theme,subs) : [],sets);
+  const dream = state?.preview?.daydream ?? (draft && preview ? null : queued);
+  // Keep the card stable through a queue, including when the next set starts.
   const counter = useRef(null);
   const dreaming = !!dream;
   useLayoutEffect(()=>{
@@ -101,7 +105,7 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
   ].filter(([, count],i) => count != null && (i===0 || theme.rotate!==false));
   const completedPeriod = completedPeriods[useOverlayRotation(completedPeriods.length)];
   const latestIsFries = fries && (!support || fries.created >= support.created);
-  const lift = useLiftEvent(state,theme.mascot!==false && theme.cat==='lift' && !error);
+  const lift = useLiftEvent(state,theme.mascot!==false && theme.cat==='lift' && !error,Array.isArray(theme.setAnimations));
   const latestKind = latestIsFries ? 'fries' : 'surprise';
   const event = latestIsFries ? fries : support;
   const active = preview ?? lift;
@@ -116,9 +120,12 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
     style={{'--palette':theme.numberColor,'--ef-text':theme.textColor,'--surface':theme.backgroundColor}} data-palette={theme.palette} data-font={theme.font}
     data-compact={theme.compact} data-mascot={theme.mascot}>
     {theme.palette==='sunset' && <Sunset/>}
-    {dream && <PeachyDaydream key={dream.id} event={dream}
-      media={alertMedia(dream.clip,theme,embedded,dream!==subscription,dream.kind)}
-      onFinish={dream===subscription ? finish : state.preview.onFinish}/>}
+    {dream?.kind==='set' ? <div className="cloud-daydream" role="status">
+      <SetCelebration key={dream.id} clip={dream.clip} gain={setGain(theme,embedded)} onFinish={finish}/>
+      <div className="dream-caption"><strong>{copy.setCelebration}</strong><span>{copy.setReps(dream.reps)}</span></div>
+    </div> : dream && <PeachyDaydream key={dream.id} event={dream}
+      media={alertMedia(dream.clip,theme,embedded,dream!==queued,dream.kind)}
+      onFinish={dream===queued ? finish : state.preview.onFinish}/>}
     {theme.mascot!==false && <CloudRewardMascot cat={theme.cat}
       animation={allow ? kind : null}
       eventId={active ? `preview-${active.id}` : event?.id} paused={challenge?.status === 'paused'}/>}

@@ -1751,6 +1751,72 @@ class CloudTests(unittest.TestCase):
         self.assertNotIn('support', result)
         self.assertNotIn('fries', result)
 
+    def test_overlay_set_fx_assets_and_preferences(self):
+        from squat_capture.cloud.overlay_design import DEFAULT_THEME, SET_CLIPS
+        endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
+        for clip in SET_CLIPS:
+            for suffix, mime in (('.png', 'image/png'), ('-poster.png', 'image/png'), ('.mp3', 'audio/mpeg')):
+                status, data, headers = self.call('/assets/' + clip + suffix)
+                self.assertEqual((status, dict(headers)['Content-Type']), (200, mime))
+                self.assertLess(len(data), 80000)
+        self.assertEqual(self.call('/assets/set-unknown.mp3')[0], 404)
+        for picks in ([], ['set-naptime'], list(SET_CLIPS)):
+            theme = dict(DEFAULT_THEME, setAnimations=picks, setVolume=35, subVolume=10, stretcherVolume=0)
+            self.assertEqual(self.call('/api/studio/theme','POST',self.a,{'theme':theme})[0], 200)
+            self.assertEqual(json.loads(self.call(endpoint)[1])['theme'], theme)
+        for bad in (dict(setAnimations=['set-crown']*2), dict(setAnimations=['fry-day']),
+                    dict(setAnimations=True), dict(setVolume=True), dict(setVolume=-1), dict(setVolume=101)):
+            self.assertEqual(self.call('/api/studio/theme','POST',self.a,{'theme':{**theme, **bad}})[0], 400)
+        self.assertEqual(json.loads(self.call(endpoint)[1])['theme'], theme)
+
+    def test_overlay_set_fx_confirmed_once_even_with_auto_continue(self):
+        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
+        other = '/api/overlay/' + self.store.rotate_overlay('22')
+        def post(path, **payload):
+            status, raw, _ = self.call('/api/'+path, 'POST', self.a, payload)
+            self.assertEqual(status, 200, raw)
+            return json.loads(raw)
+
+        post('studio/theme', theme=dict(DEFAULT_THEME, setAnimations=['set-crown']))
+        post('daily-reps', limit=100, timezone='UTC')
+        def begin(name):
+            return post('capture/begin', request_id=name, page_id='cam', target=3,
+                        auto_continue=True, run_id=None, queue_seq=None)
+
+        early = begin('partial')
+        post('capture/progress', run_id=early['run']['id'], lease=early['lease'], count=2)
+        post('capture/end', run_id=early['run']['id'])
+        self.assertNotIn('completed_sets', json.loads(self.call(endpoint)[1]))
+        current = begin('full')
+        report = dict(run_id=current['run']['id'], lease=current['lease'], count=3)
+        with closing(http.client.HTTPConnection(*self.server.server_address, timeout=3)) as client:
+            client.request('GET', endpoint, headers={'Accept':'text/event-stream', 'Host':urlsplit(self.settings.origin).netloc})
+            response = client.getresponse()
+            def snapshot():
+                line = response.readline()
+                self.assertEqual(response.readline(), b'\n')
+                return json.loads(line[6:])
+
+            self.assertNotIn('completed_sets', snapshot())
+            advance = post('capture/progress', **report)
+            ended = snapshot()
+            self.assertEqual(ended['challenge']['done'], 0)
+            self.assertEqual(ended['completed_sets'], [dict(id=digest(report['run_id']), reps=3, target=3)])
+            endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
+            self.assertEqual(response.readline(), b'event: invalid\n')
+            response.read()
+        post('capture/progress', **report)
+        self.assertEqual(json.loads(self.call(endpoint)[1])['completed_sets'], ended['completed_sets'])
+        post('capture/progress', run_id=advance['next_run']['id'], lease=current['lease'], count=3)
+        both = json.loads(self.call(endpoint)[1])['completed_sets']
+        self.assertEqual(len({item['id'] for item in both}), 2)
+        self.assertEqual(both[0], ended['completed_sets'][0])
+        self.assertNotIn('completed_sets', json.loads(self.call(other)[1]))
+        with self.store.connection() as db:
+            db.execute('UPDATE broadcaster_rep_log SET recorded=recorded-10 WHERE user_id=?', ('11',))
+        self.assertNotIn('completed_sets', json.loads(self.call(endpoint)[1]))
+
     def test_overlay_shows_only_its_owners_challenge_counts(self):
         alice_overlay = self.store.rotate_overlay('11')
         bob_overlay = self.store.rotate_overlay('22')

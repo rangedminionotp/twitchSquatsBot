@@ -121,7 +121,7 @@
   position:absolute; inset:0; display:flex; align-items:center;
   justify-content:center; gap:8px; padding:8px; box-sizing:border-box;
 }
-.cloud-daydream :is(img,video) { width:49%; height:100%; object-fit:contain; image-rendering:pixelated; }
+.cloud-daydream :is(img,video,canvas) { width:49%; height:100%; object-fit:contain; image-rendering:pixelated; }
 .dream-caption { min-width:0; flex:1; display:grid; grid-template-columns:minmax(0,1fr); text-align:center; line-height:1.24; font-size:14px; }
 .dream-caption bdi { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-weight:700; font-size:1.15em; }
 .dream-caption strong { color:var(--palette,#c5abff); font-size:1.3em; font-variant-numeric:tabular-nums; }
@@ -130,10 +130,10 @@
   display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto;
   padding-bottom:12px;
 }
-[data-alert-layout="stacked"] .cloud-daydream :is(img,video) { width:100%; min-height:0; min-width:0; }
+[data-alert-layout="stacked"] .cloud-daydream :is(img,video,canvas) { width:100%; min-height:0; min-width:0; }
 [data-alert-layout="stacked"] .dream-caption { font-size:18px; }
 [data-alert-layout="inline"] .dream-caption bdi {
   white-space:normal; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
 }
 [data-alert-layout="compact"] .dream-caption { font-size:12px; }
-[data-alert-layout="compact"] .cloud-daydream :is(img,video) { width:38%; }
+[data-alert-layout="compact"] .cloud-daydream :is(img,video,canvas) { width:38%; }

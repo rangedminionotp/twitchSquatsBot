@@ -75,10 +75,10 @@ export function makeShuffle(random = Math.random) {
 
 // A new trial replaces only the previous trial, even when switching to a short reaction.
 // Keep real alerts in order and leave a playing clip alone on repeated snapshots.
-export function updateAlertQueue(items, fresh, picks, preview, gifts = giftClips({},picks)) {
+export function updateAlertQueue(items, fresh, picks, preview, gifts = giftClips({},picks), sets = []) {
   const kept = items.filter(item=>item.preview
     ? !preview?.id || item.id==='preview:'+preview.id
-    : (item.kind==='gift' ? gifts : picks).includes(item.clip));
+    : (item.kind==='set' ? sets : item.kind==='gift' ? gifts : picks).includes(item.clip));
   if (fresh.length) return [...kept,...fresh];
   return kept.length===items.length ? items : kept;
 }

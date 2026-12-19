@@ -171,6 +171,21 @@ class OverlayRepository:
                 if interaction:
                     result['interaction'] = interaction
                 cutoff = time.time() - 6
+                # A new set can already be active by the time SSE wakes up. Read
+                # confirmed completions in the same transaction as lifetime reps.
+                if theme.get('setAnimations') and theme.get('mascot', True):
+                    completed = db.execute('''
+                        SELECT r.id, c.done, c.target
+                        FROM broadcaster_rep_log l
+                        JOIN challenges c ON c.seq=l.challenge_seq AND c.user_id=l.user_id
+                        JOIN capture_runs r ON r.challenge_seq=c.seq AND r.user_id=l.user_id
+                        WHERE l.user_id=? AND l.recorded>? AND r.status='completed'
+                              AND c.target>0 AND c.done>=c.target
+                        GROUP BY r.id ORDER BY MAX(l.rowid)
+                    ''', (row['id'], cutoff))
+                    for run in completed:
+                        result.setdefault('completed_sets', []).append({
+                            'id': digest(run['id']), 'reps': run['done'], 'target': run['target']})
                 result['animation'] = self.read_overlay_animation(db, row['id'])
                 fries = db.execute(
                     'SELECT event_key AS id,viewer,removed,created FROM fries_alerts WHERE user_id=? AND created>?',

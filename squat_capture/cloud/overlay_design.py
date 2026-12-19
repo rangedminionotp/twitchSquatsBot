@@ -6,7 +6,8 @@ DEFAULT_THEME = dict(palette='classic', font='system', compact=False, mascot=Tru
 ADVANCED = {'midnight', 'orchid', 'arcade'}
 DISPLAY = ('owed', 'today', 'progress', 'session')
 SUB_CLIPS = ('fry-day', 'lift-off', 'extra-life', 'peachy-daydream')
-VOLUMES = ('subVolume', 'stretcherVolume')
+SET_CLIPS = ('set-crown', 'set-blastoff', 'set-hearts', 'set-naptime')
+VOLUMES = ('subVolume', 'stretcherVolume', 'setVolume')
 COLORS = ('numberColor', 'textColor', 'backgroundColor')
 
 
@@ -24,7 +25,8 @@ def free_theme(theme):
 def validate_theme(theme):
     if not isinstance(theme, dict) or not DEFAULT_THEME.keys() <= theme.keys():
         raise ValueError()
-    for field, clips in (('subAnimations', SUB_CLIPS), ('giftAnimations', (*SUB_CLIPS, 'stretcher'))):
+    for field, clips in (('subAnimations', SUB_CLIPS), ('giftAnimations', (*SUB_CLIPS, 'stretcher')),
+                         ('setAnimations', SET_CLIPS)):
         if field not in theme:
             continue
         picks = theme[field]
@@ -34,7 +36,7 @@ def validate_theme(theme):
         if field == 'subAnimations' and theme.get('peachyDaydream', bool(picks)) != bool(picks):
             raise ValueError()
     allowed = {*DEFAULT_THEME, *DISPLAY, *COLORS, *VOLUMES, 'layout', 'cat', 'rotate',
-               'peachyDaydream', 'stretcherSound', 'alertSounds', 'subAnimations', 'giftAnimations'}
+               'peachyDaydream', 'stretcherSound', 'alertSounds', 'subAnimations', 'giftAnimations', 'setAnimations'}
     if (theme.keys() - allowed
             or theme['palette'] not in ('classic','mint','peach','light','transparent','sunset',*ADVANCED)
             or theme['font'] not in ('system','mono','rounded')

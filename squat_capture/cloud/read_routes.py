@@ -12,6 +12,7 @@ from squat_capture.cloud.leaderboard import leaderboard
 from squat_capture.cloud.dashboard_paths import CONSOLE_PATHS, DASHBOARD_PATHS
 from squat_capture.cloud.community import CommunityConflict
 from squat_capture.cloud.overlay_stream import OverlayReader
+from squat_capture.cloud.overlay_design import SET_CLIPS
 from squat_capture.cloud.registration import RegistrationDenied
 from squat_capture.cloud.challenge_types import CHALLENGE_TEMPLATES
 from squat_capture.cloud.account_repository import SESSION_SECONDS
@@ -34,6 +35,10 @@ SHARED_UI = {
     '/static/capture/feed-peer.js': 'capture/feed-peer.js',
     '/static/capture/feed-publisher.js': 'capture/feed-publisher.js',
 }
+
+
+SET_ASSETS = frozenset(f'/assets/{clip}{suffix}' for clip in SET_CLIPS
+                       for suffix in ('.png', '-poster.png', '.mp3'))
 
 
 def read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
@@ -371,6 +376,10 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                 '/assets/setup-complete-cat-5cf2c3a595.webp',
         ):
             asset_response(self, STATIC / Path(path).name, 'image/webp', immutable=True)
+        elif path in SET_ASSETS:
+            name = Path(path).name
+            mime = 'audio/mpeg' if name.endswith('.mp3') else 'image/png'
+            asset_response(self, STATIC / name, mime)
         elif path in ('/assets/cloud.js', '/assets/cloud.css', '/assets/cloud-overlay.css', '/assets/home.css', '/assets/InterVariable.woff2', '/assets/InterLatin.woff2', '/assets/ManropeLatin.woff2', '/assets/resourceProvider/homeDemo.js',
                       '/assets/resourceProvider/cameraCapture.js', '/assets/resourceProvider/donations.js',
                       '/assets/home.js', '/assets/mascot.js', '/assets/home-cat.png', '/assets/home-cat-surprised.png',

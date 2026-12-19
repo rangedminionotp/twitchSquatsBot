@@ -70,7 +70,7 @@ function CatControls({theme,change}) {
       onChange={e=>change({animation:e.target.value})}>
       {Object.entries(copy.animationOptions).map(([key,name])=><option key={key} value={key}>{name}</option>)}
     </select></label>
-    <p className="ef-caption">The Lifter squats with you and celebrates completed sets.</p>
+    <p className="ef-caption">The Lifter squats with you. Choose set celebrations in Alerts.</p>
   </>;
 }
 
