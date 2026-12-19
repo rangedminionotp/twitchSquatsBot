@@ -1,7 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {alertLayout, alertMedia, subscriptionInbox, daydreamEnabled, subClips} from '../src/overlay/daydream.js';
+import {alertLayout, alertMedia, subscriptionInbox, daydreamEnabled, subClips, previewClips} from '../src/overlay/daydream.js';
 import {editorTheme, startDesign, designHistory, simulatedOverlay, stretcherTrial} from '../src/console/overlayDesign.js';
+
+test('direct Streamlabs previews play once, independently of live alerts and the shuffle bag',()=>{
+  const receive = subscriptionInbox(()=>0);
+  const original = {kind:'sub',added:7,id:'original'};
+  const clips = Object.keys(previewClips);
+  assert.deepEqual(clips,[...Object.keys(subClips),'stretcher']);
+  for (const animation of clips) {
+    const gift = animation==='stretcher';
+    const preview = {animation,id:animation,added:gift?28:7,quantity:gift?5:undefined};
+    const [trial] = receive([original],false,preview);
+    assert.equal(trial.clip,animation);
+    assert.equal(trial.kind,gift?'gift':'sub');
+    assert.equal(trial.viewer,'Preview');
+    assert.equal(trial.added,preview.added);
+    assert.deepEqual(receive(),[]);
+    assert.deepEqual(receive([original],true,{...preview}),[]);
+  }
+  const repeat = {animation:'fry-day',id:'repeat',added:0};
+  const queued = receive([{...original,id:'next'}],true,repeat);
+  assert.deepEqual(queued.map(item=>item.clip),['fry-day','fry-day']);
+  assert.equal(queued[1].added,0);
+  for (const animation of ['surprise','fries','unknown','constructor','stretcher']) {
+    assert.deepEqual(receive([],true,{...repeat,id:animation+'bad',animation}),[]);
+  }
+});
 
 test('Streamlabs uses the available card height for both video and silent alerts',()=>{
   for (const height of [190,335,480]) assert.equal(alertLayout(height),'stacked');

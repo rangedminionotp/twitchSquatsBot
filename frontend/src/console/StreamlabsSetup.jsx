@@ -1,4 +1,6 @@
 import {useEffect, useId, useRef, useState} from 'react';
+import {Play, Check} from 'lucide-react';
+import {previewClips, daydreamMs} from '../overlay/daydream.js';
 import {cloudLinks} from '../navigation.js';
 import copy from '../resourceProvider/CloudConsole.js';
 import {OverlayEditor} from './OverlayEditor.jsx';
@@ -98,17 +100,47 @@ function SourceActions({camera = false, url, legacy, busy, mutate}) {
   </>;
 }
 
+function AnimationSender({busy, mutate}) {
+  const [sent, setSent] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(()=>{
+    if (!sent) return;
+    const timer = setTimeout(()=>setSent(null),previewClips[sent] ? daydreamMs : 2000);
+    return ()=>clearTimeout(timer);
+  },[sent]);
+
+  async function send(animation) {
+    setFailed(false);
+    const result = await mutate('/api/overlay/preview', {animation});
+    if (result?.queued) setSent(animation);
+    else setFailed(true);
+  }
+
+  function button([kind,label]) {
+    const Icon = sent===kind ? Check : Play;
+    return <button className="btn btn-secondary" type="button" key={kind}
+      disabled={busy || !!sent} onClick={()=>send(kind)}>
+      <Icon size={16} aria-hidden="true"/>{label}
+      {kind==='stretcher' && <small>{copy.animationGift}</small>}
+    </button>;
+  }
+
+  return <details className="cat-animations">
+    <summary>{copy.animationSendTitle}</summary>
+    <p className="hint">{copy.animationPreviewHelp}</p>
+    <div role="group" aria-label={copy.animationSubs}>
+      {Object.entries(previewClips).map(button)}
+    </div>
+    <div role="group" aria-label={copy.animationReactions}>
+      {Object.entries(copy.animationPreviews).map(button)}
+      <span className="hint" role="status">{failed ? copy.animationPreviewFailed :
+        sent && copy.animationPreviewSent(previewClips[sent] ?? copy.animationPreviews[sent])}</span>
+    </div>
+  </details>;
+}
+
 export function StreamlabsSetup({snapshot, busy, mutate, error}) {
   const {url, legacy} = snapshot.overlay_link ?? {};
-  const [sent, setSent] = useState(false);
-
-  async function previewAnimation(animation) {
-    setSent(false);
-    if (url || legacy) {
-      const result = await mutate('/api/overlay/preview', {animation});
-      setSent(result?.queued === true);
-    }
-  }
 
   return <main className="workspace stack streamlabs-setup">
     <header>
@@ -125,15 +157,7 @@ export function StreamlabsSetup({snapshot, busy, mutate, error}) {
       </div>
       {snapshot.studio ? <OverlayEditor {...{url,snapshot,busy,mutate}}/>
         : <OverlayPreview url={url} snapshot={snapshot.overlay_preview}/>}
-      {(url || legacy) && <details className="cat-animations">
-        <summary>Send animation to Streamlabs</summary>
-        <p className="hint" role="status">{sent ? copy.animationPreviewSent : copy.animationPreviewHelp}</p>
-        <div>
-          {Object.keys(copy.animationPreviews).map(kind =>
-            <button className="btn btn-secondary" type="button" key={kind} disabled={busy}
-              onClick={() => previewAnimation(kind)}>Send {kind}</button>)}
-        </div>
-      </details>}
+      {(url || legacy) && <AnimationSender key={url} busy={busy} mutate={mutate}/>}
     </section>
     {snapshot.desktop && <AutoCount {...{snapshot,busy,mutate}}/>}
     <section className="card source-row camera-source" aria-labelledby="camera-feed-title">

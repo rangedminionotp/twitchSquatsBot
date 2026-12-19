@@ -1263,6 +1263,37 @@ class CloudTests(unittest.TestCase):
             self.assertFalse(bob.is_set())
         self.assertFalse(updates.listeners)
 
+    def test_named_overlay_trials_quote_saved_rules_without_recording_support(self):
+        route = '/api/overlay/preview'
+        endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
+        other = '/api/overlay/' + self.store.rotate_overlay('22')
+        self.store.set_owed('11', 631)
+        rules = dict(self.store.rules('11'), trigger_mode='both', sub_reps=7, gift_reps=5,
+                     gift_unit=1, bonuses=[dict(kind='gift', unit=5, reps=3, enabled=True)])
+        self.store.save_rules('11', rules)
+        before = json.loads(self.call(endpoint)[1])
+        ids = set()
+        for clip in ('fry-day', 'lift-off', 'extra-life', 'peachy-daydream', 'stretcher', 'stretcher'):
+            status, body = self.call(route, 'POST', self.a, {'animation': clip})[:2]
+            self.assertEqual(status, 200)
+            self.assertTrue(json.loads(body)['queued'])
+            snapshot = json.loads(self.call(endpoint)[1])
+            preview = snapshot.pop('preview')
+            preview_id = preview.pop('id')
+            self.assertNotIn(preview_id, ids)
+            self.assertEqual(json.loads(self.call(endpoint)[1])['preview']['id'], preview_id)
+            ids.add(preview_id)
+            expected = {'animation': clip, 'added': 7}
+            if clip == 'stretcher':
+                expected.update(quantity=5, added=28)
+            self.assertEqual(preview, expected)
+            self.assertEqual(snapshot, before)
+            self.assertNotIn('preview', json.loads(self.call(other)[1]))
+        self.store.save_rules('11', dict(rules, trigger_mode='points'))
+        self.assertEqual(self.call(route, 'POST', self.a, {'animation': 'fry-day'})[0], 200)
+        self.assertEqual(json.loads(self.call(endpoint)[1])['preview']['added'], 0)
+        self.assertEqual(self.store.profile('11')['owed'], 631)
+
     def test_overlay_preview_is_read_only_and_scoped_to_the_existing_source(self):
         token = self.store.rotate_overlay('11')
         other = self.store.rotate_overlay('22')

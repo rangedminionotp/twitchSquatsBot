@@ -697,6 +697,17 @@
 .design-full:is([open],:fullscreen) .design-stage { height:100%; }
 .design-full:is([open],:fullscreen) .design-scale { margin:0; border:0; }
 .design-trials { margin:12px 0; }
+.react-console .cat-animations .btn {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  min-height:44px; white-space:normal; font:var(--button-font);
+}
+.react-console .cat-animations small { font:var(--caption-font); color:var(--muted); }
+.react-console .cat-animations [role="status"] { margin:0; grid-column:1/-1; }
+@media (max-width:760px) {
+  .react-console .cat-animations .btn { height:100%; flex-wrap:wrap; padding:8px; }
+  .react-console .cat-animations .btn:has(small) { grid-column:1/-1; }
+}
+.react-console .cat-animations .btn svg,
 .design-trials .btn svg { color:var(--mint); flex:none; }
 .design-preview-title,.design-sync { display:flex; align-items:center; }
 .design-preview-title { flex-wrap:wrap; gap:4px 12px; }

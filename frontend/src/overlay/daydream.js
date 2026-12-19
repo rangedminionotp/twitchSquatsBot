@@ -32,6 +32,8 @@ export const subClips = {
   'peachy-daydream':'Peachy Daydream',
 };
 
+export const previewClips = {...subClips, stretcher:'Stretcher'};
+
 // Each player has its own bag. Previewing a clip never changes the broadcast order.
 export function makeShuffle(random = Math.random) {
   const remaining = new Set();
@@ -54,7 +56,7 @@ export function daydreamEnabled(theme, reactions) {
 export function subscriptionInbox(random = Math.random) {
   const nextClip = makeShuffle(random);
   const seen = new Set();
-  return (events = [], enabled = true) => {
+  return (events = [], enabled = true, preview) => {
     const fresh = [];
     for (const item of events) {
       const gift = item.kind==='gift' && Number.isSafeInteger(item.quantity) && item.quantity>=5;
@@ -63,7 +65,18 @@ export function subscriptionInbox(random = Math.random) {
       seen.add(item.id);
       if (enabled) fresh.push({...item,clip:gift ? 'stretcher' : nextClip()});
     }
-    while (seen.size > Math.max(256,events.length)) seen.delete(seen.values().next().value);
+    // A manual trial shares the playback queue but never draws from the shuffle bag.
+    if (preview?.id && Object.hasOwn(previewClips,preview.animation) &&
+        Number.isSafeInteger(preview.added) && preview.added >= 0) {
+      const id = 'preview:'+preview.id;
+      const gift = preview.animation==='stretcher';
+      if (!seen.has(id) && (!gift || preview.quantity===5)) {
+        seen.add(id);
+        fresh.push({id,preview:true,clip:preview.animation,viewer:'Preview',
+          kind:gift?'gift':'sub',quantity:preview.quantity,added:preview.added});
+      }
+    }
+    while (seen.size > Math.max(256,events.length+1)) seen.delete(seen.values().next().value);
     return fresh;
   };
 }

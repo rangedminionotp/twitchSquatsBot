@@ -3,15 +3,18 @@ import {mascot} from '../../../static/cloud/mascot.js';
 import copy from '../resourceProvider/OverlayView.js';
 import {daydreamMs, subscriptionInbox} from './daydream.js';
 
-export function useDaydream(events, enabled) {
+export function useDaydream(events, enabled, preview) {
   const [receive] = useState(subscriptionInbox);
   const [queue,setQueue] = useState([]);
   useLayoutEffect(()=>{
-    const fresh = receive(events,enabled);
-    if (!enabled) setQueue(items=>items.length ? [] : items);
-    else if (fresh.length) setQueue(current=>[...current,...fresh]);
-  },[receive, events, enabled]);
-  const current = enabled ? queue[0] : null;
+    const fresh = receive(events,enabled,preview);
+    if (!enabled || fresh.length) setQueue(items=>{
+      const kept = enabled ? items : items.filter(item=>item.preview);
+      if (fresh.length) return [...kept,...fresh];
+      return kept.length===items.length ? items : kept;
+    });
+  },[receive, events, enabled, preview]);
+  const current = enabled || queue[0]?.preview ? queue[0] : null;
   const finish = useCallback(()=>{
     setQueue(items=>items[0] === current ? items.slice(1) : items);
   },[current]);
