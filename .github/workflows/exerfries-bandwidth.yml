@@ -1,0 +1,46 @@
+name: Exerfries bandwidth guard
+on:
+  schedule:
+    - cron: '4,14,24,34,44,54 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: exerfries-bandwidth-guard
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'rangedminionotp/twitchSquatsBot' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    environment:
+      name: exerfries-bandwidth
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/bandwidth
+      - name: Test policy without cloud credentials
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 -m unittest discover -s .github/bandwidth -v
+      - name: Check Exerfries
+        id: guard
+        env:
+          SERVICE_ID: ${{ vars.EXERFRIES_SERVICE }}
+          GUARD_KEY: ${{ secrets.EXERFRIES_RENDER_GUARD }}
+          ENABLED: ${{ vars.EXERFRIES_GUARD_ENABLED }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/bandwidth/guard.py
+      - name: Record only an acknowledged budget pause
+        if: steps.guard.outputs.receipt != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ steps.guard.outputs.receipt }}
+          path: paused.txt
+          if-no-files-found: error
+          retention-days: 60

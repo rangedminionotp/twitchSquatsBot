@@ -1,0 +1,192 @@
+"""Standalone monthly guard for the Exerfries Render web service."""
+import hashlib
+import hmac
+import json
+import os
+import re
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+SITE = 'https://exerfries.onrender.com'
+REPO = 'rangedminionotp/twitchSquatsBot'
+RENDER = 'https://api.render.com/v1'
+UTC = timezone.utc
+
+
+def now():
+    return datetime.now(UTC)
+
+
+def parse(value):
+    return datetime.fromisoformat(value.replace('Z', '+00:00')).astimezone(UTC)
+
+
+def month(date):
+    return date.strftime('%Y-%m')
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def request(url, token=None, method='GET'):
+    headers = {'Accept': 'application/json', 'User-Agent': 'Exerfries-budget/1'}
+    if token:
+        headers['Authorization'] = 'Bearer ' + token
+    req = Request(url, method=method, headers=headers)
+    with build_opener(NoRedirect).open(req, timeout=12) as response:
+        if method == 'POST':
+            if response.status != 202:
+                raise RuntimeError('Unexpected Render response')
+            return
+        return json.load(response)
+
+
+def at_limit():
+    # /rules is small and tagged only at PUBLIC (95%) or EMERGENCY (98%).
+    # Ordinary 503s and platform errors are never shutdown signals.
+    req = Request(SITE + '/rules', headers={'Cache-Control': 'no-cache'})
+    try:
+        with build_opener(NoRedirect).open(req, timeout=12) as r:
+            if r.status != 200:
+                raise RuntimeError('Unexpected public page response')
+            return False
+    except HTTPError as e:
+        if (e.code == 503 and e.headers.get('X-Exerfries-Paused') == '1'
+                and e.read(128) == b'Temporarily paused for bandwidth protection.'):
+            return True
+        raise
+
+
+class Guard:
+    def __init__(self, service_id, token, github):
+        if not re.fullmatch('srv-[a-z0-9]+', service_id) or not token or not github:
+            raise ValueError('Guard credentials or target missing')
+        self.sid, self.token, self.github = service_id, token, github
+        self.base = RENDER + '/services/' + service_id
+
+    def service(self):
+        s = request(self.base, self.token)
+        if (s['id'] != self.sid or s['name'] != 'exerfries' or s['type'] != 'web_service'
+                or s['serviceDetails']['url'].rstrip('/') != SITE):
+            raise RuntimeError('Unexpected Render service, stopping')
+        return s
+
+    def last_pause(self):
+        query = urlencode({'type': 'service_suspended', 'limit': 1,
+                           'startTime': (now() - timedelta(days=34)).isoformat()})
+        data = request(self.base + '/events?' + query, self.token)
+        if not data:
+            return None
+        e = data[0]['event']
+        if e['serviceId'] != self.sid or e['type'] != 'service_suspended':
+            raise RuntimeError('Wrong Render event')
+        return e
+
+    def receipt(self, event):
+        # Sign the exact suspension. A public artifact never contains credentials
+        # or Render event details. A new manual pause always gets a new ID.
+        data = '|'.join([self.sid, event['id'], event['timestamp']]).encode()
+        tag = hmac.new(self.token.encode(), data, hashlib.sha256).hexdigest()
+        return 'budget-pause-' + tag
+
+    def recorded(self, event):
+        name = self.receipt(event)
+        url = f'https://api.github.com/repos/{REPO}/actions/artifacts?name={name}'
+        rows = request(url, self.github)['artifacts']
+        return any(r['name'] == name and not r['expired']
+                   and r['workflow_run']['head_branch'] == 'main' for r in rows)
+
+    def suspend(self, start, before):
+        # Recheck state immediately before writing. Never retry uncertain POSTs.
+        if not active(self.service()) or month(now()) != month(start):
+            return
+        request(self.base + '/suspend', self.token, 'POST')
+        for delay in (1, 2, 4, 8, 15, 20):
+            time.sleep(delay)
+            e = self.last_pause()
+            if not e or (before and e['id'] == before['id']):
+                continue
+            if not start - timedelta(seconds=5) <= parse(e['timestamp']) <= now() + timedelta(seconds=5):
+                raise RuntimeError('Unrelated pause event')
+            if self.service()['suspended'] == 'suspended':
+                print('Render confirmed the monthly pause.')
+                return self.receipt(e)
+        raise RuntimeError('Pause not confirmed. Check Render before resuming manually.')
+
+    def resume(self, e):
+        state = self.service()
+        if not eligible(state) or self.last_pause() != e:
+            raise RuntimeError('Suspension changed. Refusing resume.')
+        request(self.base + '/resume', self.token, 'POST')
+        for delay in (5, 10, 15, 20, 30, 30, 30):
+            time.sleep(delay)
+            try:
+                if active(self.service()) and request(SITE + '/health').get('ok') is True:
+                    print('Render resumed. Health check passed.')
+                    return
+            except OSError:
+                continue
+        raise RuntimeError('Resume requested. Verify health in Render.')
+
+    def run(self, apply):
+        state = self.service()
+        e = self.last_pause()
+        start = now()
+        if active(state):
+            hit = at_limit()
+            print('Exerfries running. Public traffic protection:', hit)
+            if hit and apply:
+                return self.suspend(start, e)
+            return
+        if not eligible(state) or not e:
+            print('Unmanaged suspension. No action.')
+            return
+        pause = parse(e['timestamp'])
+        if month(start) <= month(pause):
+            print('Still within the suspension month.')
+            return
+        if month(start.replace(day=1) - timedelta(days=1)) != month(pause):
+            print('Stale suspension. No action.')
+            return
+        if not self.recorded(e):
+            print('No matching guard receipt. Leaving service suspended.')
+            return
+        print('Eligible for monthly resume.')
+        if apply:
+            self.resume(e)
+
+
+def active(state):
+    return state['suspended'] == 'not_suspended' and not state['suspenders']
+
+
+def eligible(state):
+    return state['suspended'] == 'suspended' and state['suspenders'] == ['user']
+
+
+if __name__ == '__main__':
+    env = os.environ
+    if env['GITHUB_REPOSITORY'] != REPO or env['GITHUB_REF'] != 'refs/heads/main':
+        raise SystemExit('Only the production repository default branch is allowed.')
+    apply = env['GITHUB_EVENT_NAME'] == 'schedule' and env.get('ENABLED') == '1'
+    print('Mode:', 'automatic' if apply else 'read only')
+    guard = Guard(env['SERVICE_ID'], env['GUARD_KEY'], env['GH_TOKEN'])
+    receipt = guard.run(apply)
+    if not apply:
+        report = request(RENDER + '/metrics/bandwidth-sources?' + urlencode({
+            'resource': guard.sid, 'startTime': now().replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
+        }), guard.token)
+        for row in report:
+            src = next((l['value'] for l in row['labels'] if l['field'] == 'trafficSource'), 'unknown')
+            print('Source:', src, 'points:', len(row['values']), 'units:', sorted({p['unit'] for p in row['values']}))
+
+    if receipt:
+        Path('paused.txt').write_text('Monthly guard suspension confirmed.\n')
+        with open(env['GITHUB_OUTPUT'], 'a') as f:
+            print('receipt=' + receipt, file=f)
