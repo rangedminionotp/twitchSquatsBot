@@ -15,6 +15,7 @@ class GuardTest(unittest.TestCase):
         self.clock = self.mock('guard.now', return_value=self.dec)
         self.mock('guard.time.sleep')
         self.api = self.mock('guard.request')
+        self.metric = self.mock('guard.Guard.metric_hit', return_value=False)
         self.site = self.mock('guard.at_limit', return_value=True)
         self.live = {'suspended': 'not_suspended', 'suspenders': []}
         self.stop = {'suspended': 'suspended', 'suspenders': ['user']}
@@ -31,6 +32,19 @@ class GuardTest(unittest.TestCase):
         self.guard.run(False)
         self.site.return_value = False
         self.guard.run(True)
+        self.api.assert_not_called()
+
+    def test_provider_backs_up_origin(self):
+        self.site.return_value = False
+        self.metric.return_value = True
+        self.service.side_effect = [self.live, self.live, self.stop]
+        self.pause.side_effect = [None, self.event]
+        self.assertEqual(self.guard.run(True), self.guard.receipt(self.event))
+
+    def test_network_error_alone_never_suspends(self):
+        self.site.side_effect = TimeoutError()
+        with self.assertRaises(TimeoutError):
+            self.guard.run(True)
         self.api.assert_not_called()
 
     def test_pause_duplicate_and_resume_across_year(self):
@@ -93,6 +107,19 @@ class GuardTest(unittest.TestCase):
 
 
 class SignalTest(unittest.TestCase):
+    def test_render_units_duplicates_and_month_boundary(self):
+        instant = datetime(2027, 1, 2, tzinfo=guard.UTC)
+        row = {'unit': 'mb', 'labels': [{'field': 'trafficSource', 'value': 'total'}],
+               'values': [{'timestamp': '2026-12-31T23:00:00Z', 'value': 4900},
+                          {'timestamp': '2027-01-01T00:00:00Z', 'value': 4863}]}
+        row['values'].append(dict(row['values'][-1]))
+        http = dict(row, labels=[{'field': 'trafficSource', 'value': 'http'}])
+        self.assertFalse(guard.render_limit([row, http], instant))
+        row['values'].append({'timestamp': '2027-01-01T01:00:00Z', 'value': 1})
+        self.assertTrue(guard.render_limit([row, http], instant))
+        with self.assertRaises(ValueError):
+            guard.render_limit([dict(row, unit='byte')], instant)
+
     def test_only_exact_signal(self):
         with patch('guard.build_opener') as op:
             for code, flag, body, valid in [(503, '1', b'Temporarily paused for bandwidth protection.', True),

@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import time
@@ -47,6 +48,26 @@ def request(url, token=None, method='GET'):
         return json.load(response)
 
 
+def render_limit(rows, start):
+    # Render returns one hourly total series plus its components, with the
+    # unit on the series. Never add the breakdown to the total.
+    totals = [row for row in rows if any(
+        label['field'] == 'trafficSource' and label['value'] == 'total'
+        for label in row['labels'])]
+    if not totals:
+        return False
+    if len(totals) != 1 or totals[0].get('unit') != 'mb':
+        raise ValueError('Unexpected Render bandwidth series')
+    samples = {}
+    for point in totals[0]['values']:
+        at, amount = parse(point['timestamp']), float(point['value'])
+        if not math.isfinite(amount) or amount < 0:
+            raise ValueError('Invalid traffic reading')
+        if month(at) == month(start) and at <= start:
+            samples[at] = amount
+    return math.fsum(samples.values()) >= 5120 * 0.95
+
+
 def at_limit():
     # /rules is small and tagged only at PUBLIC (95%) or EMERGENCY (98%).
     # Ordinary 503s and platform errors are never shutdown signals.
@@ -76,6 +97,13 @@ class Guard:
                 or s['serviceDetails']['url'].rstrip('/') != SITE):
             raise RuntimeError('Unexpected Render service, stopping')
         return s
+
+    def metric_hit(self, start):
+        beginning = start.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        if start - beginning < timedelta(hours=1):
+            return False
+        query = urlencode({'resource': self.sid, 'startTime': beginning.strftime('%Y-%m-%dT%H:%M:%SZ')})
+        return render_limit(request(RENDER + '/metrics/bandwidth-sources?' + query, self.token), start)
 
     def last_pause(self):
         query = urlencode({'type': 'service_suspended', 'limit': 1,
@@ -136,14 +164,23 @@ class Guard:
 
     def run(self, apply):
         state = self.service()
-        e = self.last_pause()
         start = now()
         if active(state):
-            hit = at_limit()
-            print('Exerfries running. Public traffic protection:', hit)
+            try:
+                hit = at_limit()
+            except OSError:
+                # A generic outage is not a signal. An independent provider
+                # reading above budget is still actionable during an outage.
+                if not self.metric_hit(start):
+                    raise
+                hit = True
+            if not hit:
+                hit = self.metric_hit(start)
+            print('Exerfries running. At 95% cutoff:', hit)
             if hit and apply:
-                return self.suspend(start, e)
+                return self.suspend(start, self.last_pause())
             return
+        e = self.last_pause()
         if not eligible(state) or not e:
             print('Unmanaged suspension. No action.')
             return
@@ -179,18 +216,9 @@ if __name__ == '__main__':
     guard = Guard(env['SERVICE_ID'], env['GUARD_KEY'], env['GH_TOKEN'])
     receipt = guard.run(apply)
     if not apply:
-        report = request(RENDER + '/metrics/bandwidth-sources?' + urlencode({
-            'resource': guard.sid, 'startTime': now().replace(day=1, hour=0, minute=0, second=0, microsecond=0).strftime('%Y-%m-%dT%H:%M:%SZ')
-        }), guard.token)
-        for row in report:
-            src = next((l['value'] for l in row['labels'] if l['field'] == 'trafficSource'), 'unknown')
-            print('Source:', src, 'fields:', sorted(row.keys()), 'unit:', row.get('unit'),
-                  'units:', sorted({str(p.get('unit')) for p in row['values']}),
-                  'point fields:', sorted(row['values'][0]) if row['values'] else [],
-                  'in expected byte range:', 4e9 < sum(float(p['value']) for p in row['values']) < 5e9)
+        guard.last_pause()
         guard.recorded({'id': 'read-only-probe', 'timestamp': '2000-01-01T00:00:00Z'})
         print('Monitor: event history and artifact index accessible.')
-
     if receipt:
         Path('paused.txt').write_text('Monthly guard suspension confirmed.\n')
         with open(env['GITHUB_OUTPUT'], 'a') as f:
