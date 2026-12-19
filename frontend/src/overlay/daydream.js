@@ -1,4 +1,12 @@
 export const daydreamMs = 6000;
+
+// Streamlabs' embedded Chromium may not support CSS container queries.
+// Use the frozen card's height, independent of the browser source viewport.
+export function alertLayout(height) {
+  if (height >= 190) return 'stacked';
+  return height < 96 ? 'compact' : 'inline';
+}
+
 export const stretcherSounds = {mochi:'Mochi',arcade:'Arcade',off:'Silent'};
 
 export const soundDefaults = {alertSounds:true,subVolume:70,stretcherVolume:100,stretcherSound:'mochi'};

@@ -5,7 +5,7 @@ import {connecting} from '../resourceProvider/main.js';
 import {cloudOverlayData} from './data.js';
 import {RotatingSupporters} from './RotatingSupporters.jsx';
 import {CloudRewardMascot} from './CloudRewardMascot.jsx';
-import {alertMedia, daydreamEnabled} from './daydream.js';
+import {alertLayout, alertMedia, daydreamEnabled} from './daydream.js';
 import {PeachyDaydream, useDaydream} from './PeachyDaydream.jsx';
 import periodCopy from '../resourceProvider/SupporterLeaderboard.js';
 import {useOverlayRotation} from './useOverlayRotation.js';
@@ -85,7 +85,11 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
     if (!dreaming) return;
     const node = counter.current;
     node.style.height = getComputedStyle(node).height;
-    return ()=>{ node.style.height = ''; };
+    node.dataset.alertLayout = alertLayout(node.clientHeight);
+    return ()=>{
+      node.style.height = '';
+      delete node.dataset.alertLayout;
+    };
   },[dreaming]);
   const message = error || (!state ? connecting : '');
   const completedPeriods = theme.today===false ? [] : [

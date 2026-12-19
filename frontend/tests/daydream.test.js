@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {alertMedia, subscriptionInbox, daydreamEnabled, subClips} from '../src/overlay/daydream.js';
+import {alertLayout, alertMedia, subscriptionInbox, daydreamEnabled, subClips} from '../src/overlay/daydream.js';
 import {editorTheme, startDesign, designHistory, simulatedOverlay, stretcherTrial} from '../src/console/overlayDesign.js';
+
+test('Streamlabs uses the available card height for both video and silent alerts',()=>{
+  for (const height of [190,335,480]) assert.equal(alertLayout(height),'stacked');
+  for (const height of [96,189]) assert.equal(alertLayout(height),'inline');
+  for (const height of [76,95]) assert.equal(alertLayout(height),'compact');
+});
 
 test('each accepted alert uses its matching soundtrack only in the source or a manual trial',()=>{
   const theme = editorTheme({subVolume:34,stretcherVolume:79,stretcherSound:'arcade'});
