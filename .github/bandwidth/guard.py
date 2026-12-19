@@ -232,3 +232,6 @@ if __name__ == '__main__':
         Path('paused.txt').write_text('Monthly guard suspension confirmed.\n')
         with open(env['GITHUB_OUTPUT'], 'a') as f:
             print('receipt=' + receipt, file=f)
+    if apply and env.get('GITHUB_RUN_ATTEMPT') == '1':
+        with open(env['GITHUB_OUTPUT'], 'a') as f:
+            print('automatic_success=true', file=f)

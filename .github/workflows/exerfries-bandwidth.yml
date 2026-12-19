@@ -83,3 +83,8 @@ jobs:
           path: paused.txt
           if-no-files-found: error
           retention-days: 60
+      - name: Confirm automatic check to independent email monitor
+        if: success() && steps.guard.outputs.automatic_success == 'true'
+        env:
+          PING_URL: ${{ secrets.EXERFRIES_GUARD_HEARTBEAT }}
+        run: python3 .github/bandwidth/heartbeat.py

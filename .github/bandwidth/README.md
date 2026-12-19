@@ -49,6 +49,23 @@ The native schedule checks the budget independently and restarts a missing chain
 If GitHub delays or drops both paths, inspect the Actions runs and restart with
 protect on main. The independent encrypted traffic report uses a separate timer.
 
+## Missing check email
+
+Use an independent Healthchecks.io Simple check with a 10 minute period and
+15 minutes of grace. At about 25 minutes without a successful automatic check,
+two expected ticks have passed and the monitor can alert before 30 minutes.
+Enable email on the check and verify the recipient. Store its HTTPS UUID ping URL
+only as EXERFRIES_GUARD_HEARTBEAT in the main-only exerfries-bandwidth environment.
+The monitor starts counting after its first success. Verify a natural automatic
+run and the monitor's last ping. Manual checks, retries of a workflow, failed
+guards and missing pause receipt uploads must not refresh it.
+
+With no URL configured the notification step is inactive. A bad response or
+network outage fails that step after retries without changing the budget
+decision. Monitoring does not require Windows. A missing ping can also mean a
+delivery failure. Check Actions and Render before intervening. Maintenance
+that disables automatic protection also stops these pings.
+
 ## Optional Windows fallback (disabled after cloud migration)
 
 The scheduled task ExerfriesBandwidthFallback runs windows_watch.py with
