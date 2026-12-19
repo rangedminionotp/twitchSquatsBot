@@ -14,7 +14,7 @@ const iconPaths = {
 };
 
 function RewardIcon({kind}) {
-  if (kind === 'fries') return <img className="reward-rule-icon" src="/assets/home-fries.png" alt=""/>;
+  if (kind === 'fries') return <img className="reward-rule-icon" src="/assets/home-fries-e7885d94a6.webp" alt=""/>;
   return <svg className="reward-rule-icon" aria-hidden="true" viewBox="0 0 24 24">
     <path d={iconPaths[kind === 'pointsQueue' ? 'points' : kind]}/>
   </svg>;

@@ -65,3 +65,22 @@ test('permissions, rate limits, invalid responses and writes never replay', asyn
   await assert.rejects(request('/api/rules',{rules_revision:'first'},'csrf'),{status:503});
   assert.equal(fetch.mock.callCount(),8);
 });
+
+test('conditional reads reuse only this URL after server validation, never for writes or revoked access', async t => {
+  const snapshot = {};
+  const sent = [];
+  t.mock.method(globalThis, 'fetch', async (_, init) => {
+    sent.push(init.headers?.['If-None-Match']);
+    assert.equal(init.cache, 'no-store');
+    if (sent.length === 2) return new Response(null, {status:304});
+    if (sent.length === 5) return Response.json({error:'Unauthorized'}, {status:401});
+    return Response.json({count:sent.length}, {headers:{ETag:'"v' + sent.length + '"'}});
+  });
+  const get = path => request(path, null, null, {snapshot});
+  const first = await get('/a');
+  assert.equal(await get('/a'), first);
+  assert.equal((await get('/b')).count, 3);
+  await request('/b', {}, 'csrf', {snapshot});
+  await assert.rejects(get('/b'), {status:401});
+  assert.deepEqual(sent, [undefined, '"v1"', undefined, undefined, '"v3"']);
+});

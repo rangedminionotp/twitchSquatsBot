@@ -1,6 +1,8 @@
 """Account-scoped WebRTC signaling. This service does not handle media."""
 import json
 import uuid
+import time
+from threading import Lock
 from urllib.parse import parse_qs
 
 from squat_capture.camera_feed import CameraFeedSignaling, TOKEN_PATTERN
@@ -14,6 +16,8 @@ class CloudCameraFeed:
         self.origin = origin
         self.signals = CameraFeedSignaling()
         self.limiter = RateLimiter()
+        self.publishers = {}
+        self.lock = Lock()
         with store.connection() as db:
             db.execute('CREATE TABLE IF NOT EXISTS camera_feed_keys ('
                        'user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, '
@@ -46,7 +50,16 @@ class CloudCameraFeed:
         return self._save(uid, False)
 
     def reset_link(self, uid):
-        return self._save(uid, True)
+        result = self._save(uid, True)
+        with self.lock:
+            self.publishers.pop(uid, None)
+        return result
+
+    def publishing(self, uid):
+        # Only the authenticated studio can announce a live camera. No camera
+        # keys, session descriptions or frames are kept in this presence map.
+        with self.lock:
+            return self.publishers.get(uid, 0) > time.monotonic()
 
     def publish(self, session, body, _session_token):
         key = body['key']
@@ -60,7 +73,14 @@ class CloudCameraFeed:
         message = {k: body[k] for k in ('id', 'type', 'sdp')} if 'id' in body else None
         if message and message['type'] != 'answer':
             raise ValueError('Expected a WebRTC answer')
-        return 200, {'sessions':self.signals.exchange(key, message)}, False
+        rows = self.signals.exchange(key, message)
+        now = time.monotonic()
+        with self.lock:
+            self.publishers = {uid:expires for uid, expires in self.publishers.items() if expires > now}
+            self.publishers[session['user_id']] = now + 12
+        # An answered peer only needs its ID for the publisher's liveness check.
+        sessions = [{'id':row['id'], 'answer':True} if row.get('answer') else row for row in rows]
+        return 200, {'sessions':sessions}, False
 
     def receiver(self, request, parsed):
         if request.command == 'POST' and request.headers.get('Origin') != self.origin:
@@ -72,12 +92,15 @@ class CloudCameraFeed:
             return
         hashed = digest(key)
         with self.store.connection() as db:
-            active = db.execute('SELECT 1 FROM camera_feed_keys WHERE hash=?', (hashed,)).fetchone()
+            active = db.execute('SELECT user_id FROM camera_feed_keys WHERE hash=?', (hashed,)).fetchone()
         if not active:
             request.reply(404, {'error':'Camera feed unavailable'})
             return
         if not self.limiter.allow(hashed, 360):
             request.reply(429, {'error':'Camera feed signaling busy'})
+            return
+        if request.command == 'GET' and parsed.query == 'presence=1':
+            request.reply(200, {'publishing': self.publishing(active[0])})
             return
         try:
             if request.command == 'POST':

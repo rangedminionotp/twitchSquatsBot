@@ -6,6 +6,7 @@ from urllib.parse import parse_qs
 import re
 
 from squat_capture.cloud.http_safety import RateLimiter
+from squat_capture.cloud.transfer import asset_response
 from squat_capture.cloud.leaderboard import leaderboard
 from squat_capture.cloud.dashboard_paths import CONSOLE_PATHS, DASHBOARD_PATHS
 from squat_capture.cloud.community import CommunityConflict
@@ -64,7 +65,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                                avatars=getattr(twitch_data, 'viewer_avatars', None))
         except ValueError:
             return handler.reply(400, {'error':'Invalid leaderboard filter'})
-        handler.reply(200, data)
+        handler.reply(200, data, snapshot=True)
 
     def home(handler, parsed, session_cookie, session_token, session):
         expired = not session and (session_token or parse_qs(parsed.query).get('session') == ['expired'])
@@ -199,6 +200,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                              'overlay_link': link, **preview,
                              'overlay_animation': store.overlay_animation(session['user_id']),
                              'camera_feed_url': camera_feed.link(session['user_id']),
+                             'camera_publishing': camera_feed.publishing(session['user_id']),
                              'desktop': desktop.public(session['user_id']),
                              'studio': {**store.guide_state(session['user_id']), **design},
                              'plan': {'pro': design['pro'], 'open_beta': design['open_beta']},
@@ -215,7 +217,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                              'stream': store.stream_summary(session['user_id']),
                              'streamlabs_connect_available': streamlabs.available,
                              'donation_status': donation_workers.status(session['user_id']) if donation_workers else {},
-                             'capture': 'browser_preview'})
+                             'capture': 'browser_preview'}, snapshot=True)
         elif path == '/downloads/Exerfries-Windows.zip':
             session = store.session(self.cookie(session_cookie))
             if not session or session['role'] != 'admin':
@@ -321,28 +323,38 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                       '/assets/legal.css', '/assets/wrappedSky.js'):
             name = path.removeprefix('/assets/')
             mime = 'text/css' if name.endswith('.css') else 'text/javascript'
-            self.reply(200, (STATIC / name).read_bytes(), mime + '; charset=utf-8')
+            asset_response(self, STATIC / name, mime + '; charset=utf-8')
         elif re.fullmatch(r'/assets/react/vision/vision_wasm(?:_nosimd)?_internal\.(?:js|wasm)', path):
             asset = react_entry().parent / 'vision' / Path(path).name
             if not asset.is_file():
                 self.reply(404, {'error':'Not found'})
                 return
-            self.reply(200, asset.read_bytes(), 'application/wasm' if asset.suffix == '.wasm' else 'text/javascript')
+            asset_response(self, asset, 'application/wasm' if asset.suffix == '.wasm' else 'text/javascript')
         elif path.startswith('/assets/react/') and (asset := react_asset(path, react_entry())):
-            self.reply(200, asset.read_bytes(), 'text/javascript; charset=utf-8')
+            asset_response(self, asset, 'text/javascript; charset=utf-8', immutable=path.startswith('/assets/react/chunks/'))
         elif path in SHARED_UI:
             asset = STATIC.parent / SHARED_UI[path]
             mime = {'.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml',
                     '.js':'text/javascript; charset=utf-8'}[asset.suffix]
-            self.reply(200, asset.read_bytes(), mime)
+            asset_response(self, asset, mime)
         elif path.startswith('/api/overlay/'):
-            overlays.serve(self, path.removeprefix('/api/overlay/'))
+            overlays.serve(self, path.removeprefix('/api/overlay/'), heartbeat=parsed.query == 'heartbeat=1')
         elif path.startswith('/overlay/'):
             if not store.overlay(path.removeprefix('/overlay/')):
                 self.reply(404, {'error': 'Overlay link invalid or reset'})
                 return
             page = react_page(render_view(STATIC / 'overlay.html'))
             self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8')
+        elif path in (
+                '/assets/exerfries-logo-4193250a61.webp',
+                '/assets/exerfries-wordmark-a97ee9513f.webp',
+                '/assets/home-sweat-cat-8044eeeabe.webp',
+                '/assets/home-fries-e7885d94a6.webp',
+                '/assets/ranking-feeder-cat-2ea9c74325.webp',
+                '/assets/ranking-trophy-cat-8942710dcd.webp',
+                '/assets/setup-complete-cat-5cf2c3a595.webp',
+        ):
+            asset_response(self, STATIC / Path(path).name, 'image/webp', immutable=True)
         elif path in ('/assets/cloud.js', '/assets/cloud.css', '/assets/cloud-overlay.css', '/assets/home.css', '/assets/InterVariable.woff2', '/assets/InterLatin.woff2', '/assets/ManropeLatin.woff2', '/assets/resourceProvider/homeDemo.js',
                       '/assets/resourceProvider/cameraCapture.js', '/assets/resourceProvider/donations.js',
                       '/assets/home.js', '/assets/mascot.js', '/assets/home-cat.png', '/assets/home-cat-surprised.png',
@@ -367,7 +379,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
             name = path.removeprefix('/assets/')
             mime = {'.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8',
                     '.png':'image/png', '.webp':'image/webp', '.webm':'video/webm', '.woff2':'font/woff2'}
-            self.reply(200, (STATIC / name).read_bytes(), mime[Path(name).suffix])
+            asset_response(self, STATIC / name, mime[Path(name).suffix])
         else:
             self.reply(404, {'error': 'Not found'})
 

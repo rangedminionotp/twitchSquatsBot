@@ -7,7 +7,7 @@ import {accountSettingsHref, cloudEventLogin, cloudLinks, consoleLinks, consoleS
 const navigationIcons = {live:Radio, leaderboard:Trophy, history:History, integrations:Layers};
 
 function CatLogo({cloud}) {
-  if (cloud) return <img className="brand-mascot exerfries-brand-mascot" src="/assets/exerfries-logo.png?v=glow" alt=""/>;
+  if (cloud) return <img className="brand-mascot exerfries-brand-mascot" src="/assets/exerfries-logo-4193250a61.webp" alt=""/>;
   const rows = ['..##............##..','..#B#..........#B#..','..#BP#........#PB#..','..#BPP########PPB#..','..#BBBBBBBBBBBBBB#..','.#BBBBBBBBBBBBBBBB#.','.#BBBBBBBBBBBBBBBB#.','#BBBBYYBBBBBBYYBBBB#','#BBBBYYBBBBBBYYBBBB#','#BppBBBBBBBBBBBBppB#','#BBBBBBB#BB#BBBBBBB#','.#BBBBBBBwwBBBBBBB#.','..#BBBBBBBBBBBBBB#..','...##############...'];
   const colors = {'#':'#111016', B:'#25242e', P:'#b6a0ff', Y:'#ffca73', p:'#ff9daf', w:'#fff3cc'};
   return <svg className="brand-mascot" viewBox="0 0 24 24" shapeRendering="crispEdges" aria-hidden="true">
@@ -71,7 +71,7 @@ export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, o
     <header className="topbar console-topbar react-console-topbar" data-cloud={signOut}>
       <a className="sidebar-brand" href={consoleSectionHref('live', base)} onClick={event => follow(event, 'live')} aria-label={copy.brandLinkLabel}>
         <CatLogo cloud={signOut}/>
-        <span>{signOut ? <img className="brand-wordmark" src="/assets/exerfries-wordmark.png" alt={copy.header}/> : copy.header}</span>
+        <span>{signOut ? <img className="brand-wordmark" src="/assets/exerfries-wordmark-a97ee9513f.webp" alt={copy.header}/> : copy.header}</span>
         {openBeta && <small className="topbar-beta" title={copy.openBetaText}>
           <Sparkle size={14} aria-hidden="true"/>{copy.openBetaTitle}
         </small>}

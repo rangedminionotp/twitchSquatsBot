@@ -6,7 +6,7 @@ const endpoint = '/api/overlay/test-source';
 function setup(t, fetch, streaming = true) {
   const sources = [], received = [], errors = [];
   class Source extends EventTarget {
-    constructor(url) { super(); assert.equal(url, endpoint); sources.push(this); }
+    constructor(url) { super(); assert.equal(url, endpoint+'?heartbeat=1'); sources.push(this); }
     send(owed) { this.onmessage({data:JSON.stringify({owed})}); }
     close() { this.closed = true; }
   }
@@ -94,5 +94,20 @@ test('resetting the source clears the old snapshot and stops retries', t => {
   t.mock.timers.tick(60000);
   assert.equal(errors[0].invalid, true);
   assert.equal(sources.length, 1);
+  assert.ok(sources[0].closed);
+});
+
+test('idle pings keep the stream open without replaying alerts', t => {
+  const {sources, received} = setup(t, async () => snapshot(3));
+  sources[0].send(5);
+  for (let i = 0; i < 5; i++) {
+    t.mock.timers.tick(5000);
+    sources[0].dispatchEvent(new Event('ping'));
+  }
+  assert.ok(!sources[0].closed);
+  assert.deepEqual(received, [5]);
+  sources[0].send(4);
+  assert.deepEqual(received, [5, 4]);
+  t.mock.timers.tick(12001);
   assert.ok(sources[0].closed);
 });

@@ -131,6 +131,7 @@ const subscribers = new Set();
 let snapshot = null;
 let activeRead;
 let refreshTimer;
+const lastRead = {};
 export const settings = {
   subscribe(callback) {
     subscribers.add(callback);
@@ -161,7 +162,7 @@ function refresh() {
   const promise = load(signal).finally(() => {
     if (signal.aborted) return;
     activeRead = null;
-    if ($('login').hidden) refreshTimer = setTimeout(refresh, 10000);
+    if (!document.hidden && $('login').hidden) refreshTimer = setTimeout(refresh, 10000);
   });
   activeRead = {promise, abort: () => controller.abort()};
   return promise;
@@ -171,12 +172,12 @@ async function load(signal) {
   const requestedRevision = listenerRevision;
   try {
     if (overlay) {
-      const data=await request('/api' + location.pathname);
+      const data=await cloudRequest('/api' + location.pathname, null, null, {snapshot:lastRead});
       totals(data); streamTotals(data.stream);
       $('message').textContent = 'Overall owed · Twitch stream completed';
     } else {
       const revision = ownerRevision;
-      const data = await readSettings('/api/me', {signal, onRetry() {
+      const data = await readSettings('/api/me', {signal, snapshot:lastRead, onRetry() {
         // A brief interruption shouldn't move a form while someone is typing.
         if (!snapshot) showReadStatus('retrying');
       }});
@@ -216,6 +217,7 @@ async function load(signal) {
     if (!overlay && (error.status === 401 || error.status === 403)) {
       $('deleteDialog').close();
       csrf = ''; $('account').hidden = true; $('login').hidden = false;
+      lastRead.tag = lastRead.data = null;
       publish(null);
       showReadStatus(error.status === 401 ? 'expired' : 'forbidden');
     } else {
@@ -358,5 +360,9 @@ if (overlay) {
   await load();
   setInterval(() => load(), 3000);
 } else {
-  void refresh();
+  document.addEventListener('visibilitychange', () => {
+    clearTimeout(refreshTimer);
+    if (!document.hidden && !activeRead) void refresh();
+  });
+  if (!document.hidden) void refresh();
 }

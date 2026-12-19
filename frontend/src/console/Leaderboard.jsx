@@ -90,7 +90,7 @@ export function PublicLeaderboard({endpoint}) {
     window.addEventListener('popstate',restore);
     return ()=>window.removeEventListener('popstate',restore);
   },[]);
-  const load = useCallback((filters,signal) => publicRanking(endpoint,filters,signal), [endpoint]);
+  const load = useCallback((filters,signal,snapshot) => publicRanking(endpoint,filters,signal,snapshot), [endpoint]);
   return <div className="react-console public-board">
     <Leaderboard key={entry} load={load} shared/>
   </div>;
@@ -169,12 +169,13 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
 
   useEffect(()=>{
     const controller = new AbortController();
+    const lastRead = {};
     let timer, busy = false, received = false;
     async function refresh() {
       if (busy || (shared && document.hidden)) return;
       busy = true;
       try {
-        const data = await (shared ? load(filters,controller.signal) : load(filters));
+        const data = await (shared ? load(filters,controller.signal,lastRead) : load(filters));
         if (controller.signal.aborted) return;
         if (offset && !data.leaders.length) {
           change({offset:0},true);
@@ -191,7 +192,8 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
         }
         received = true;
         setError(false);
-        setPage(data);
+        // A resumed tab needs fresh row measurements even after a 304.
+        setPage(shared && !previous.current ? {...data} : data);
       } catch (failure) {
         if (controller.signal.aborted) return;
         if (shared && failure.status===404) {

@@ -9,28 +9,47 @@ export function useCloudConsole(includeOverlay = false, settings) {
   const pending = useRef(false);
   const revision = useRef(0);
   const identity = useRef(null);
+  const lastRead = useRef({});
 
   async function refresh() {
     if (settings) return settings.refresh();
     const version = ++revision.current;
     try {
-      const next = await request(includeOverlay ? '/api/me?overlay=1' : '/api/me');
+      const slot = {...lastRead.current};
+      const next = await request(includeOverlay ? '/api/me?overlay=1' : '/api/me', null, null, {snapshot:slot});
       if (version !== revision.current) return;
       if (identity.current && identity.current !== next.user.id) { location.reload(); return; }
       identity.current = next.user.id;
-      setSnapshot(next);
+      lastRead.current = slot;
+      // A 304 still confirms the current account and resets the sync indicator.
+      setSnapshot({...next});
     } catch (failure) {
       if (version !== revision.current) return;
-      if (failure.status === 401 || failure.status === 403) setSnapshot(null);
+      if (failure.status === 401 || failure.status === 403) {
+        lastRead.current = {};
+        setSnapshot(null);
+      }
       setError(failure.message);
     }
   }
 
   useEffect(() => {
     if (settings) return settings.subscribe(setSnapshot);
-    void refresh();
-    const interval = setInterval(() => { if (!pending.current) void refresh(); }, 2500);
-    return () => { clearInterval(interval); revision.current++; };
+    let reading = false;
+    async function poll() {
+      if (document.hidden || pending.current || reading) return;
+      reading = true;
+      try { await refresh(); }
+      finally { reading = false; }
+    }
+    void poll();
+    const interval = setInterval(poll, 2500);
+    document.addEventListener('visibilitychange', poll);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', poll);
+      revision.current++;
+    };
   }, [includeOverlay, settings]);
 
   async function mutate(path, payload) {

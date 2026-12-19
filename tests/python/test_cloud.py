@@ -1,4 +1,5 @@
 """Cloud security-boundary tests; no real Twitch credentials or network calls."""
+import re
 import http.client
 import json
 import tempfile
@@ -87,6 +88,56 @@ class CloudTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_public_assets_compress_and_revalidate(self):
+        import gzip
+        path = '/assets/cloud.css'
+        status, raw, headers = self.call(path, headers={'Accept-Encoding':'gzip;q=0'})
+        self.assertEqual(status, 200)
+        self.assertNotIn('Content-Encoding', dict(headers))
+        self.assertEqual(dict(headers)['Cache-Control'], 'public, no-cache')
+        status, zipped, zipped_headers = self.call(path, headers={'Accept-Encoding':'br, gzip'})
+        self.assertEqual(status, 200)
+        self.assertEqual(gzip.decompress(zipped), raw)
+        self.assertLess(len(zipped), len(raw))
+        self.assertEqual(dict(zipped_headers)['Vary'], 'Accept-Encoding')
+        tag = dict(headers)['ETag']
+        self.assertEqual(dict(zipped_headers)['ETag'], tag)
+        self.assertEqual(self.call(path, headers={'If-None-Match':tag})[:2], (304, b''))
+        self.assertEqual(self.call(path, headers={'If-None-Match':'"old"'})[0], 200)
+        self.assertIn('max-age=86400', dict(self.call('/assets/fry-day.webm')[2])['Cache-Control'])
+
+    def test_snapshots_always_check_access_and_changes(self):
+        overlay = '/api/overlay/' + self.store.rotate_overlay('11')
+        for path, token in [('/api/me', self.a), (overlay, None)]:
+            status, _, headers = self.call(path, token=token)
+            self.assertEqual(status, 200)
+            self.assertEqual(dict(headers)['Cache-Control'], 'no-store')
+            check = {'If-None-Match':dict(headers)['ETag']}
+            status, body, headers = self.call(path, token=token, headers=check)
+            self.assertEqual((status, body), (304, b''))
+            self.assertEqual(dict(headers)['Cache-Control'], 'no-store')
+            self.assertNotIn('Content-Length', dict(headers))
+            if token:
+                self.assertEqual(self.call(path, headers=check)[0], 401)
+                self.assertEqual(self.call(path, token=self.b, headers=check)[0], 200)
+            self.store.set_owed('11', 3 if token else 4)
+            self.assertEqual(self.call(path, token=token, headers=check)[0], 200)
+        self.store.rotate_overlay('11')
+        self.assertEqual(self.call(overlay, headers=check)[0], 404)
+
+    def test_idle_overlay_only_sends_pings_for_compatible_clients(self):
+        from io import BytesIO
+        from squat_capture.cloud.overlay_stream import OverlayReader
+        for heartbeat in (True, False):
+            reader = OverlayReader(None, None, access=None)
+            reader.snapshot = Mock(side_effect=[{'owed':5}, {'owed':5}, {'owed':4}, None])
+            sink = Mock(wfile=BytesIO())
+            reader.stream(sink, 'demo', Mock(), heartbeat)
+            data = sink.wfile.getvalue()
+            self.assertEqual(data.count(b'event: ping'), int(heartbeat))
+            self.assertEqual(data.count(b'data: {"owed":5}'), 1 if heartbeat else 2)
+            self.assertTrue(data.endswith(b'data: {"owed":4}\n\nevent: invalid\ndata: {}\n\n'))
+
     def test_public_breakdown_and_totals_share_channel_calendar_boundaries(self):
         from squat_capture.cloud import activity_audit
         from squat_capture.cloud.events import CHEER, REDEMPTION
@@ -155,6 +206,8 @@ class CloudTests(unittest.TestCase):
         self.assertNotIn(b'cloud-console',html)
         self.assertIn(('X-Robots-Tag','noindex, nofollow'),headers)
         api = '/api'+path
+        tag = dict(self.call(api)[2])['ETag']
+        self.assertEqual(self.call(api, headers={'If-None-Match':tag})[:2], (304, b''))
         self.assertIsNone(json.loads(self.call(api)[1])['channel_avatar'])
         avatar = 'https://static-cdn.jtvnw.net/jtv_user_pictures/alice.png'
         self.store.set_avatar('11', avatar)
@@ -957,7 +1010,7 @@ class CloudTests(unittest.TestCase):
         self.assertIn(b'id="account-topbar-root" class="shell react-console"',body)
         self.assertIn(b'src="/assets/react/app.js"',body)
         self.assertIn(b'id="backToLive" href="/" class="account-back"',body)
-        self.assertIn(b'href="/assets/exerfries-logo.png?v=glow"',body)
+        self.assertRegex(body, rb'href="/assets/exerfries-logo-[a-f0-9]{10}\.webp"')
         self.assertNotIn(b'class="studio-header"',body)
         self.assertNotIn(b'data-capture-label',body)
         self.assertEqual(self.call('/static/capture/camera.css')[0],200)
@@ -1632,12 +1685,29 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.call(root, 'POST', body=offer, headers=headers)[0], 200)
         self.assertEqual(self.call(root + '/publish', 'POST', self.b, {'key':key})[0], 403)
         self.assertEqual(self.call(root + '/publish', 'POST', self.a, {'key':key, **offer})[0], 400)
+        def publishing(token):
+            return json.loads(self.call('/api/me', token=token)[1])['camera_publishing']
+        def present():
+            return json.loads(self.call(root + '?presence=1', headers=headers)[1])['publishing']
+        self.assertEqual(self.call(root + '?presence=1')[0], 404)
+        self.assertFalse(present())
+        self.assertFalse(publishing(self.a))
         self.assertEqual(self.call(root + '/publish', 'POST', self.a, {'key':key, **answer})[0], 200)
+        self.assertTrue(publishing(self.a))
+        self.assertTrue(present())
+        with patch('squat_capture.cloud.camera_feed.time') as clock:
+            clock.monotonic.return_value = 1e15
+            self.assertFalse(present())
+        self.assertFalse(publishing(self.b))
+        published = self.call(root + '/publish', 'POST', self.a, {'key':key})[1]
+        self.assertNotIn(b'sample answer', published)
         response = json.loads(self.call(root + '?id=' + session_id, headers=headers)[1])
         self.assertEqual(response, {'sessions':[{'id':session_id, 'answer':{'type':'answer','sdp':'sample answer'}}]})
         self.assertEqual(json.loads(self.call(root + '?id=unknown', headers=headers)[1]), {'sessions':[]})
         self.assertEqual(self.call(root + '/reset', 'POST', self.a, {})[0], 200)
         self.assertEqual(self.call(root, headers=headers)[0], 404)
+        self.assertEqual(self.call(root + '?presence=1', headers=headers)[0], 404)
+        self.assertFalse(publishing(self.a))
 
     def test_overlay_url_can_be_copied_again_after_restart_without_rotating(self):
         def saved_link(session):
@@ -1936,16 +2006,26 @@ class CloudTests(unittest.TestCase):
             self.assertEqual((font_status, dict(font_headers)['Content-Type']), (200, 'font/woff2'))
             self.assertTrue(font.startswith(b'wOF2'))
         self.assertIn(b'<title>Exerfries</title>', body)
-        self.assertIn(b'rel="icon" type="image/png" href="/assets/exerfries-logo.png?v=glow"', body)
-        self.assertIn(b'class="brand-logo" src="/assets/exerfries-logo.png?v=glow"', body)
-        self.assertIn(b'class="brand-wordmark" src="/assets/exerfries-wordmark.png" alt="Exerfries"', body)
+        self.assertRegex(body, rb'rel="icon" type="image/webp" href="/assets/exerfries-logo-[a-f0-9]{10}\.webp"')
+        self.assertRegex(body, rb'class="brand-logo" src="/assets/exerfries-logo-[a-f0-9]{10}\.webp"')
+        self.assertRegex(body, rb'class="brand-wordmark" src="/assets/exerfries-wordmark-[a-f0-9]{10}\.webp" alt="Exerfries"')
         status, wordmark, headers = self.call('/assets/exerfries-wordmark.png')
         self.assertEqual((status,dict(headers)['Content-Type']), (200,'image/png'))
         self.assertTrue(wordmark.startswith(b'\x89PNG'))
         self.assertIn(b'Exercise Or Extra Fries?', body)
         self.assertIn(b' Add Squats</button>', body)
         self.assertIn(b' Feed Fries</button>', body)
-        self.assertEqual(body.count(b'src="/assets/home-fries.png"'), 2)
+        self.assertEqual(len(re.findall(rb'src="/assets/home-fries-[0-9a-f]{10}\.webp"', body)), 2)
+        paths = set(re.findall(rb'(?:src|href)="(/assets/[^"]+-[a-f0-9]{10}\.webp)"', body))
+        self.assertEqual(len(paths), 4)
+        total = 0
+        for asset in paths:
+            status, image, headers = self.call(asset.decode())
+            self.assertEqual(status, 200)
+            self.assertIn('immutable', dict(headers)['Cache-Control'])
+            self.assertEqual(image[8:12], b'WEBP')
+            total += len(image)
+        self.assertLess(total, 150_000)
         sprite_status, sprite, sprite_headers = self.call('/assets/home-cat-feeding.png')
         self.assertEqual((sprite_status, dict(sprite_headers)['Content-Type']), (200, 'image/png'))
         self.assertTrue(sprite.startswith(b'\x89PNG\r\n\x1a\n'))

@@ -115,7 +115,7 @@ function Audition({clip,theme,gift,trial,onEnd}) {
   },[trial,src,fallback,onEnd]);
   return <div className="audition-stage" data-kind={clip}>
     {!trial ? <img src={mascot.poster(clip)} alt=""/> : !src || fallback ?
-      <img src={mascot.subscription(clip)+'?play='+trial.id} alt=""/> :
+      <img src={mascot.subscription(clip)} alt=""/> :
       <video ref={video} src={src} controls playsInline aria-label={previewClips[clip]} onError={()=>setFallback(true)} onEnded={onEnd}/>}
   </div>;
 }

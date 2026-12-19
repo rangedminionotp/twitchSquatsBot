@@ -40,7 +40,7 @@ export function ReportCard({report, login, drawCard, label, filename, wordmark =
     const cat = new Image();
     cat.src = mascot.lift.cheer;
     const logo = wordmark ? new Image() : null;
-    if (logo) logo.src = '/assets/exerfries-wordmark.png';
+    if (logo) logo.src = '/assets/exerfries-wordmark-a97ee9513f.webp';
     Promise.all([cat.decode(), logo?.decode().catch(()=>null), document.fonts.load('700 52px "DM Sans"').catch(()=>[])])
       .then(() => {
         if (cancelled) return;

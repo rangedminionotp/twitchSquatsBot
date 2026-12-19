@@ -8,11 +8,11 @@ export function cameraFeedUrl() {
   return new URL(`/camera-feed#${token}`, location.origin).href;
 }
 
-export async function exchange(token, message, id) {
+async function signaling(token, message, query) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 3000);
   try {
-    const response = await fetch(id ? '/api/camera-feed?id=' + encodeURIComponent(id) : '/api/camera-feed', {
+    const response = await fetch('/api/camera-feed' + query, {
       method: message ? 'POST' : 'GET',
       cache: 'no-store',
       headers: {'X-Camera-Feed-Key':token, ...(message && {'Content-Type':'application/json'})},
@@ -20,10 +20,19 @@ export async function exchange(token, message, id) {
       body: message ? JSON.stringify(message) : undefined,
     });
     if (!response.ok) throw new Error('Camera feed signaling unavailable');
-    return (await response.json()).sessions;
+    return await response.json();
   } finally {
     clearTimeout(timeout);
   }
+}
+
+export async function exchange(token, message, id) {
+  return (await signaling(token, message, id ? '?id=' + encodeURIComponent(id) : '')).sessions;
+}
+
+export async function cameraPublishing(token) {
+  // Servers predating the presence check return sessions. Keep those sources working.
+  return (await signaling(token, null, '?presence=1')).publishing !== false;
 }
 
 export async function localDescription(peer, description) {

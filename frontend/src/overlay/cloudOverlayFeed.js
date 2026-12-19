@@ -1,9 +1,12 @@
+import {request} from '../../../static/cloud/api.js';
+
 // Browser Sources can stay open across scene changes, network loss and deploys.
 // Only one transport owns the current snapshot, even if an old fetch resolves late.
 export function watchCloudOverlay(endpoint, onSnapshot, onFailure) {
   let stream, pending, watchdog, retry, pollTimer;
   let stopped = false;
   let backoff = 2000;
+  const lastRead = {};
 
   function stopStream() {
     clearTimeout(watchdog);
@@ -27,21 +30,17 @@ export function watchCloudOverlay(endpoint, onSnapshot, onFailure) {
 
   async function poll() {
     if (stopped || pending) return;
-    const request = new AbortController();
-    pending = request;
-    const timeout = setTimeout(() => request.abort(), 4000);
+    const controller = new AbortController();
+    pending = controller;
     try {
-      const response = await fetch(endpoint, {cache:'no-store', signal:request.signal});
-      if (pending !== request) return;
-      if (response.status === 404) return invalid();
-      if (!response.ok) throw Error('Snapshot unavailable');
-      const data = await response.json();
-      if (pending === request) onSnapshot(data);
-    } catch {
-      if (pending === request) onFailure('Reconnecting…', false);
+      const data = await request(endpoint, null, null, {signal:controller.signal, timeout:4000, snapshot:lastRead});
+      if (pending === controller) onSnapshot(data);
+    } catch (error) {
+      if (pending !== controller) return;
+      if (error.status === 404) return invalid();
+      onFailure('Reconnecting…', false);
     } finally {
-      clearTimeout(timeout);
-      if (pending === request) {
+      if (pending === controller) {
         pending = null;
         pollTimer = setTimeout(poll, 1000);
       }
@@ -63,18 +62,23 @@ export function watchCloudOverlay(endpoint, onSnapshot, onFailure) {
     stopStream();
     if (typeof EventSource !== 'function') return fallback();
     try {
-      const source = new EventSource(endpoint);
+      const source = new EventSource(endpoint+'?heartbeat=1');
       stream = source;
       watchdog = setTimeout(fallback, 2500);
       source.onerror = () => { if (stream === source) fallback(); };
       source.addEventListener('invalid', () => { if (stream === source) invalid(); });
+      function heartbeat() {
+        if (stream !== source) return;
+        clearTimeout(watchdog);
+        watchdog = setTimeout(fallback, 12000);
+      }
+      source.addEventListener('ping', heartbeat);
       source.onmessage = ({data}) => {
         if (stream !== source) return;
         let snapshot;
         try { snapshot = JSON.parse(data); } catch { return fallback(); }
         stopPolling();
-        clearTimeout(watchdog);
-        watchdog = setTimeout(fallback, 12000);
+        heartbeat();
         backoff = 2000;
         onSnapshot(snapshot);
       };

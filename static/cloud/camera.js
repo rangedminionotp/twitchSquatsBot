@@ -41,10 +41,16 @@ function stop() {
   stream?.getTracks().forEach(track=>track.stop()); stream=null; video.srcObject=null;
   updateButtons();
 }
+// Only /api/me is polled. Never replay a capture claim or rep report.
+let account;
 async function request(path, body) {
+  const previous = path === '/api/me' && body === undefined ? account : null;
   const response = await fetch(path, {cache:'no-store',signal:AbortSignal.timeout(5000),
+    ...(previous?.tag && {headers:{'If-None-Match':previous.tag}}),
     ...(body === undefined ? {} : {method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body)})});
+  if (response.status === 304 && previous) return previous.data;
   const data = await response.json();
+  if (path === '/api/me') account = response.ok ? {tag:response.headers?.get('ETag'), data} : null;
   if (response.status===401) { stop(); uid=''; csrf=''; updateButtons(); }
   if (!response.ok) throw Object.assign(Error(data.error || 'Request failed'),{status:response.status,code:data.code});
   return data;
@@ -292,6 +298,7 @@ window.addEventListener('pagehide',stop);
 async function poll() {
   if (busy) return;
   await action(async()=>{
+    if (document.hidden && !stream && !pending().length) return;
     const previous=run?.id;
     await identity();
     if (dailyRemaining === 0 && mode === 'capture' && !pending().length) { halt(copy.dailyLimitReached); return; }

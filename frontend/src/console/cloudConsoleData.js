@@ -14,7 +14,8 @@ export function cloudConsoleData(snapshot) {
     setGoal:snapshot.challenge_templates?.squats?.goal,
     streamerSets,
     mode:active ? (challenge.camera_connected ? 'Tracking' : 'Waiting for camera') : challenge ? 'Paused' : 'Ready',
-    cameraFeedUrl:snapshot.camera_feed_url,
+    // A saved URL alone doesn't mean Camera Studio is publishing.
+    cameraFeedUrl:snapshot.camera_publishing === false ? null : snapshot.camera_feed_url,
     desktop:snapshot.desktop,
     stats:{owed_squats:user.owed, stream_status:stream.state, completed_squats:stream.completed,
       daily_reps:snapshot.daily_reps,

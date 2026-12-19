@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 
 from squat_capture.cloud.dashboard_paths import CONSOLE_PATHS, DASHBOARD_PATHS
 from squat_capture.cloud.http_safety import RateLimiter
+from squat_capture.cloud.transfer import matches, validator
 
 
 def build_handler(settings, session_lookup, get_routes, actions, eventsub, action_error, camera_feed=None, desktop=None):
@@ -35,13 +36,21 @@ def build_handler(settings, session_lookup, get_routes, actions, eventsub, actio
             return ('Set-Cookie', f'{name}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={seconds}'
                     + ('' if settings.development else '; Secure'))
 
-        def reply(self, status, body=b'', mime='application/json', headers=(), *, landing_page=False):
+        def reply(self, status, body=b'', mime='application/json', headers=(), *, landing_page=False, cache='no-store', snapshot=False):
             if isinstance(body, dict):
-                body = json.dumps(body).encode()
+                body = json.dumps(body, separators=(',', ':')).encode()
+            # The caller has already checked the session / link and filters.
+            # A validator lets a polling tab reuse its own in-memory copy only.
+            if snapshot and status == 200 and self.command == 'GET':
+                tag = validator(body)
+                headers = [*headers, ('ETag', tag)]
+                if matches(self.headers, tag):
+                    status, body = 304, b''
             self.send_response(status)
             self.send_header('Content-Type', mime)
-            self.send_header('Content-Length', str(len(body)))
-            self.send_header('Cache-Control', 'no-store')
+            if status != 304:
+                self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', cache)
             self.send_header('Referrer-Policy', 'no-referrer')
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('X-Frame-Options', 'DENY')

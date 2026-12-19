@@ -11,10 +11,12 @@ function StudioFeed({url, onPlaying}) {
     const element = video.current;
     const token = url ? new URL(url, location.href).hash.slice(1) : '';
     if (!token || typeof RTCPeerConnection !== 'function') return;
-    const controller = new AbortController();
-    const {signal} = controller;
+    let controller;
     let timer;
     async function connect() {
+      if (document.hidden) return;
+      controller = new AbortController();
+      const {signal} = controller;
       try {
         await receiveCameraFeed(token, track => {
           if (signal.aborted) return;
@@ -25,9 +27,20 @@ function StudioFeed({url, onPlaying}) {
       } catch { /* Camera Studio may be closed. */ }
       if (!signal.aborted) timer = setTimeout(connect, 3000);
     }
+    function visibility() {
+      clearTimeout(timer);
+      controller?.abort();
+      if (document.hidden) {
+        element.srcObject = null;
+        setPlaying(false);
+        onPlaying(false);
+      } else void connect();
+    }
     void connect();
+    document.addEventListener('visibilitychange', visibility);
     return () => {
-      controller.abort();
+      document.removeEventListener('visibilitychange', visibility);
+      controller?.abort();
       clearTimeout(timer);
       element.srcObject = null;
       onPlaying(false);

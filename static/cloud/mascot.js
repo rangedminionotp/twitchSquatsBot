@@ -1,6 +1,6 @@
 // Replace these sources and frame sequences when changing the cloud mascot.
 export const mascot = {
-  viewerAvatar: '/assets/home-sweat-cat.png',
+  viewerAvatar: '/assets/home-sweat-cat-8044eeeabe.webp',
   resting: '/assets/home-cat.png',
   dice: '/assets/alert-dice.png',
   poster: clip=>`/assets/${clip}-poster.webp`,
@@ -21,9 +21,9 @@ export const mascot = {
     rep:{src:'/assets/lift-rep.webp', duration:862},
     complete:{src:'/assets/lift-complete.webp', duration:920},
   },
-  setupComplete: '/assets/setup-complete-cat.png',
-  rankingTrophy: '/assets/ranking-trophy-cat.png',
-  rankingFeeder: '/assets/ranking-feeder-cat.png',
+  setupComplete: '/assets/setup-complete-cat-5cf2c3a595.webp',
+  rankingTrophy: '/assets/ranking-trophy-cat-8942710dcd.webp',
+  rankingFeeder: '/assets/ranking-feeder-cat-2ea9c74325.webp',
   lifting: '/static/control/squat-cat-original.svg',
   tracking: '/static/control/squat-cat.png',
   surprise: {src:'/assets/home-cat-surprised.png', overlayMs:1250},
