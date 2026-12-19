@@ -22,6 +22,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  repair-clock:
+    if: >-
+      github.repository == 'rangedminionotp/twitchSquatsBot' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'schedule' && vars.EXERFRIES_CLOCK == '1'
+    permissions:
+      actions: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Restart the cloud timer only if no active chain exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          active=$(gh run list --workflow exerfries-clock.yml --branch main --limit 30 \
+            --json status,displayTitle --jq '[.[] | select(.displayTitle == "Guard clock · protect" and .status != "completed")] | length')
+          if [[ "$active" == 0 ]]; then
+            gh workflow run exerfries-clock.yml --ref main -f mode=protect
+          fi
   check:
     if: >-
       github.repository == 'rangedminionotp/twitchSquatsBot' && github.ref == 'refs/heads/main' &&

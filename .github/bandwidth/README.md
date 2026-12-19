@@ -1,7 +1,7 @@
 # Exerfries service budget
 
 The scheduled workflow on main controls only the Exerfries Render web service.
-Manual runs always perform read-only checks. Scheduled and owner fallback runs can change service
+Manual guard runs always perform read-only checks. Scheduled, cloud clock and owner fallback runs can change service
 state only if the exerfries-bandwidth environment sets EXERFRIES_GUARD_ENABLED
 to 1. Remove that variable or set it to 0 to pause automation. Leave a manual
 suspension in place by disabling automation before taking over a budget pause.
@@ -32,7 +32,24 @@ Actions page after long periods of repository inactivity. Public repository
 schedules can be disabled after 60 days without activity. Check Twitch event
 listening after a long pause, as events may have been missed.
 
-## Windows fallback
+## Independent GitHub clock
+
+Set a 10 minute wait timer on the secret-free exerfries-guard-clock environment.
+Set the repository variable EXERFRIES_CLOCK to 1 and dispatch exerfries-clock.yml
+with mode protect once on main. Each tick queues its successor before requesting
+the guard in a separate workflow. The timer has Actions write permission and
+no Render credentials. A human dispatch of the guard itself remains read-only.
+The guard requires both switches and a first-attempt GitHub Actions bot clock
+dispatch for this path. Its concurrency group serializes all budget decisions.
+
+Use probe to check two read-only ticks. The second tick (verify) ends the probe.
+To stop the chain, set EXERFRIES_CLOCK to 0 and cancel pending ticks. To stop
+all service changes, also set EXERFRIES_GUARD_ENABLED to 0 in exerfries-bandwidth.
+The native schedule checks the budget independently and restarts a missing chain.
+If GitHub delays or drops both paths, inspect the Actions runs and restart with
+protect on main. The independent encrypted traffic report uses a separate timer.
+
+## Optional Windows fallback (disabled after cloud migration)
 
 The scheduled task ExerfriesBandwidthFallback runs windows_watch.py with
 pythonw -I every five minutes in the signed-in user's session. The script uses
@@ -41,9 +58,9 @@ successful automatic run started in the previous 9.5 minutes and no recent
 automatic run is pending, it sends the exerfries-bandwidth-fallback event.
 The same guard handles that event only for the repository owner. It uses the
 same concurrency group, service checks, environment switch and receipt rules.
-A manual workflow_dispatch never makes changes and does not count as a heartbeat.
-When the PC is offline or signed out only the native schedule runs. GitHub
-Actions must be available for both paths. A success confirms the dispatch
+A manual guard dispatch never makes changes and does not count as a heartbeat.
+The legacy watcher does not recognize bot workflow dispatches. Leave it disabled
+while using the cloud clock to avoid extra checks. A success confirms the dispatch
 was accepted, not that the guard completed. Check the individual Actions run.
 The installed script is a local copy in %LOCALAPPDATA%\Exerfries\Bandwidth.
 Disable the Windows task to stop backup dispatches. The environment switch

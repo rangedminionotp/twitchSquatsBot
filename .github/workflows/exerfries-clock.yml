@@ -12,7 +12,7 @@ on:
 
 permissions: {}
 concurrency:
-  group: exerfries-guard-clock
+  group: exerfries-guard-clock-${{ inputs.mode == 'protect' && 'continuous' || 'probe' }}
   cancel-in-progress: false
 
 jobs:
@@ -38,7 +38,11 @@ jobs:
         run: |
           set -euo pipefail
           # Refuse to loop if the wait timer is missing, bypassed or shortened.
-          created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          for delay in 2 5 10; do
+            if created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at); then break; fi
+            sleep "$delay"
+          done
+          test -n "$created"
           age=$(( $(date +%s) - $(date -d "$created" +%s) ))
           minimum=55
           if [[ "$MODE" == protect ]]; then minimum=535; fi
@@ -49,7 +53,13 @@ jobs:
             protect) next=protect ;;
             *) exit 1 ;;
           esac
-          gh workflow run exerfries-clock.yml --ref main -f mode="$next"
+          # Pending successors coalesce under workflow concurrency, even on
+          # an ambiguous API response. A successor cannot start until we exit.
+          for delay in 3 8 15; do
+            if gh workflow run exerfries-clock.yml --ref main -f mode="$next"; then exit 0; fi
+            sleep "$delay"
+          done
+          exit 1
       - name: Request a separate budget check
         if: ${{ !cancelled() }}
         env:
