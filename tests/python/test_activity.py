@@ -462,9 +462,9 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual([(p['viewer_ref'],p['rank'],p['added']) for p in private],
                          [(p['viewer_ref'],p['rank'],p['added']) for p in baseline])
         self.assertEqual([p.get('avatar') for p in public],[p.get('avatar') for p in private])
-        self.assertEqual([p.get('avatar') for p in public if p['viewer']=='Old_Cat'],
-                         ['login.png','login.png',None])
-        self.assertEqual(len({p['key'] for p in public if p['viewer']=='Old_Cat'}),3)
+        self.assertEqual([(p.get('avatar'),p['added']) for p in public if p['viewer']=='Old_Cat'],
+                         [('login.png',15),(None,2)])
+        self.assertEqual(len({p['key'] for p in public if p['viewer']=='Old_Cat'}),2)
         self.assertTrue(all(p['twitch']==('avatar' in p) for p in public))
         self.assertNotIn('login:',str(public))
         self.assertNotIn('viewer_ref',str(public))
@@ -474,6 +474,45 @@ class ActivityTests(unittest.TestCase):
                          {'manual-leaderboard-resub':'id.png','manual-prime-sub':'login.png',
                           CHEER:'login.png',REDEMPTION:'fries.png'})
         self.assertEqual(self.store.profile('11')['owed'],balance)
+
+    def test_legacy_twitch_rows_merge_before_rank_search_and_activity(self):
+        start = datetime.fromisoformat('2026-01-02T12:00:00+00:00').timestamp()
+        events = [
+            ('manual-prime-sub', 'PixelCat', None, 5),
+            (REDEMPTION, 'pixelcat', '123', 1),
+            (SUBSCRIPTION, 'Runner', '99', 5),
+            (REDEMPTION, 'PixelCat', None, -2),
+            (REDEMPTION, 'pixelcat', '123', -1),
+            ('manual-leaderboard-resub', 'PriorName', '123', 5),
+        ]
+        with self.store.connection() as db:
+            for i,(kind,name,identity,amount) in enumerate(events):
+                stamp = start + i if i < 5 else start - 86400*3
+                self.store.insert_event_receipt(db,'11',str(i),kind,amount,stamp)
+                self.store.record_support_viewer(db,'11',str(i),name,identity)
+        balance = self.store.profile('11')['owed']
+        board = leaderboard(self.boards,'11','added',2026,'',0,public=True)
+        self.assertEqual(board['summary'],dict(supporters=2,squats=11))
+        self.assertEqual([(p['rank'],p['added']) for p in board['leaders']],[(1,6),(2,5)])
+        self.assertEqual([(d['kind'],d['squats']) for d in board['leaders'][0]['breakdown']],
+                         [('sub',5),('points',1)])
+        person, = leaderboard(self.boards,'11','added','all','@priorname',0)['leaders']
+        self.assertEqual((person['viewer'],person['added']),('pixelcat',11))
+        ref = person['viewer_ref']
+        rows = self.read(year=2026,filter_by='added',viewer_ref=ref)['entries']
+        self.assertEqual([r['amount'] for r in rows],[1,5])
+        self.assertTrue(all(r['viewer_ref']==ref for r in rows))
+        feeder, = leaderboard(self.boards,'11','forgiven',2026,'',0)['leaders']
+        self.assertEqual((feeder['viewer_ref'],feeder['forgiven']),(ref,3))
+        self.assertEqual(self.store.profile('11')['owed'],balance)
+
+    def test_same_login_with_conflicting_ids_never_bridges_accounts(self):
+        with self.store.connection() as db:
+            for i,identity in enumerate(('12','34',None)):
+                self.store.insert_event_receipt(db,'11',str(i),GIFT,1,i+1)
+                self.store.record_support_viewer(db,'11',str(i),'SharedName',identity)
+        board = leaderboard(self.boards,'11','added','all','',0,public=True)
+        self.assertEqual(len({p['key'] for p in board['leaders']}),3)
 
     def test_viewer_filter_follows_twitch_id_across_names_and_is_channel_local(self):
         self.event(SUBSCRIPTION,'sub',user_id='55',user_name='OldName',is_gift=False)
