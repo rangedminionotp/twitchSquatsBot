@@ -77,9 +77,9 @@ class Guard:
             raise RuntimeError('Unexpected Render service, stopping')
         return s
 
-    def last_pause(self, days=1):
+    def last_pause(self):
         query = urlencode({'type': 'service_suspended', 'limit': 1,
-                           'startTime': (now() - timedelta(days=days)).strftime('%Y-%m-%dT%H:%M:%SZ')})
+                           'startTime': (now() - timedelta(days=34)).strftime('%Y-%m-%dT%H:%M:%SZ')})
         data = request(self.base + '/events?' + query, self.token)
         if not data:
             return None
@@ -177,27 +177,19 @@ if __name__ == '__main__':
     apply = env['GITHUB_EVENT_NAME'] == 'schedule' and env.get('ENABLED') == '1'
     print('Mode:', 'automatic' if apply else 'read only')
     guard = Guard(env['SERVICE_ID'], env['GUARD_KEY'], env['GH_TOKEN'])
-    if not apply:
-        guard.service()
-        for days in [1, 7, 28, 34]:
-            try:
-                guard.last_pause(days)
-                print('Event window available:', days)
-            except HTTPError as error:
-                print('Event window rejected:', days, error.code)
-                if error.code == 400:
-                    problem = json.load(error).get('message', '')
-                    if re.fullmatch(r'[a-zA-Z0-9 .,:_-]{1,160}', problem) and 'rnd_' not in problem:
-                        print('Invalid request:', problem)
-        print('Exerfries running. Public traffic protection:', at_limit())
-    receipt = guard.run(apply) if apply else None
+    receipt = guard.run(apply)
     if not apply:
         report = request(RENDER + '/metrics/bandwidth-sources?' + urlencode({
             'resource': guard.sid, 'startTime': now().replace(day=1, hour=0, minute=0, second=0, microsecond=0).strftime('%Y-%m-%dT%H:%M:%SZ')
         }), guard.token)
         for row in report:
             src = next((l['value'] for l in row['labels'] if l['field'] == 'trafficSource'), 'unknown')
-            print('Source:', src, 'points:', len(row['values']), 'units:', sorted({p['unit'] for p in row['values']}))
+            print('Source:', src, 'fields:', sorted(row.keys()), 'unit:', row.get('unit'),
+                  'units:', sorted({str(p.get('unit')) for p in row['values']}),
+                  'point fields:', sorted(row['values'][0]) if row['values'] else [],
+                  'in expected byte range:', 4e9 < sum(float(p['value']) for p in row['values']) < 5e9)
+        guard.recorded({'id': 'read-only-probe', 'timestamp': '2000-01-01T00:00:00Z'})
+        print('Monitor: event history and artifact index accessible.')
 
     if receipt:
         Path('paused.txt').write_text('Monthly guard suspension confirmed.\n')
