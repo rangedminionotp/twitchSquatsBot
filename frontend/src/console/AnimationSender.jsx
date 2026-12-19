@@ -14,7 +14,7 @@ function SavedSound({theme}) {
   </span>;
 }
 
-export function AnimationSender({busy, mutate, theme}) {
+export function AnimationSender({busy, mutate, theme, onEditAlerts}) {
   const [sent, setSent] = useState(null);
   const [failed, setFailed] = useState(false);
   const duration = previewClips[sent] ? daydreamMs : 2000;
@@ -37,7 +37,7 @@ export function AnimationSender({busy, mutate, theme}) {
     const Icon = active ? Check : Play;
     return <button type="button" key={kind} data-kind={kind} data-sent={active}
       className={clip ? 'sender-clip' : 'sender-reaction'}
-      disabled={busy || !!sent} onClick={()=>send(kind)}>
+      disabled={busy || active} onClick={()=>send(kind)}>
       {clip ? <span className="sender-art">
         <img src={mascot.poster(kind)} alt="" width="648" height="384"/>
         {kind==='stretcher' && <small><Gift size={13} aria-hidden="true"/>{copy.animationGift}</small>}
@@ -57,7 +57,11 @@ export function AnimationSender({busy, mutate, theme}) {
       <span className="sender-visibility"><Eye size={15} aria-hidden="true"/>{copy.animationVisibility}</span>
       <ChevronDown size={18} className="chevron" aria-hidden="true"/>
     </summary>
-    <p className="ef-caption">{copy.animationPreviewHelp}</p>
+    <div className="sender-help">
+      <p className="ef-caption">{copy.animationPreviewHelp}</p>
+      {onEditAlerts && <button type="button" className="btn btn-text" disabled={busy}
+        onClick={onEditAlerts}>{copy.editSubRotation}</button>}
+    </div>
     <div className="sender-meta">
       <h3>{copy.animationSubs} <span>· {daydreamMs/1000}s</span></h3>
       <SavedSound theme={theme ?? {}}/>

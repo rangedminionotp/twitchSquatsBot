@@ -88,8 +88,7 @@ function ContentControls({theme,change}) {
   </>;
 }
 
-export function OverlayEditor({snapshot,busy,mutate,url}) {
-  const [panel,setPanel] = useState('Style');
+export function OverlayEditor({snapshot,busy,mutate,url,panel,setPanel,alertsTab}) {
   const stageRef = useRef(null);
   const [trial,setTrial] = useState(null);
   const [nextPreview] = useState(makeShuffle);
@@ -142,7 +141,7 @@ export function OverlayEditor({snapshot,busy,mutate,url}) {
       </div>
       <div className="design-tabs" role="group" aria-label="Customize section">
         {Object.entries(panels).map(([name,Icon])=><button type="button" key={name} aria-pressed={panel===name}
-          onClick={()=>setPanel(name)}><Icon size={16} aria-hidden="true"/>{name}</button>)}
+          ref={name==='Alerts' ? alertsTab : undefined} onClick={()=>setPanel(name)}><Icon size={16} aria-hidden="true"/>{name}</button>)}
       </div>
       {panel==='Style' && <StyleControls {...{theme,change}} openBeta={snapshot.plan?.open_beta} select={key=>apply('edit',changePalette(theme,key))}/>}
       {panel==='Content' && <ContentControls {...{theme,change}}/>}

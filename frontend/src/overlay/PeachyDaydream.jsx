@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {mascot} from '../../../static/cloud/mascot.js';
 import copy from '../resourceProvider/OverlayView.js';
-import {daydreamMs, subscriptionInbox} from './daydream.js';
+import {daydreamMs, subscriptionInbox, updateAlertQueue} from './daydream.js';
 
 export function useDaydream(events, picks, preview) {
   const [receive] = useState(subscriptionInbox);
@@ -11,12 +11,7 @@ export function useDaydream(events, picks, preview) {
   useLayoutEffect(()=>{
     const ids = selection ? selection.split(',') : [];
     const fresh = receive(events,ids.length>0,preview,ids);
-    setQueue(items=>{
-      const kept = items.filter(item=>item.preview ||
-        (ids.length && (item.kind==='gift' || ids.includes(item.clip))));
-      if (fresh.length) return [...kept,...fresh];
-      return kept.length===items.length ? items : kept;
-    });
+    setQueue(items=>updateAlertQueue(items,fresh,ids,preview));
   },[receive, events, selection, preview]);
   const current = queue[0];
   const finish = useCallback(()=>{

@@ -1,7 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {alertLayout, alertMedia, subscriptionInbox, daydreamEnabled, subClips, previewClips} from '../src/overlay/daydream.js';
+import {alertLayout, alertMedia, subscriptionInbox, updateAlertQueue, daydreamEnabled, subClips, previewClips} from '../src/overlay/daydream.js';
 import {editorTheme, startDesign, designHistory, simulatedOverlay, stretcherTrial} from '../src/console/overlayDesign.js';
+
+test('switching a Streamlabs trial replaces the clip but preserves real alerts and ignores duplicate snapshots',()=>{
+  const receive = subscriptionInbox(()=>0);
+  const picks = ['fry-day','extra-life'];
+  const next = (queue,signal,events=[])=>updateAlertQueue(queue,receive(events,true,signal,picks),picks,signal);
+  const one = {id:'a',animation:'lift-off',added:5};
+  const two = {id:'b',animation:'stretcher',quantity:5,added:25};
+  const first = next([],one);
+  assert.equal(next(first,one),first);
+  const second = next(first,two);
+  assert.deepEqual(second.map(x=>x.clip),['stretcher']);
+  const active = next(second,two,[{id:'sub',kind:'sub',added:5},{id:'gift',kind:'gift',quantity:5,added:25}]);
+  const switched = next(active,{...one,id:'c'});
+  assert.deepEqual(switched.map(x=>x.id),['sub','gift','preview:c']);
+  assert.equal(switched[0],active[1]);
+  const reaction = next(switched,{id:'d',animation:'fries'});
+  assert.deepEqual(reaction.map(x=>x.id),['sub','gift']);
+  assert.equal(reaction[0],switched[0]);
+});
 
 test('all 16 selections restrict both subscription types and exhaust every bag before repeating',()=>{
   const clips = Object.keys(subClips);

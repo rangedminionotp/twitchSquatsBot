@@ -26,6 +26,7 @@ function SubPicker({theme,change,previewDream,playing}) {
           onClick={()=>select([])}>{copy.clearSubs}</button>
       </div>
     </div>
+    <p className="ef-caption sub-pick-hint">{copy.subPickHint}</p>
     <div className="sub-tiles">
       {allSubClips.map(id=><div key={id} className="sub-tile" data-kind={id}>
         <button type="button" className="sub-pick" aria-pressed={picks.includes(id)} onClick={()=>toggle(id)}>

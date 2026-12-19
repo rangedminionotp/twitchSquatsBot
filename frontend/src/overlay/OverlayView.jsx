@@ -75,10 +75,9 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
     latest_supporter: latestSupporter, interaction} = state ?? {};
   const reactions = theme.animation ?? animation;
   const {fries, support, preview:signal} = error ? {} : state ?? {};
-  const clipPreview = signal && Object.hasOwn(previewClips,signal.animation) ? signal : null;
-  const preview = clipPreview ? null : signal;
+  const preview = signal && Object.hasOwn(previewClips,signal.animation) ? null : signal;
   const [subscription,finish] = useDaydream(state?.subscriptions,
-    state && theme.mascot!==false ? selectedClips(theme,reactions) : [],clipPreview);
+    state && theme.mascot!==false ? selectedClips(theme,reactions) : [],signal);
   const dream = state?.preview?.daydream ?? (draft && preview ? null : subscription);
   // Freeze the card for the entire queue, even as the six-second support row expires.
   const counter = useRef(null);

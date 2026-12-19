@@ -65,6 +65,16 @@ export function makeShuffle(random = Math.random) {
   };
 }
 
+// A new trial replaces only the previous trial, even when switching to a short reaction.
+// Keep real alerts in order and leave a playing clip alone on repeated snapshots.
+export function updateAlertQueue(items, fresh, picks, preview) {
+  const kept = items.filter(item=>item.preview
+    ? !preview?.id || item.id==='preview:'+preview.id
+    : picks.length && (item.kind==='gift' || picks.includes(item.clip)));
+  if (fresh.length) return [...kept,...fresh];
+  return kept.length===items.length ? items : kept;
+}
+
 // Snapshots overlap by six seconds. Remember IDs across empty heartbeats and reconnects.
 export function subscriptionInbox(random = Math.random) {
   const nextClip = makeShuffle(random);

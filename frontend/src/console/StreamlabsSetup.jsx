@@ -101,6 +101,13 @@ function SourceActions({camera = false, url, legacy, busy, mutate}) {
 
 export function StreamlabsSetup({snapshot, busy, mutate, error}) {
   const {url, legacy} = snapshot.overlay_link ?? {};
+  const [panel,setPanel] = useState('Style');
+  const alertsTab = useRef(null);
+  function editAlerts() {
+    setPanel('Alerts');
+    alertsTab.current?.focus({preventScroll:true});
+    alertsTab.current?.scrollIntoView({block:'center'});
+  }
 
   return <main className="workspace stack streamlabs-setup">
     <header>
@@ -115,10 +122,11 @@ export function StreamlabsSetup({snapshot, busy, mutate, error}) {
         </h2>
         <SourceActions key={url} url={url} legacy={legacy} busy={busy} mutate={mutate}/>
       </div>
-      {snapshot.studio ? <OverlayEditor {...{url,snapshot,busy,mutate}}/>
+      {snapshot.studio ? <OverlayEditor {...{url,snapshot,busy,mutate,panel,setPanel,alertsTab}}/>
         : <OverlayPreview url={url} snapshot={snapshot.overlay_preview}/>}
     </section>
-    {(url || legacy) && <AnimationSender key={url} busy={busy} mutate={mutate} theme={snapshot.studio?.theme}/>}
+    {(url || legacy) && <AnimationSender key={url} busy={busy} mutate={mutate}
+      theme={snapshot.studio?.theme} onEditAlerts={snapshot.studio ? editAlerts : undefined}/>}
     {snapshot.desktop && <AutoCount {...{snapshot,busy,mutate}}/>}
     <section className="card source-row camera-source" aria-labelledby="camera-feed-title">
       <div>
