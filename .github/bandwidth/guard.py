@@ -207,11 +207,17 @@ def eligible(state):
     return state['suspended'] == 'suspended' and state['suspenders'] == ['user']
 
 
+def automatic(env):
+    event = env['GITHUB_EVENT_NAME']
+    fallback = event == 'repository_dispatch' and env.get('GITHUB_ACTOR') == REPO.split('/')[0]
+    return (event == 'schedule' or fallback) and env.get('ENABLED') == '1'
+
+
 if __name__ == '__main__':
     env = os.environ
     if env['GITHUB_REPOSITORY'] != REPO or env['GITHUB_REF'] != 'refs/heads/main':
         raise SystemExit('Only the production repository default branch is allowed.')
-    apply = env['GITHUB_EVENT_NAME'] == 'schedule' and env.get('ENABLED') == '1'
+    apply = automatic(env)
     print('Mode:', 'automatic' if apply else 'read only')
     guard = Guard(env['SERVICE_ID'], env['GUARD_KEY'], env['GH_TOKEN'])
     receipt = guard.run(apply)

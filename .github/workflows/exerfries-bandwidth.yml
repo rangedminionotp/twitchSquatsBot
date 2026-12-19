@@ -3,6 +3,8 @@ run-name: Bandwidth check · ${{ github.event_name }}
 on:
   schedule:
     - cron: '3-59/10 * * * *'
+  repository_dispatch:
+    types: [exerfries-bandwidth-fallback]
   workflow_dispatch:
 
 permissions:
@@ -15,7 +17,9 @@ concurrency:
 
 jobs:
   check:
-    if: github.repository == 'rangedminionotp/twitchSquatsBot' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'rangedminionotp/twitchSquatsBot' && github.ref == 'refs/heads/main' &&
+      (github.event_name != 'repository_dispatch' || github.actor == github.repository_owner)
     runs-on: ubuntu-latest
     timeout-minutes: 6
     environment:
