@@ -17,7 +17,9 @@ class OverlayPreviews:
         self.lock = Lock()
         self.pending = {}
 
-    def publish(self, uid, animation):
+    def publish(self, uid, animation, kind='auto'):
+        if kind not in ('auto', 'gift') or (kind == 'gift' and animation not in (*SUB_CLIPS, 'stretcher')):
+            raise ValueError('Invalid preview kind')
         if animation not in ('surprise', 'fries', 'stretcher', *SUB_CLIPS):
             raise ValueError('Invalid preview animation')
         key = self.overlay_hash(uid)
@@ -27,7 +29,7 @@ class OverlayPreviews:
         if animation in SUB_CLIPS or animation == 'stretcher':
             # Quote the saved rules without recording an event or advancing a batch.
             event = DebtEvent('subscription')
-            if animation == 'stretcher':
+            if kind == 'gift' or animation == 'stretcher':
                 event = DebtEvent('gift', quantity=5)
                 preview['quantity'] = event.quantity
             preview['added'] = event_change(event, self.rules(uid), owed=0).amount

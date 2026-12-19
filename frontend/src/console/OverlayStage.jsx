@@ -93,8 +93,8 @@ function PreviewCanvas({theme,snapshot,url,trial,dirty,saving}) {
   </>;
 }
 
-export function OverlayStage({theme,snapshot,url,dirty,saving,trial,testEvent,stageRef}) {
-  return <div className="design-preview" ref={stageRef}>
+export function OverlayStage({theme,snapshot,url,dirty,saving,trial,testEvent}) {
+  return <div className="design-preview">
     <PreviewCanvas key={url} {...{theme,snapshot,url,trial,dirty,saving}}/>
     <div className="design-row">
       <h3>{copy.localTrials}</h3>

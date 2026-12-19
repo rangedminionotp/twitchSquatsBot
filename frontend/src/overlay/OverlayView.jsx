@@ -5,7 +5,7 @@ import {connecting} from '../resourceProvider/main.js';
 import {cloudOverlayData} from './data.js';
 import {RotatingSupporters} from './RotatingSupporters.jsx';
 import {CloudRewardMascot} from './CloudRewardMascot.jsx';
-import {alertLayout, alertMedia, selectedClips, previewClips} from './daydream.js';
+import {alertLayout, alertMedia, giftClips, selectedClips, previewClips} from './daydream.js';
 import {PeachyDaydream, useDaydream} from './PeachyDaydream.jsx';
 import periodCopy from '../resourceProvider/SupporterLeaderboard.js';
 import {useOverlayRotation} from './useOverlayRotation.js';
@@ -76,8 +76,9 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
   const reactions = theme.animation ?? animation;
   const {fries, support, preview:signal} = error ? {} : state ?? {};
   const preview = signal && Object.hasOwn(previewClips,signal.animation) ? null : signal;
-  const [subscription,finish] = useDaydream(state?.subscriptions,
-    state && theme.mascot!==false ? selectedClips(theme,reactions) : [],signal);
+  const enabled = state && theme.mascot!==false;
+  const subs = enabled ? selectedClips(theme,reactions) : [];
+  const [subscription,finish] = useDaydream(state?.subscriptions,subs,signal,enabled ? giftClips(theme,subs) : []);
   const dream = state?.preview?.daydream ?? (draft && preview ? null : subscription);
   // Freeze the card for the entire queue, even as the six-second support row expires.
   const counter = useRef(null);
@@ -116,7 +117,7 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
     data-compact={theme.compact} data-mascot={theme.mascot}>
     {theme.palette==='sunset' && <Sunset/>}
     {dream && <PeachyDaydream key={dream.id} event={dream}
-      media={alertMedia(dream.clip,theme,embedded,dream!==subscription)}
+      media={alertMedia(dream.clip,theme,embedded,dream!==subscription,dream.kind)}
       onFinish={dream===subscription ? finish : state.preview.onFinish}/>}
     {theme.mascot!==false && <CloudRewardMascot cat={theme.cat}
       animation={allow ? kind : null}

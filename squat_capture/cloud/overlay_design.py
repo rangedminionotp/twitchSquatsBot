@@ -24,14 +24,17 @@ def free_theme(theme):
 def validate_theme(theme):
     if not isinstance(theme, dict) or not DEFAULT_THEME.keys() <= theme.keys():
         raise ValueError()
-    if 'subAnimations' in theme:
-        picks = theme['subAnimations']
-        if (not isinstance(picks, list) or len(picks) > len(SUB_CLIPS)
-                or any(clip not in SUB_CLIPS for clip in picks) or len(set(picks)) != len(picks)
-                or theme.get('peachyDaydream', bool(picks)) != bool(picks)):
+    for field, clips in (('subAnimations', SUB_CLIPS), ('giftAnimations', (*SUB_CLIPS, 'stretcher'))):
+        if field not in theme:
+            continue
+        picks = theme[field]
+        if (not isinstance(picks, list) or len(picks) > len(clips)
+                or any(clip not in clips for clip in picks) or len(set(picks)) != len(picks)):
+            raise ValueError()
+        if field == 'subAnimations' and theme.get('peachyDaydream', bool(picks)) != bool(picks):
             raise ValueError()
     allowed = {*DEFAULT_THEME, *DISPLAY, *COLORS, *VOLUMES, 'layout', 'cat', 'rotate',
-               'peachyDaydream', 'stretcherSound', 'alertSounds', 'subAnimations'}
+               'peachyDaydream', 'stretcherSound', 'alertSounds', 'subAnimations', 'giftAnimations'}
     if (theme.keys() - allowed
             or theme['palette'] not in ('classic','mint','peach','light','transparent','sunset',*ADVANCED)
             or theme['font'] not in ('system','mono','rounded')

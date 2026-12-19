@@ -1278,6 +1278,29 @@ class CloudTests(unittest.TestCase):
             self.assertEqual(self.call(route, 'POST', self.a, {'theme': bad})[0], 400)
         self.assertEqual(json.loads(self.call(endpoint)[1])['theme'], theme)
 
+    def test_overlay_independent_gift_alerts_and_preview(self):
+        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        source = '/api/overlay/' + self.store.rotate_overlay('11')
+        route = '/api/studio/theme'
+        for picks in ([], ['stretcher'], ['fry-day', 'lift-off', 'peachy-daydream', 'extra-life', 'stretcher']):
+            theme = dict(DEFAULT_THEME, subAnimations=[], peachyDaydream=False, giftAnimations=picks,
+                         subVolume=0, stretcherVolume=31)
+            self.assertEqual(self.call(route, 'POST', self.a, {'theme':theme})[0], 200)
+            self.assertEqual(json.loads(self.call(source)[1])['theme'], theme)
+        for bad in (None, 'lift-off', ['unknown'], ['lift-off'] * 2, [{}], ['stretcher'] * 6):
+            self.assertEqual(self.call(route, 'POST', self.a, {'theme':dict(theme, giftAnimations=bad)})[0], 400)
+        self.store.save_rules('11', dict(self.store.rules('11'), trigger_mode='both', gift_reps=3, gift_unit=1, bonuses=[]))
+        before = json.loads(self.call(source)[1])
+        route = '/api/overlay/preview'
+        for bad in ({'kind':'gift'}, {'animation':'fries','kind':'gift'}, {'animation':'fry-day','kind':'bad'},
+                    {'animation':'lift-off','kind':'gift','quantity':999}):
+            self.assertEqual(self.call(route, 'POST', self.a, bad)[0], 400)
+        self.assertEqual(self.call(route, 'POST', self.a, {'animation':'lift-off','kind':'gift'})[0], 200)
+        after = json.loads(self.call(source)[1])
+        preview = after.pop('preview')
+        self.assertEqual((preview['quantity'], preview['animation'], preview['added']), (5, 'lift-off', 15))
+        self.assertEqual(after, before)
+
     def test_overlay_alert_posters_are_static_and_lightweight(self):
         for clip in ('fry-day', 'lift-off', 'extra-life', 'peachy-daydream', 'stretcher'):
             with self.subTest(clip=clip):

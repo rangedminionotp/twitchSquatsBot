@@ -78,7 +78,8 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     camera_feed = CloudCameraFeed(store, settings.origin)
     overlay_previews = OverlayPreviews(store.overlay_hash, rules=store.rules, notify=store.overlay_updates.notify)
     camera_feed.register(actions)
-    actions.command('/api/overlay/preview', overlay_previews.publish, fields=('animation',))
+    actions.command('/api/overlay/preview', overlay_previews.publish,
+                    accepts=lambda body: body.keys() in ({'animation'}, {'animation', 'kind'}))
     actions.command('/api/interactions/bind', store.interactions.bind, fields=('kind', 'reward_id'))
     actions.command('/api/interactions/complete', store.interactions.complete, fields=('item_id',))
     actions.command('/api/interactions/start', store.interactions.start, fields=('item_id', 'seconds'))

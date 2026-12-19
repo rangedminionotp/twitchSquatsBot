@@ -1,7 +1,61 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {alertLayout, alertMedia, subscriptionInbox, updateAlertQueue, daydreamEnabled, subClips, previewClips} from '../src/overlay/daydream.js';
+import {alertLayout, alertMedia, drawSub, subscriptionInbox, updateAlertQueue, daydreamEnabled, subClips, previewClips} from '../src/overlay/daydream.js';
 import {editorTheme, startDesign, designHistory, simulatedOverlay, stretcherTrial} from '../src/console/overlayDesign.js';
+
+test('Test sub uses draft picks, retains the last successful send and skips failed draws',()=>{
+  const picks = ['fry-day','lift-off'];
+  const first = drawSub(picks,null,()=>0);
+  assert.equal(first.last,'fry-day');
+  const failed = drawSub(picks,first);
+  assert.equal(failed.last,'lift-off');
+  const retry = drawSub([...picks],first);
+  assert.deepEqual(retry,failed);
+  assert.equal(drawSub(picks,retry).last,'fry-day');
+  assert.equal(drawSub(['extra-life','lift-off'],retry).last,'extra-life');
+  assert.equal(drawSub(picks,{last:'fry-day'}).last,'lift-off');
+  assert.equal(drawSub([],first).last,null);
+  assert.equal(drawSub(['fry-day'],first).last,'fry-day');
+});
+
+test('gift selection is independent, preserves legacy off, and exhausts each of the 32 pools',()=>{
+  assert.deepEqual(editorTheme({subAnimations:[]}).giftAnimations,[]);
+  assert.deepEqual(editorTheme({}).giftAnimations,['stretcher']);
+  const clips = Object.keys(previewClips);
+  for (let mask=0; mask<32; mask++) {
+    const picks = clips.filter((_,i)=>mask & (1<<i));
+    const theme = editorTheme({subAnimations:[],giftAnimations:[...picks].reverse()});
+    assert.deepEqual(theme.giftAnimations,picks);
+    const receive = subscriptionInbox(()=>.25);
+    let last;
+    for (let round=0; round<3; round++) {
+      const batch = Array.from({length:Math.max(1,picks.length)},(_,i)=>
+        ({kind:'gift',quantity:5+i,added:3,id:round+'-'+i}));
+      const result = receive(batch,true,null,[],picks);
+      assert.deepEqual(result.map(x=>x.clip).sort(),[...picks].sort());
+      for (const item of result) {
+        if (picks.length>1) assert.notEqual(last,item.clip);
+        last=item.clip;
+      }
+      assert.deepEqual(receive(batch,true,null,[],clips),[]);
+    }
+  }
+});
+
+test('identical artwork uses event volume, gift caption and separate queues',()=>{
+  const picks = ['lift-off'];
+  const theme = editorTheme({subVolume:19,stretcherVolume:78,giftAnimations:picks,stretcherSound:'off'});
+  const receive = subscriptionInbox();
+  const events = [{kind:'resub',added:3,id:'a'},{kind:'gift',quantity:6,added:12,id:'b'}];
+  const preview = {animation:'lift-off',id:'c',quantity:5,added:10};
+  const items = receive(events,true,preview,picks,picks);
+  assert.deepEqual(items.map(e=>e.kind),['resub','gift','gift']);
+  assert.deepEqual(items.map(e=>alertMedia(e.clip,theme,false,false,e.kind).volume),[.19,.78,.78]);
+  assert.equal(alertMedia('lift-off',{...theme,stretcherVolume:0},false,false,'gift').volume,0);
+  assert.deepEqual(updateAlertQueue(items,[],[],preview,picks),items.slice(1));
+  assert.deepEqual(updateAlertQueue(items,[],picks,preview,[]),[items[0],items[2]]);
+  assert.deepEqual(receive(events,true,preview,picks,picks),[]);
+});
 
 test('switching a Streamlabs trial replaces the clip but preserves real alerts and ignores duplicate snapshots',()=>{
   const receive = subscriptionInbox(()=>0);

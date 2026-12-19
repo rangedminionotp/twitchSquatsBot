@@ -3,9 +3,10 @@ import {Columns2, Rows2, Minimize2, RotateCcw, Undo2, Redo2, Palette, ListChecks
 import {mascot} from '../../../static/cloud/mascot.js';
 import copy from '../resourceProvider/CloudConsole.js';
 import {OverlayStage} from './OverlayStage.jsx';
+import {AnimationSender} from './AnimationSender.jsx';
 import {AlertControls} from './AlertControls.jsx';
 import {daydreamMs, makeShuffle} from '../overlay/daydream.js';
-import {previewChoices, stretcherTrial, changePalette, editorTheme, metrics, palettes, freePalettes, proPalettes,
+import {changePalette, editorTheme, metrics, palettes, freePalettes, proPalettes,
   canApplyTheme, startDesign, designHistory, sameDesign} from './overlayDesign.js';
 
 const layouts = {horizontal:['Horizontal',Columns2],vertical:['Vertical',Rows2],compact:['Compact',Minimize2]};
@@ -88,39 +89,44 @@ function ContentControls({theme,change}) {
   </>;
 }
 
-export function OverlayEditor({snapshot,busy,mutate,url,panel,setPanel,alertsTab}) {
-  const stageRef = useRef(null);
+// The editor and both preview destinations share draft selections, undo and discard.
+function useOverlayDesign({studio,overlay_animation:animation}) {
+  const base = editorTheme(studio?.theme,animation);
+  const [history,dispatch] = useReducer(designHistory,base,theme=>startDesign(theme,studio?.theme_saved===false));
+  useEffect(()=>{
+    dispatch({type:'refresh',theme:editorTheme(studio?.theme,animation)});
+  },[studio?.theme,animation]);
+  return {base,history,dispatch};
+}
+
+export function OverlayEditor({snapshot,busy,mutate,url,legacy}) {
+  const [panel,setPanel] = useState('Style');
+  const settingsRef = useRef(null);
+  const {base,history,dispatch} = useOverlayDesign(snapshot);
   const [trial,setTrial] = useState(null);
   const [nextPreview] = useState(makeShuffle);
   useEffect(()=>{
-    if (!trial) return;
+    if (!trial || trial.local) return;
     // A mounted alert finishes six seconds after its image loads.
     const timer = setTimeout(()=>setTrial(null),trial.daydream ? daydreamMs + 3500 : 3200);
     return ()=>clearTimeout(timer);
   },[trial]);
-  const base = editorTheme(snapshot.studio.theme,snapshot.overlay_animation);
-  const [history,dispatch] = useReducer(designHistory,base,theme=>startDesign(theme,snapshot.studio.theme_saved===false));
   const {theme,past,future} = history;
   const dirty = !sameDesign(theme,base);
   const locked = !canApplyTheme(theme,snapshot.plan?.pro);
   const [failed,setFailed] = useState(false);
   const [saving,setSaving] = useState(false);
-  useEffect(()=>{
-    dispatch({type:'refresh',theme:editorTheme(snapshot.studio.theme,snapshot.overlay_animation)});
-  },[snapshot.studio.theme,snapshot.overlay_animation]);
   function apply(type,next,continuous=false) {
     setFailed(false);
     dispatch({type,theme:next,continuous});
   }
   const change = (fields,continuous)=>apply('edit',{...theme,...fields},continuous);
-  function testEvent(choice, requested) {
+  function testEvent(choice) {
     const shuffle = choice.kind==='sub' && theme.mascot && theme.peachyDaydream;
-    const clip = requested==='shuffle' || (!requested && shuffle) ? nextPreview(theme.subAnimations) : requested;
+    const clip = shuffle ? nextPreview(theme.subAnimations) : null;
     const id = crypto.randomUUID();
     const onFinish = ()=>setTrial(current=>current?.id===id ? null : current);
     setTrial({...choice,id,clip,daydream:!!clip,onFinish});
-    if (requested && stageRef.current.getBoundingClientRect().top < -80)
-      stageRef.current.scrollIntoView({block:'center'});
   }
   async function save() {
     setSaving(true);
@@ -129,34 +135,47 @@ export function OverlayEditor({snapshot,busy,mutate,url,panel,setPanel,alertsTab
     if (result) apply('saved');
     else setFailed(true);
   }
-  return <div className="overlay-designer">
-    <OverlayStage {...{theme,snapshot,url,dirty,saving,trial,testEvent,stageRef}}/>
-    <fieldset className="design-fields" disabled={busy || saving} aria-label="Customize overlay">
-      <div className="design-row">
-        <h3>Customize</h3>
-        <div className="design-tools">
-          <button type="button" aria-label="Undo" title="Undo" disabled={!past.length} onClick={()=>apply('undo')}><Undo2 size={18}/></button>
-          <button type="button" aria-label="Redo" title="Redo" disabled={!future.length} onClick={()=>apply('redo')}><Redo2 size={18}/></button>
+  const tools = (
+    <div className="design-tools">
+      <button type="button" aria-label="Undo" title="Undo" disabled={!past.length} onClick={()=>apply('undo')}><Undo2 size={18}/></button>
+      <button type="button" aria-label="Redo" title="Redo" disabled={!future.length} onClick={()=>apply('redo')}><Redo2 size={18}/></button>
+    </div>
+  );
+  const actions = (
+    <div className="design-actions">
+      <span role="status" className="ef-caption">{saving?'Saving…':failed?'Save failed. Try again.':
+        locked?<><LockKeyhole size={14}/>Pro preview only</>:dirty?'Unsaved changes':<><Check size={15}/>Saved</>}</span>
+      <button className="btn btn-text" type="button" disabled={!dirty} onClick={()=>apply('discard',base)}>Discard</button>
+      <button className="btn btn-primary" type="button" disabled={!dirty || locked} onClick={save}>Save changes</button>
+    </div>
+  );
+  function openAlerts() {
+    settingsRef.current.focus({preventScroll:true});
+    settingsRef.current.scrollIntoView({block:'start'});
+  }
+  return <>
+    <div className="overlay-designer">
+      <OverlayStage {...{theme,snapshot,url,dirty,saving,testEvent}} trial={trial?.local ? null : trial}/>
+      <fieldset className="design-fields" disabled={busy || saving} aria-label="Customize overlay">
+        <div className="design-row">
+          <h3>Customize</h3>
+          {tools}
         </div>
-      </div>
-      <div className="design-tabs" role="group" aria-label="Customize section">
-        {Object.entries(panels).map(([name,Icon])=><button type="button" key={name} aria-pressed={panel===name}
-          ref={name==='Alerts' ? alertsTab : undefined} onClick={()=>setPanel(name)}><Icon size={16} aria-hidden="true"/>{name}</button>)}
-      </div>
-      {panel==='Style' && <StyleControls {...{theme,change}} openBeta={snapshot.plan?.open_beta} select={key=>apply('edit',changePalette(theme,key))}/>}
-      {panel==='Content' && <ContentControls {...{theme,change}}/>}
-      {panel==='Pixel cat' && <CatControls {...{theme,change}}/>}
-      {panel==='Alerts' && <AlertControls {...{theme,change}} playing={trial?.clip} previewDream={clip=>{
-        const choice = clip==='stretcher' ? stretcherTrial(snapshot.rules) :
-          previewChoices(snapshot.rules).find(choice=>choice.kind==='sub');
-        testEvent(choice,clip);
-      }}/>}
-      <div className="design-actions">
-        <span role="status" className="ef-caption">{saving?'Saving…':failed?'Save failed. Try again.':
-          locked?<><LockKeyhole size={14}/>Pro preview only</>:dirty?'Unsaved changes':<><Check size={15}/>Saved</>}</span>
-        <button className="btn btn-text" type="button" disabled={!dirty} onClick={()=>apply('discard',base)}>Discard</button>
-        <button className="btn btn-primary" type="button" disabled={!dirty || locked} onClick={save}>Save changes</button>
-      </div>
-    </fieldset>
-  </div>;
+        <div className="design-tabs" role="group" aria-label="Customize section">
+          {Object.entries(panels).map(([name,Icon])=><button type="button" key={name} aria-pressed={name==='Alerts' ? undefined : panel===name}
+            onClick={name==='Alerts' ? openAlerts : ()=>setPanel(name)}><Icon size={16} aria-hidden="true"/>{name}</button>)}
+        </div>
+        {panel==='Style' && <StyleControls {...{theme,change}} openBeta={snapshot.plan?.open_beta} select={key=>apply('edit',changePalette(theme,key))}/>}
+        {panel==='Content' && <ContentControls {...{theme,change}}/>}
+        {panel==='Pixel cat' && <CatControls {...{theme,change}}/>}
+        {actions}
+      </fieldset>
+    </div>
+    <AlertControls {...{theme,change,settingsRef,setTrial}} trial={trial?.local ? trial : null} busy={busy || saving}
+      actions={<div className="alert-actions">{tools}{actions}</div>}
+      manual={(url || legacy) && (group=>(
+        <AnimationSender key={url} {...{busy,mutate,group}} theme={base} draft={theme}
+          beforeOpen={()=>setTrial(null)}/>
+      ))}/>
+  </>;
 }

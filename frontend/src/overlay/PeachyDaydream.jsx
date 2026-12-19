@@ -3,16 +3,18 @@ import {mascot} from '../../../static/cloud/mascot.js';
 import copy from '../resourceProvider/OverlayView.js';
 import {daydreamMs, subscriptionInbox, updateAlertQueue} from './daydream.js';
 
-export function useDaydream(events, picks, preview) {
+export function useDaydream(events, picks, preview, gifts) {
   const [receive] = useState(subscriptionInbox);
   const [queue,setQueue] = useState([]);
   // Stabilize the selection across SSE snapshots containing equivalent new arrays.
   const selection = picks.join(',');
+  const giftSelection = gifts.join(',');
   useLayoutEffect(()=>{
-    const ids = selection ? selection.split(',') : [];
-    const fresh = receive(events,ids.length>0,preview,ids);
-    setQueue(items=>updateAlertQueue(items,fresh,ids,preview));
-  },[receive, events, selection, preview]);
+    const subs = selection ? selection.split(',') : [];
+    const gifts = giftSelection ? giftSelection.split(',') : [];
+    const fresh = receive(events,true,preview,subs,gifts);
+    setQueue(items=>updateAlertQueue(items,fresh,subs,preview,gifts));
+  },[receive, events, selection, giftSelection, preview]);
   const current = queue[0];
   const finish = useCallback(()=>{
     setQueue(items=>items[0] === current ? items.slice(1) : items);
