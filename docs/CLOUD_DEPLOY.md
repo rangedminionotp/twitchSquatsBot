@@ -18,6 +18,44 @@ If Twitch rejects the reward list, check the broadcaster's Affiliate or Partner
 status and Channel Points settings. An empty list means the channel should
 create a custom reward first. Never paste tokens into logs or support requests.
 
+## Tiered bandwidth guard
+
+Set `CLOUD_BANDWIDTH_GUARD` on the web service. A single integer is the
+monthly allowance in MiB (5120 for 5 GiB). Use `0` or leave it unset to
+disable. For a mid-month start use `allowance,YYYY-MM:opening`. Read the
+workspace bandwidth meter in Render Billing, round up to MiB and add a
+safety margin for reporting lag and service-initiated traffic. The opening
+balance applies only to that UTC month. On restart the higher of the opening
+balance and the persisted reservation wins. Do not enter a running total as
+an additional charge. Recheck Billing during the month and raise the floor
+if other services consume the allowance.
+
+| Estimate | Response |
+| --- | --- |
+| 80% | Owner-only notification in the console bell and a server warning |
+| 90% | Pause uncached public media, fonts and WASM of at least 128 KiB and Windows downloads |
+| 95% | Also pause public pages, sign-ins, shared rankings, anonymous assets and new Overlay pages. Existing Overlay data feeds and signed-in consoles can continue. |
+| 98% | Maintenance. Reject new events, reads and writes, close live feeds at the next packet and stop background integrations. Only the health check stays available. |
+
+Paused requests return a small uncached 503 with a one-hour retry interval.
+Downloads that would cross a cutoff can be refused early. A write already
+underway when the budget runs out can still commit. Check its status before
+retrying. Twitch events can be missed and subscriptions may need to be
+reconnected after prolonged maintenance. The service resumes automatically
+at the next UTC month. Verify the listening status after recovery.
+
+The single running instance reserves HTTP headers, bodies and event stream
+packets before sending, including revalidations. It adds 5% overhead. Only
+monthly byte totals are persisted in `<CLOUD_DATABASE>.traffic.sqlite3`.
+A restart can overcount up to 64 KiB. If the ledger is unavailable, restore
+its storage and restart the service. Do not delete the ledger during deploys.
+
+This is a local estimate. Provider accounting, traffic from other services,
+outbound API calls, proxy responses and continued maintenance or health
+traffic can differ. No application limit guarantees a maximum Render invoice.
+Check the [workspace meter](https://dashboard.render.com/billing) for billed
+usage. The independent public download budget below can remain disabled.
+
 ## Optional public download budget
 
 Leave `CLOUD_PUBLIC_DOWNLOAD_MB` unset or set it to `0` to disable this guard

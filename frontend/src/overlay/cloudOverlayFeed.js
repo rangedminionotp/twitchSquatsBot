@@ -5,7 +5,7 @@ import {request} from '../../../static/cloud/api.js';
 export function watchCloudOverlay(endpoint, onSnapshot, onFailure) {
   let stream, pending, watchdog, retry, pollTimer;
   let stopped = false;
-  let backoff = 2000;
+  let backoff = 2000, pauseUntil = 0;
   const lastRead = {};
 
   function stopStream() {
@@ -38,6 +38,13 @@ export function watchCloudOverlay(endpoint, onSnapshot, onFailure) {
     } catch (error) {
       if (pending !== controller) return;
       if (error.status === 404) return invalid();
+      if (error.code === 'bandwidth') {
+        pauseUntil = Date.now() + error.retryMs;
+        stopStream();
+        stopPolling();
+        retry = setTimeout(connect, error.retryMs);
+        return onFailure(error.message, false);
+      }
       onFailure('Reconnecting…', false);
     } finally {
       if (pending === controller) {
@@ -88,7 +95,7 @@ export function watchCloudOverlay(endpoint, onSnapshot, onFailure) {
   }
 
   function resume() {
-    if (!document.hidden && !stopped) {
+    if (!document.hidden && !stopped && Date.now() >= pauseUntil) {
       stopPolling();
       connect();
     }

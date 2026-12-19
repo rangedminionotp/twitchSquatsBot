@@ -5,19 +5,74 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlsplit
 
+from squat_capture.cloud.bandwidth import EMERGENCY, MEDIA, PUBLIC
 from squat_capture.cloud.dashboard_paths import CONSOLE_PATHS, DASHBOARD_PATHS
 from squat_capture.cloud.download_budget import DownloadBudget
 from squat_capture.cloud.http_safety import RateLimiter
 from squat_capture.cloud.transfer import json_bytes, matches, validator
 
 
-def build_handler(settings, session_lookup, get_routes, actions, eventsub, action_error, camera_feed=None, desktop=None):
+def build_handler(settings, session_lookup, get_routes, actions, eventsub, action_error, camera_feed=None, desktop=None, *, traffic):
     limiter = RateLimiter()
     session_cookie = 'sc_session' if settings.development else '__Host-sc_session'
     state_cookie = 'sc_oauth' if settings.development else '__Host-sc_oauth'
 
     class Handler(BaseHTTPRequestHandler):
         download_budget = DownloadBudget(settings.database, settings.public_download_mb)
+
+        cutoff = EMERGENCY
+
+        def paused(self):
+            # Only short, non-cacheable responses survive maintenance. Even
+            # refused requests consume bandwidth, so tell clients to back off.
+            self.traffic.charge(256)
+            self.close_connection = True
+            self.send_response_only(503)
+            self.send_header('Retry-After', '3600')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Exerfries-Paused', '1')
+            self.send_header('Content-Type', 'text/plain')
+            body = b'Temporarily paused for bandwidth protection.'
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            if self.command != 'HEAD':
+                self.wfile.write(body)
+
+        def send_error(self, code, message=None, explain=None):
+            # Avoid reflecting a potentially large unsupported method in HTML.
+            if not self.traffic.limit:
+                return super().send_error(code, message, explain)
+            if not self.traffic.charge(256):
+                return self.paused()
+            self.send_response_only(code)
+            self.send_header('Content-Length', '0')
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+
+        def admit(self):
+            if not self.traffic.limit:
+                return True
+            path = urlsplit(self.path).path
+            if self.command == 'GET' and path == '/health':
+                return True
+            level = self.traffic.level()
+            if level >= EMERGENCY:
+                self.paused()
+                return False
+            if path.startswith('/downloads/'):
+                self.cutoff = MEDIA
+            elif (path.startswith(('/leaderboard/', '/api/leaderboard/', '/viewer', '/api/viewer',
+                                   '/api/community', '/auth/', '/overlay/'))
+                  or path in ('/privacy', '/rules')):
+                self.cutoff = PUBLIC
+            elif level >= PUBLIC and (path in DASHBOARD_PATHS or path.startswith(('/static/', '/assets/'))):
+                session = session_lookup(self.cookie(session_cookie))
+                if not session or session['role'] != 'admin':
+                    self.cutoff = PUBLIC
+            if level >= self.cutoff:
+                self.paused()
+                return False
+            return True
 
         def setup(self):
             super().setup()
@@ -49,6 +104,14 @@ def build_handler(settings, session_lookup, get_routes, actions, eventsub, actio
                 headers = [*headers, ('ETag', tag)]
                 if matches(self.headers, tag):
                     status, body = 304, b''
+            path = urlsplit(self.path).path
+            if self.traffic.limit and path == '/health' and self.command == 'GET' and status == 200:
+                self.traffic.charge(112)
+                self.send_response_only(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                return self.wfile.write(body)
             self.send_response(status)
             self.send_header('Content-Type', mime)
             if status != 304:
@@ -57,7 +120,6 @@ def build_handler(settings, session_lookup, get_routes, actions, eventsub, actio
             self.send_header('Referrer-Policy', 'no-referrer')
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('X-Frame-Options', 'DENY')
-            path = urlsplit(self.path).path
             camera_page = path in ('/camera', '/viewer')
             model_host = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/'
             policy = (f"script-src 'self' 'wasm-unsafe-eval' {model_host}; connect-src 'self' {model_host} https://storage.googleapis.com/mediapipe-models/; media-src 'self' blob:; worker-src 'self' blob:; "
@@ -83,6 +145,10 @@ def build_handler(settings, session_lookup, get_routes, actions, eventsub, actio
                 self.send_header('Strict-Transport-Security', 'max-age=31536000')
             for key, value in headers:
                 self.send_header(key, value)
+            size = sum(map(len, self._headers_buffer)) + 2 + len(body)
+            if not self.traffic.charge(size, self.cutoff):
+                self._headers_buffer.clear()
+                return self.paused()
             self.end_headers()
             self.wfile.write(body)
 
@@ -90,6 +156,8 @@ def build_handler(settings, session_lookup, get_routes, actions, eventsub, actio
             self.reply(303, headers=[('Location', target), *headers])
 
         def valid_host(self):
+            if not self.admit():
+                return False
             if self.headers.get('Host') != urlsplit(settings.origin).netloc:
                 self.reply(400, {'error': 'Unexpected host'})
                 return False
@@ -169,4 +237,5 @@ def build_handler(settings, session_lookup, get_routes, actions, eventsub, actio
                     raise
                 self.reply(*response)
 
+    Handler.traffic = traffic
     return Handler

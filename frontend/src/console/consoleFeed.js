@@ -3,13 +3,19 @@
 export function consoleFeed({url, refresh, tag, heartbeat, busy}) {
   let source = null, expected = null, reading = false, closed = false;
   let lastMessage = 0, reconnectAt = 0, delay = 5000, lastCheck = 0;
-  let interval;
+  let interval, pauseUntil = 0;
 
   async function poll() {
-    if (closed || document.hidden || busy() || reading) return;
+    if (closed || Date.now() < pauseUntil || document.hidden || busy() || reading) return;
     reading = true;
     lastCheck = Date.now();
-    try { await refresh(); }
+    try {
+      const retryMs = await refresh();
+      if (retryMs > 0 && !closed) {
+        disconnect();
+        pauseUntil = Date.now() + retryMs;
+      }
+    }
     finally { reading = false; }
   }
 
@@ -48,7 +54,7 @@ export function consoleFeed({url, refresh, tag, heartbeat, busy}) {
   }
 
   function tick() {
-    if (closed || document.hidden) return;
+    if (closed || document.hidden || Date.now() < pauseUntil) return;
     if (source && Date.now() - lastMessage >= 6500) return fallback();
     // Keep polling through reconnects until the first validator arrives.
     // Revalidate the browser cookie periodically even on a healthy stream.

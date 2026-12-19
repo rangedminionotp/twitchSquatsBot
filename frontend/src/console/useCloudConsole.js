@@ -11,6 +11,7 @@ export function useCloudConsole(includeOverlay = false, settings) {
   const revision = useRef(0);
   const identity = useRef(null);
   const lastRead = useRef({});
+  const maintenance = useRef(null);
 
   async function refresh() {
     if (settings) return settings.refresh();
@@ -24,6 +25,7 @@ export function useCloudConsole(includeOverlay = false, settings) {
       lastRead.current = slot;
       // A 304 still confirms the current account and resets the sync indicator.
       setSnapshot({...next});
+      setError(current => current === maintenance.current ? '' : current);
     } catch (failure) {
       if (version !== revision.current) return;
       if (failure.status === 401 || failure.status === 403) {
@@ -31,6 +33,10 @@ export function useCloudConsole(includeOverlay = false, settings) {
         setSnapshot(null);
       }
       setError(failure.message);
+      if (failure.code === 'bandwidth') {
+        maintenance.current = failure.message;
+        return failure.retryMs;
+      }
     }
   }
 

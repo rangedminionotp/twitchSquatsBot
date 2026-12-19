@@ -1,27 +1,31 @@
-import {Bell, CheckCircle2, ChevronRight, Radio, Users} from 'lucide-react';
+import {Gauge, Bell, CheckCircle2, ChevronRight, Radio, Users} from 'lucide-react';
 import {useEffect, useId, useState} from 'react';
 import {request} from '../../../static/cloud/api.js';
 import {cloudLinks} from '../navigation.js';
 import {useFilterPopup} from './useFilterPopup.js';
+import copy from '../resourceProvider/ConsoleTopbar.js';
 import {notifications} from './notifications.js';
 
-export function NotificationBell({csrf,listener,authorization,navigate}) {
+export function NotificationBell({csrf,bandwidth,listener,authorization,navigate}) {
   const {open,setOpen,picker,trigger,close} = useFilterPopup();
   const id = useId();
   const [check,setCheck] = useState();
   const [failed,setFailed] = useState(false);
   const [retry,setRetry] = useState(0);
   useEffect(()=>{
-    let current;
+    let current, pauseUntil = 0;
     function refresh() {
-      if (document.hidden) return;
+      if (document.hidden || Date.now() < pauseUntil) return;
       current?.abort();
       const controller = current = new AbortController();
       request('/api/studio/notifications',{},csrf,{signal:controller.signal}).then(data=>{
         if (controller.signal.aborted) return;
         setCheck(data.subscriptions);
         setFailed(false);
-      }).catch(()=>{if (!controller.signal.aborted) setFailed(true);});
+      }).catch(error=>{
+        if (error.retryMs) pauseUntil = Date.now() + error.retryMs;
+        if (!controller.signal.aborted) setFailed(true);
+      });
     }
     refresh();
     const timer = setInterval(refresh,60000);
@@ -34,7 +38,8 @@ export function NotificationBell({csrf,listener,authorization,navigate}) {
       window.removeEventListener('exerfries:review',refresh);
     };
   },[csrf,retry]);
-  const {items,count,more} = notifications(check,listener,authorization);
+  const {items,count:issues,more} = notifications(check,listener,authorization);
+  const count = issues + (bandwidth ? 1 : 0);
   function link(target) {
     if (target==='event-listener' || target==='twitch-permissions') {
       return {href:cloudLinks.settings+'/live-events#'+target,onClick:close};
@@ -60,6 +65,10 @@ export function NotificationBell({csrf,listener,authorization,navigate}) {
     </button>
     {open && <section id={id} className="notification-panel" aria-label="Notifications">
       <h2 className="ef-heading">Notifications</h2>
+      {bandwidth && <p className="traffic-notice" role="status">
+        <Gauge size={18} aria-hidden="true"/>
+        <span>{copy.trafficUsage(bandwidth)}<small>{copy.trafficLevels[bandwidth.level]}</small></span>
+      </p>}
       {failed && <p role="alert">Couldn’t refresh notifications. <button type="button" onClick={()=>setRetry(n=>n+1)}>Retry</button></p>}
       {!failed && !count && <p role="status">{check===undefined?'Checking…':<>
         <CheckCircle2 size={18} aria-hidden="true"/>Nothing needs your attention</>}</p>}

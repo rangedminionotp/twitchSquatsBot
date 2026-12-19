@@ -81,7 +81,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
         headers = [handler.cookie_header(session_cookie, '', 0)] if expired and session_token else ()
         handler.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8', headers=headers, landing_page=True)
 
-    def account(session, include_overlay):
+    def account(session, include_overlay, traffic):
         try:
             _, credentials = store.credential_snapshot(session['user_id'])
             scopes = credentials.get('scopes')
@@ -96,7 +96,9 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
         preview = {}
         if not link['url'] and include_overlay:
             preview['overlay_preview'] = store.broadcaster_overlay(session['user_id'], access=studio.access)
+        warning = traffic.notice() if studio.access.is_owner(session['user_id']) else None
         return {'user': store.profile(session['user_id'], include_completion=True), 'csrf': session['csrf'],
+                **({'bandwidth': warning} if warning else {}),
                 **registration.controls(session['user_id']),
                 'event_permissions': None if scopes is None else sorted(set(scopes) & set(SCOPES.values())),
                 'required_event_permissions': sorted({SCOPES[kind] for kind in kinds}),
@@ -227,8 +229,8 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                 if self.headers.get('Origin', settings.origin) != settings.origin:
                     return self.reply(403)
                 return serve_console(self, store, session, self.cookie(session_cookie),
-                                     lambda: console_snapshot(account(session, include_overlay)))
-            data = account(session, include_overlay)
+                                     lambda: console_snapshot(account(session, include_overlay, self.traffic)))
+            data = account(session, include_overlay, self.traffic)
             if query.get('console') == ['1']:
                 console_snapshot(data)
             self.reply(200, data, snapshot=True)

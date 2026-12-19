@@ -2,7 +2,7 @@
 import json
 import time
 
-from squat_capture.cloud.transfer import start_events
+from squat_capture.cloud.transfer import send_event, start_events
 
 
 class OverlayReader:
@@ -43,16 +43,16 @@ class OverlayReader:
             changed.clear()
             public = self.snapshot(token)
             if public is None:
-                request.wfile.write(b'event: invalid\ndata: {}\n\n')
+                send_event(request, b'event: invalid\ndata: {}\n\n')
                 request.wfile.flush()
                 return
             # Old Browser Sources need a message event for their watchdog.
             # New clients opt into named heartbeats that never replay an alert.
             payload = json.dumps(public, separators=(',', ':')).encode()
             if heartbeat and payload == previous:
-                request.wfile.write(b'event: ping\ndata: 1\n\n')
+                send_event(request, b'event: ping\ndata: 1\n\n')
             else:
-                request.wfile.write(b'data: ' + payload + b'\n\n')
+                send_event(request, b'data: ' + payload + b'\n\n')
                 previous = payload
             request.wfile.flush()
             # Recheck calendar boundaries and alert expiry even without a write.

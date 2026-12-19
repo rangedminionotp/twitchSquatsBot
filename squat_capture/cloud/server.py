@@ -2,6 +2,7 @@
 from functools import partial
 from http.server import ThreadingHTTPServer  # Existing callers import this here.
 
+from squat_capture.cloud.bandwidth import BandwidthGuard, EMERGENCY
 from squat_capture.cloud.oauth import TwitchOAuth
 from squat_capture.cloud.renewal_review import RenewalReview
 from squat_capture.cloud.badge_reader import BadgeService
@@ -43,7 +44,7 @@ FEATURES = ()
 
 
 def make_handler(settings, store, oauth, token_service=None, twitch_data=None, donation_workers=None,
-                 community=None, *, features=()):
+                 community=None, *, features=(), traffic=None):
     challenges = Challenges(store)
     donations = donation_workers.repository if donation_workers else Donations(store)
     community = community or Community(store, settings.community_owner_id, settings.community_timezone)
@@ -92,44 +93,70 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
                         community, challenges, rewards, lambda: REACT_ENTRY, camera_feed, overlay_previews, registration,
                         streamlabs, desktop, boards, studio)
     return build_handler(settings, store.session, reads, actions,
-                         partial(handle_event, store, settings.eventsub_secret), action_error, camera_feed, desktop)
+                         partial(handle_event, store, settings.eventsub_secret), action_error, camera_feed, desktop,
+                         traffic=traffic or BandwidthGuard(settings.database, settings.bandwidth_guard))
+
+
+def service_runtime(settings, store, traffic):
+    """Build fresh workers on rollover. Stopped workers may own closed sockets."""
+    oauth = TwitchOAuth(settings.client_id, settings.client_secret, settings.origin + '/auth/callback')
+    tokens = TokenService(store, oauth)
+    twitch_data = TwitchData(store, tokens, settings.client_id)
+    donation_workers = DonationWorkers(Donations(store))
+    handler = make_handler(settings, store, oauth, tokens, twitch_data, donation_workers,
+                           features=FEATURES, traffic=traffic)
+    workers = [tokens, twitch_data, donation_workers]
+    if settings.enable_events or settings.local_eventsub:
+        if settings.local_eventsub:
+            subscriptions = LocalEventSub(store, tokens, settings.client_id, settings.community_owner_id)
+        else:
+            subscriptions = SubscriptionService(store, tokens, EventSubAPI(settings.client_id, settings.client_secret),
+                                                settings.origin + '/eventsub', settings.eventsub_secret)
+        workers.extend([subscriptions, SubscriptionMonitor(
+            store, twitch_data, owner=settings.community_owner_id if settings.local_eventsub else None),
+            BadgeService(store, tokens, settings.client_id)])
+    return handler, workers
+
+
+class CloudServer(BoundedHTTPServer):
+    """Keep the health endpoint alive without polling Twitch during maintenance."""
+
+    def __init__(self, address, runtime, traffic):
+        self.runtime = runtime
+        self.traffic = traffic
+        handler, self.workers = runtime()
+        self.running = False
+        super().__init__(address, handler)
+
+    def service_actions(self):
+        if self.traffic.level() >= EMERGENCY:
+            self.stop_workers()
+        elif not self.running:
+            if not self.workers:
+                self.RequestHandlerClass, self.workers = self.runtime()
+            self.running = True
+            for worker in self.workers:
+                worker.start()
+
+    def stop_workers(self):
+        if self.running:
+            self.running = False
+            for worker in reversed(self.workers):
+                worker.stop()
+            self.workers = []
 
 
 def main(*, bind_host='127.0.0.1'):
     settings = Settings.from_environment()
     store = Store(settings.database, settings.encryption_key)
-    oauth = TwitchOAuth(settings.client_id, settings.client_secret, settings.origin + '/auth/callback')
-    tokens = TokenService(store, oauth)
-    twitch_data = TwitchData(store,tokens,settings.client_id)
-    donation_workers = DonationWorkers(Donations(store))
-    handler = make_handler(settings, store, oauth, tokens, twitch_data, donation_workers, features=FEATURES)
-    server = BoundedHTTPServer((bind_host, settings.port), handler)
-    subscriptions = SubscriptionService(store, tokens, EventSubAPI(settings.client_id, settings.client_secret),
-                                       settings.origin + '/eventsub', settings.eventsub_secret) if settings.enable_events else None
-    if settings.local_eventsub:
-        subscriptions = LocalEventSub(store, tokens, settings.client_id, settings.community_owner_id)
-    tokens.start()
-    twitch_data.start()
-    donation_workers.start()
-    if subscriptions:
-        subscriptions.start()
-        monitor = SubscriptionMonitor(store, twitch_data,
-                                      owner=settings.community_owner_id if settings.local_eventsub else None)
-        monitor.start()
-        badges = BadgeService(store, tokens, settings.client_id)
-        badges.start()
-    print('Cloud prototype: identity, rules, event receiver and persistent queue. Not a public release.')
+    traffic = BandwidthGuard(settings.database, settings.bandwidth_guard)
+    server = CloudServer((bind_host, settings.port), partial(service_runtime, settings, store, traffic), traffic)
     print(f'Listening on {bind_host}:{settings.port}. Live events configured: {settings.events_available}. Camera preview: /camera.')
     try:
+        server.service_actions()
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        donation_workers.stop()
-        twitch_data.stop()
-        if subscriptions:
-            badges.stop()
-            monitor.stop()
-            subscriptions.stop()
-        tokens.stop()
+        server.stop_workers()
         server.server_close()

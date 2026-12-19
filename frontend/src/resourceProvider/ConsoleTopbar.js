@@ -1,4 +1,10 @@
 export default {
+  trafficUsage: ({percent,limit_mib}) => 'Monthly bandwidth estimate: '+percent+'% of '+(limit_mib/1024).toLocaleString('en-US')+' GB',
+  trafficLevels: {
+    80: 'Large downloads pause at 90%. Check Render Billing for actual usage.',
+    90: 'Large downloads paused. Public pages pause at 95%.',
+    95: 'Public pages paused. The service enters maintenance at 98%.',
+  },
   openBetaTitle: 'Open beta',
   openBetaText: 'Enjoy all Pro features for free during the beta.',
   twitchHandle: username => `@${username}`,

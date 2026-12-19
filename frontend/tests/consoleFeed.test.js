@@ -15,7 +15,7 @@ async function setup(t, streaming = true) {
   if (streaming) window.EventSource = Source;
   const state = {streams, reads:0, beats:0, busy:false, tag:'a'};
   const stop = consoleFeed({
-    url:'/api/me/events?overlay=1', refresh:() => state.reads++, tag:() => state.tag,
+    url:'/api/me/events?overlay=1', refresh:() => { state.reads++; return state.pause; }, tag:() => state.tag,
     heartbeat:() => state.beats++, busy:() => state.busy,
   });
   t.after(() => { stop(); delete globalThis.document; delete globalThis.window; });
@@ -84,5 +84,21 @@ test('without EventSource polling continues and focus refreshes identity', async
   const s = await setup(t, false);
   await s.tick();
   window.dispatchEvent(new Event('focus'));
+  assert.equal(s.reads, 3);
+});
+
+test('a bandwidth pause stops polling, focus reads and stream retries', async t => {
+  const s = await setup(t);
+  s.pause = 3600000;
+  s.streams[0].onerror();
+  await Promise.resolve();
+  await s.tick();
+  window.dispatchEvent(new Event('focus'));
+  t.mock.timers.tick(3500000);
+  assert.equal(s.streams.length, 1);
+  assert.equal(s.reads, 2);
+  s.pause = 0;
+  t.mock.timers.tick(100000);
+  assert.equal(s.streams.length, 2);
   assert.equal(s.reads, 3);
 });

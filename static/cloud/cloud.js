@@ -130,7 +130,7 @@ function renderLiveEvents(data) {
 const subscribers = new Set();
 let snapshot = null;
 let activeRead;
-let refreshTimer;
+let refreshTimer, bandwidthPause = 0;
 const lastRead = {};
 export const settings = {
   subscribe(callback) {
@@ -162,7 +162,7 @@ function refresh() {
   const promise = load(signal).finally(() => {
     if (signal.aborted) return;
     activeRead = null;
-    if (!document.hidden && $('login').hidden) refreshTimer = setTimeout(refresh, 10000);
+    if (!document.hidden && $('login').hidden) refreshTimer = setTimeout(refresh, Math.max(10000, bandwidthPause - Date.now()));
   });
   activeRead = {promise, abort: () => controller.abort()};
   return promise;
@@ -214,6 +214,11 @@ async function load(signal) {
     }
   } catch (error) {
     if (signal?.aborted) return;
+    if (error.code === 'bandwidth') {
+      bandwidthPause = Date.now() + error.retryMs;
+      $('message').textContent = error.message;
+      return;
+    }
     if (!overlay && (error.status === 401 || error.status === 403)) {
       $('deleteDialog').close();
       csrf = ''; $('account').hidden = true; $('login').hidden = false;
@@ -358,7 +363,7 @@ if (!overlay) {
 }
 if (overlay) {
   await load();
-  setInterval(() => load(), 3000);
+  setInterval(() => { if (Date.now() >= bandwidthPause) void load(); }, 3000);
 } else {
   document.addEventListener('visibilitychange', () => {
     clearTimeout(refreshTimer);

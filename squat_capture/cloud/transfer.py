@@ -5,6 +5,8 @@ import json
 import sqlite3
 from functools import lru_cache
 
+from squat_capture.cloud.bandwidth import MEDIA
+
 
 def start_events(request):
     request.send_response(200)
@@ -14,7 +16,17 @@ def start_events(request):
     request.send_header('Referrer-Policy', 'no-referrer')
     request.send_header('X-Content-Type-Options', 'nosniff')
     request.send_header('Connection', 'close')
+    if not request.traffic.charge(320):
+        request._headers_buffer.clear()
+        request.paused()
+        raise ConnectionAbortedError()
     request.end_headers()
+
+
+def send_event(request, packet):
+    if not request.traffic.charge(len(packet) + 32):
+        raise ConnectionAbortedError()
+    request.wfile.write(packet)
 
 
 def json_bytes(body):
@@ -73,6 +85,8 @@ def asset_response(request, path, mime, *, immutable=False):
         headers.append(('Content-Encoding', 'gzip'))
         raw = encoded
     budget = request.download_budget
+    if budget.large(mime, stat.st_size):
+        request.cutoff = MEDIA
     if budget.protects(mime, stat.st_size):
         try:
             retry = budget.reserve(len(raw))

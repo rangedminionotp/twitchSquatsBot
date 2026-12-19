@@ -111,3 +111,20 @@ test('idle pings keep the stream open without replaying alerts', t => {
   t.mock.timers.tick(12001);
   assert.ok(sources[0].closed);
 });
+
+test('maintenance response pauses overlay retries for one hour', async t => {
+  let requests = 0;
+  const {sources,errors} = setup(t, async () => {
+    requests++;
+    return new Response('Paused',{status:503,headers:{'X-Exerfries-Paused':'1'}});
+  });
+  sources[0].onerror();
+  await flush();
+  window.dispatchEvent(new Event('online'));
+  t.mock.timers.tick(3599000);
+  assert.equal(sources.length,1);
+  assert.equal(requests,1);
+  assert.equal(errors.length,1);
+  t.mock.timers.tick(1000);
+  assert.equal(sources.length,2);
+});

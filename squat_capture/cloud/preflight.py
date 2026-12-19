@@ -46,7 +46,8 @@ def inspect_environment(environ=None, platform=None):
             env.get('CLOUD_DEV') == '1',env.get('CLOUD_EVENTSUB_SECRET',''),
             env.get('CLOUD_ENABLE_EVENTS') == '1',env.get('CLOUD_ALLOWED_USERS',''),
             env.get('CLOUD_COMMUNITY_OWNER_ID',''),env.get('CLOUD_COMMUNITY_TIMEZONE','America/Los_Angeles'),
-            public_registration=env.get('CLOUD_PUBLIC_REGISTRATION') == '1')
+            public_registration=env.get('CLOUD_PUBLIC_REGISTRATION') == '1',
+            bandwidth_guard=env.get('CLOUD_BANDWIDTH_GUARD', '0'))
     except Exception as error:
         return [('FAIL','configuration',str(error))]
 

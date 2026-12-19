@@ -11,9 +11,13 @@ class DownloadBudget:
         self.path = str(database) + '.downloads.sqlite3'
         self.limit = megabytes * 1_000_000
 
-    def protects(self, mime, size):
-        return self.limit > 0 and size >= self.MIN_SIZE and mime.startswith(
+    @classmethod
+    def large(cls, mime, size):
+        return size >= cls.MIN_SIZE and mime.startswith(
             ('image/', 'video/', 'audio/', 'font/', 'application/wasm'))
+
+    def protects(self, mime, size):
+        return self.limit > 0 and self.large(mime, size)
 
     def reserve(self, size, now=None):
         """Return zero on success or seconds until the next UTC month.

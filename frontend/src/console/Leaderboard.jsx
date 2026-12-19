@@ -204,7 +204,7 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
           return;
         }
         setError(received ? 'stale' : failure.status || true);
-        if (shared) timer = setTimeout(refresh,failure.status===429 ? 60000 : 15000);
+        if (shared) timer = setTimeout(refresh,failure.retryMs || (failure.status===429 ? 60000 : 15000));
       } finally {
         busy = false;
       }

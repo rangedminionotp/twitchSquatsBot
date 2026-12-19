@@ -42,13 +42,18 @@ function stop() {
   updateButtons();
 }
 // Only /api/me is polled. Never replay a capture claim or rep report.
-let account;
+let account, pauseUntil = 0;
 async function request(path, body) {
   const previous = path === '/api/me' && body === undefined ? account : null;
   const response = await fetch(path, {cache:'no-store',signal:AbortSignal.timeout(5000),
     ...(previous?.tag && {headers:{'If-None-Match':previous.tag}}),
     ...(body === undefined ? {} : {method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body)})});
   if (response.status === 304 && previous) return previous.data;
+  if (response.status === 503 && response.headers?.get?.('X-Exerfries-Paused') === '1') {
+    pauseUntil = Date.now() + 3600000;
+    stop();
+    throw Error('Service paused for bandwidth protection. Try again later.');
+  }
   const data = await response.json();
   if (path === '/api/me') account = response.ok ? {tag:response.headers?.get('ETag'), data} : null;
   if (response.status===401) { stop(); uid=''; csrf=''; updateButtons(); }
@@ -296,7 +301,7 @@ document.addEventListener('visibilitychange',()=>{ if (document.hidden) { halt('
 window.addEventListener('pagehide',stop);
 
 async function poll() {
-  if (busy) return;
+  if (busy || Date.now() < pauseUntil) return;
   await action(async()=>{
     if (document.hidden && !stream && !pending().length) return;
     const previous=run?.id;

@@ -3,6 +3,8 @@ import os
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
+from squat_capture.cloud.bandwidth import parse_guard
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -24,6 +26,7 @@ class Settings:
     streamlabs_client_secret: str = field(default='', repr=False)
     open_beta: bool = False
     public_download_mb: int = 0
+    bandwidth_guard: str = '0'
 
     @property
     def events_available(self):
@@ -33,6 +36,7 @@ class Settings:
         return self.enable_events or (self.local_eventsub and uid == self.community_owner_id)
 
     def __post_init__(self):
+        parse_guard(self.bandwidth_guard)
         if not 0 <= self.public_download_mb <= (2**63 - 1) // 1_000_000:
             raise ValueError('CLOUD_PUBLIC_DOWNLOAD_MB must be a non-negative monthly budget')
         url = urlsplit(self.origin)
@@ -75,4 +79,5 @@ class Settings:
                    streamlabs_client_id=os.environ.get('CLOUD_STREAMLABS_CLIENT_ID', '').strip(),
                    streamlabs_client_secret=os.environ.get('CLOUD_STREAMLABS_CLIENT_SECRET', '').strip(),
                    open_beta=os.environ.get('CLOUD_OPEN_BETA') == '1',
-                   public_download_mb=int(os.environ.get('CLOUD_PUBLIC_DOWNLOAD_MB', '0')))
+                   public_download_mb=int(os.environ.get('CLOUD_PUBLIC_DOWNLOAD_MB', '0')),
+                   bandwidth_guard=os.environ.get('CLOUD_BANDWIDTH_GUARD', '0'))

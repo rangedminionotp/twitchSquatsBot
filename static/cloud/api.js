@@ -15,6 +15,10 @@ export async function request(path, payload, csrf, {credentials='same-origin', s
       body:JSON.stringify(payload),
     })});
     if (response.status === 304 && prior) return prior.data;
+    if (response.status === 503 && response.headers?.get?.('X-Exerfries-Paused') === '1') {
+      throw Object.assign(new Error('Service paused for bandwidth protection. Try again later.'),
+        {status:503, code:'bandwidth', retryMs:3600000});
+    }
     if (!response.ok && credentials === 'omit') {
       throw Object.assign(new Error('Unavailable'), {status:response.status});
     }
@@ -34,7 +38,7 @@ export async function request(path, payload, csrf, {credentials='same-origin', s
 }
 
 export function isTransientFailure(error) {
-  if (['disabled', 'authorize', 'reconnect', 'ineligible', 'limited'].includes(error.code)) return false;
+  if (['bandwidth', 'disabled', 'authorize', 'reconnect', 'ineligible', 'limited'].includes(error.code)) return false;
   return [408, 500, 502, 503, 504].includes(error.status) ||
     (!error.status && (error instanceof TypeError || ['AbortError', 'TimeoutError'].includes(error.name)));
 }
