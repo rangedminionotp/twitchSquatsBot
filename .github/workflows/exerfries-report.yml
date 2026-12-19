@@ -1,0 +1,61 @@
+name: Exerfries traffic report
+run-name: Exerfries traffic report · ${{ inputs.when }}
+on:
+  workflow_dispatch:
+    inputs:
+      when:
+        description: Generate a private report now or after the cloud timer
+        type: choice
+        required: true
+        default: after-48h
+        options: [after-48h, now]
+
+permissions:
+  contents: read
+
+jobs:
+  timer:
+    if: >-
+      github.repository == 'rangedminionotp/twitchSquatsBot' && github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner && inputs.when == 'after-48h'
+    runs-on: ubuntu-latest
+    environment: exerfries-report-delay
+    timeout-minutes: 3
+    steps:
+      - run: echo "Cloud timer complete."
+  report:
+    needs: timer
+    if: >-
+      !cancelled() && github.repository == 'rangedminionotp/twitchSquatsBot' &&
+      github.ref == 'refs/heads/main' && github.actor == github.repository_owner &&
+      (inputs.when == 'now' || needs.timer.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: exerfries-bandwidth
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/bandwidth
+      - name: Validate calculations offline
+        run: python3 -m unittest discover -s .github/bandwidth -p test_report.py
+      - name: Read Render metrics
+        env:
+          SERVICE_ID: ${{ vars.EXERFRIES_SERVICE }}
+          GUARD_KEY: ${{ secrets.EXERFRIES_RENDER_GUARD }}
+        run: python3 .github/bandwidth/report.py
+      - name: Encrypt before uploading
+        env:
+          CERT: ${{ vars.EXERFRIES_REPORT_CERT }}
+        run: |
+          printf '%s\n' "$CERT" > recipient.pem
+          openssl cms -encrypt -binary -aes-256-cbc -in report.md -outform DER -out report.cms recipient.pem
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: traffic-report
+          path: report.cms
+          if-no-files-found: error
+          retention-days: 30
+      - run: echo "Encrypted report available in the traffic-report artifact for 30 days." >> "$GITHUB_STEP_SUMMARY"
