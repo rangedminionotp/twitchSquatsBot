@@ -208,9 +208,12 @@ def eligible(state):
 
 
 def automatic(env):
-    event = env['GITHUB_EVENT_NAME']
+    event = env.get('GITHUB_EVENT_NAME')
     fallback = event == 'repository_dispatch' and env.get('GITHUB_ACTOR') == REPO.split('/')[0]
-    return (event == 'schedule' or fallback) and env.get('ENABLED') == '1'
+    clock = (event == 'workflow_dispatch' and env.get('GITHUB_ACTOR') == 'github-actions[bot]'
+             and env.get('SOURCE') == 'clock' and env.get('CLOCK') == '1'
+             and env.get('GITHUB_RUN_ATTEMPT') == '1')
+    return (event == 'schedule' or fallback or clock) and env.get('ENABLED') == '1'
 
 
 if __name__ == '__main__':

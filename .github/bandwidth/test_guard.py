@@ -107,6 +107,16 @@ class GuardTest(unittest.TestCase):
 
 
 class SignalTest(unittest.TestCase):
+    def test_clock_requires_bot_first_attempt_and_both_switches(self):
+        env = dict(GITHUB_EVENT_NAME='workflow_dispatch', GITHUB_ACTOR='github-actions[bot]',
+                   SOURCE='clock', CLOCK='1', ENABLED='1', GITHUB_RUN_ATTEMPT='1')
+        self.assertTrue(guard.automatic(env))
+        for key, val in [('GITHUB_ACTOR', 'rangedminionotp'), ('SOURCE', 'readonly'),
+                         ('CLOCK', '0'), ('ENABLED', '0'), ('GITHUB_RUN_ATTEMPT', '2'),
+                         ('GITHUB_EVENT_NAME', 'push')]:
+            self.assertFalse(guard.automatic({**env, key: val}))
+            self.assertFalse(guard.automatic({k: v for k, v in env.items() if k != key}))
+
     def test_render_units_duplicates_and_month_boundary(self):
         instant = datetime(2027, 1, 2, tzinfo=guard.UTC)
         row = {'unit': 'mb', 'labels': [{'field': 'trafficSource', 'value': 'total'}],

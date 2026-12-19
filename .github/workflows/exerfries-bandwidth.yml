@@ -1,11 +1,17 @@
 name: Exerfries bandwidth guard
-run-name: Bandwidth check · ${{ github.event_name }}
+run-name: Bandwidth check · ${{ inputs.source || github.event_name }}
 on:
   schedule:
     - cron: '3-59/10 * * * *'
   repository_dispatch:
     types: [exerfries-bandwidth-fallback]
   workflow_dispatch:
+    inputs:
+      source:
+        description: Clock mode requires a GitHub Actions bot dispatch
+        type: choice
+        default: readonly
+        options: [readonly, clock]
 
 permissions:
   contents: read
@@ -37,7 +43,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/bandwidth
       - name: Test policy without cloud credentials
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.source != 'clock'
         run: python3 -m unittest discover -s .github/bandwidth -v
       - name: Check Exerfries
         id: guard
@@ -45,6 +51,8 @@ jobs:
           SERVICE_ID: ${{ vars.EXERFRIES_SERVICE }}
           GUARD_KEY: ${{ secrets.EXERFRIES_RENDER_GUARD }}
           ENABLED: ${{ vars.EXERFRIES_GUARD_ENABLED }}
+          CLOCK: ${{ vars.EXERFRIES_CLOCK }}
+          SOURCE: ${{ inputs.source }}
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/bandwidth/guard.py
       - name: Record only an acknowledged budget pause

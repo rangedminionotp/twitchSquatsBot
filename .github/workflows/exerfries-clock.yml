@@ -1,0 +1,61 @@
+name: Exerfries guard clock
+run-name: Guard clock · ${{ inputs.mode }}
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        description: Two read-only ticks or continuous protection
+        required: true
+        default: probe
+        options: [probe, verify, protect]
+
+permissions: {}
+concurrency:
+  group: exerfries-guard-clock
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    if: >-
+      github.repository == 'rangedminionotp/twitchSquatsBot' && github.ref == 'refs/heads/main' &&
+      (github.actor == github.repository_owner || github.actor == 'github-actions[bot]') &&
+      github.run_attempt == '1' && (inputs.mode != 'protect' || vars.EXERFRIES_CLOCK == '1')
+    environment:
+      name: exerfries-guard-clock
+      deployment: false
+    permissions:
+      actions: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify timer and queue the next check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          # Refuse to loop if the wait timer is missing, bypassed or shortened.
+          created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          age=$(( $(date +%s) - $(date -d "$created" +%s) ))
+          minimum=55
+          if [[ "$MODE" == protect ]]; then minimum=535; fi
+          if (( age < minimum )); then echo "::error::Guard timer did not elapse"; exit 1; fi
+          case "$MODE" in
+            probe) next=verify ;;
+            verify) exit 0 ;;
+            protect) next=protect ;;
+            *) exit 1 ;;
+          esac
+          gh workflow run exerfries-clock.yml --ref main -f mode="$next"
+      - name: Request a separate budget check
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          mode=readonly
+          if [[ "$MODE" == protect ]]; then mode=clock; fi
+          gh workflow run exerfries-bandwidth.yml --ref main -f source="$mode"
