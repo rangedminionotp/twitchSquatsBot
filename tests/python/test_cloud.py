@@ -1263,6 +1263,31 @@ class CloudTests(unittest.TestCase):
             self.assertFalse(bob.is_set())
         self.assertFalse(updates.listeners)
 
+    def test_overlay_sub_animation_selection_round_trip(self):
+        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
+        route = '/api/studio/theme'
+        status, data, headers = self.call('/assets/alert-dice.png')
+        self.assertEqual((status, dict(headers)['Content-Type'], data[1:4]), (200, 'image/png', b'PNG'))
+        for picks in ([], ['lift-off'], ['fry-day', 'extra-life'], ['peachy-daydream', 'extra-life', 'lift-off', 'fry-day']):
+            theme = dict(DEFAULT_THEME, subAnimations=picks, peachyDaydream=bool(picks))
+            self.assertEqual(self.call(route, 'POST', self.a, {'theme': theme})[0], 200)
+            self.assertEqual(json.loads(self.call(endpoint)[1])['theme'], theme)
+        for invalid in (None, True, 'fry-day', ['stretcher'], ['bad'], [1], [{}], ['lift-off'] * 2, []):
+            bad = dict(theme, subAnimations=invalid)
+            self.assertEqual(self.call(route, 'POST', self.a, {'theme': bad})[0], 400)
+        self.assertEqual(json.loads(self.call(endpoint)[1])['theme'], theme)
+
+    def test_overlay_alert_posters_are_static_and_lightweight(self):
+        for clip in ('fry-day', 'lift-off', 'extra-life', 'peachy-daydream', 'stretcher'):
+            with self.subTest(clip=clip):
+                status, data, headers = self.call('/assets/' + clip + '-poster.webp')
+                self.assertEqual(status, 200)
+                self.assertEqual(dict(headers)['Content-Type'], 'image/webp')
+                self.assertEqual(data[8:12], b'WEBP')
+                self.assertNotIn(b'ANMF', data)
+                self.assertLess(len(data), 16384)
+
     def test_named_overlay_trials_quote_saved_rules_without_recording_support(self):
         route = '/api/overlay/preview'
         endpoint = '/api/overlay/' + self.store.rotate_overlay('11')

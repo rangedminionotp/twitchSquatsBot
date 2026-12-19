@@ -3,18 +3,22 @@ import {mascot} from '../../../static/cloud/mascot.js';
 import copy from '../resourceProvider/OverlayView.js';
 import {daydreamMs, subscriptionInbox} from './daydream.js';
 
-export function useDaydream(events, enabled, preview) {
+export function useDaydream(events, picks, preview) {
   const [receive] = useState(subscriptionInbox);
   const [queue,setQueue] = useState([]);
+  // Stabilize the selection across SSE snapshots containing equivalent new arrays.
+  const selection = picks.join(',');
   useLayoutEffect(()=>{
-    const fresh = receive(events,enabled,preview);
-    if (!enabled || fresh.length) setQueue(items=>{
-      const kept = enabled ? items : items.filter(item=>item.preview);
+    const ids = selection ? selection.split(',') : [];
+    const fresh = receive(events,ids.length>0,preview,ids);
+    setQueue(items=>{
+      const kept = items.filter(item=>item.preview ||
+        (ids.length && (item.kind==='gift' || ids.includes(item.clip))));
       if (fresh.length) return [...kept,...fresh];
       return kept.length===items.length ? items : kept;
     });
-  },[receive, events, enabled, preview]);
-  const current = enabled || queue[0]?.preview ? queue[0] : null;
+  },[receive, events, selection, preview]);
+  const current = queue[0];
   const finish = useCallback(()=>{
     setQueue(items=>items[0] === current ? items.slice(1) : items);
   },[current]);

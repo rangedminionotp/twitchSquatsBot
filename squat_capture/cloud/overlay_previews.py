@@ -4,9 +4,8 @@ import time
 from threading import Lock
 
 from squat_capture.cloud.debt_rules import DebtEvent, event_change
+from squat_capture.cloud.overlay_design import SUB_CLIPS
 from squat_capture.cloud.token_hash import digest
-
-SUB_CLIPS = ('fry-day', 'lift-off', 'extra-life', 'peachy-daydream')
 
 
 class OverlayPreviews:

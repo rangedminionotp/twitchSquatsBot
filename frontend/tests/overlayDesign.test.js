@@ -3,6 +3,20 @@ import {startDesign,designHistory,sameDesign} from '../src/console/overlayDesign
 import assert from 'node:assert/strict';
 import {changePalette, editorTheme, previewChoices, simulatedOverlay, canApplyTheme, freePalettes, proPalettes, palettes} from '../src/console/overlayDesign.js';
 
+test('sub picks survive polling, undo, redo and saved theme round trips',()=>{
+  const base = editorTheme({peachyDaydream:false});
+  assert.deepEqual(base.subAnimations,[]);
+  assert.equal(editorTheme({peachyDaydream:true}).subAnimations.length,4);
+  const next = {...base,peachyDaydream:true,subAnimations:['fry-day','extra-life']};
+  const draft = designHistory(startDesign(base),{type:'edit',theme:next});
+  assert.equal(designHistory(draft,{type:'refresh',theme:structuredClone(base)}),draft);
+  assert.deepEqual(designHistory(draft,{type:'undo'}).theme,base);
+  assert.deepEqual(designHistory(designHistory(draft,{type:'undo'}),{type:'redo'}).theme,next);
+  assert.ok(sameDesign(next,editorTheme(structuredClone(next))));
+  assert.ok(!sameDesign(next,{...next,subAnimations:['fry-day']}));
+  assert.deepEqual(designHistory(draft,{type:'discard',theme:base}).theme,base);
+});
+
 test('a saved legacy theme keeps its density, visibility and reaction preference',()=>{
   const base=editorTheme({compact:true,mascot:false,leaders:false},'off');
   assert.equal(base.layout,'compact');

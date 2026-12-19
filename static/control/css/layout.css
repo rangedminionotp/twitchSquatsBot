@@ -696,7 +696,7 @@ svg.reward-rule-icon { fill:none; stroke:currentColor; stroke-width:1.7; stroke-
   margin:12px -10px 0; padding:10px; border-radius:12px; border:1px solid var(--line);
   background:repeating-conic-gradient(#232326 0 25%,#1c1c1f 0 50%) 0 0 / 20px 20px;
 }
-.source-actions,.source-url,.cat-animations>div { display:flex; align-items:center; gap:8px; }
+.source-actions,.source-url { display:flex; align-items:center; gap:8px; }
 .source-actions>.btn { display:inline-flex; align-items:center; justify-content:center; text-decoration:none; font-size:14px; min-width:156px; }
 .source-actions>.btn-primary { min-height:46px; min-width:180px; }
 .source-actions>a.btn { color:var(--mint); }
@@ -709,13 +709,6 @@ svg.reward-rule-icon { fill:none; stroke:currentColor; stroke-width:1.7; stroke-
 .source-url,.source-note { grid-column:1/-1; }
 .source-url .control { min-width:0; font-family:monospace; }
 .source-url .btn { flex:none; }
-.cat-animations { margin-top:10px; padding-top:16px; border-top:1px solid var(--line); }
-.cat-animations>summary { width:fit-content; font-size:14px; font-weight:600; gap:6px; }
-.cat-animations>summary:not(:has(.chevron))::after { transform:rotate(-90deg); }
-.cat-animations[open]>summary:not(:has(.chevron))::after { transform:none; }
-.cat-animations>div { margin-top:16px; flex-wrap:wrap; }
-.cat-animations .control { width:auto; max-width:100%; margin-right:auto; }
-.cat-animations .hint { margin-top:10px; }
 .camera-source h2 span { padding:3px 8px; border-radius:6px; background:var(--panel2); color:var(--muted); font-size:12px; font-weight:500; }
 .streamlabs-setup [role="alert"] { color:var(--danger); }
 @media (max-width:760px) {
@@ -724,9 +717,6 @@ svg.reward-rule-icon { fill:none; stroke:currentColor; stroke-width:1.7; stroke-
   .source-actions>.btn { flex:1; }
   .camera-source .source-actions>a.btn { flex-basis:100%; justify-content:flex-start; padding:0; }
   .inline-overlay-preview { padding:6px; }
-  .cat-animations>div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .cat-animations label,.cat-animations .control { grid-column:1/-1; width:100%; }
-  .cat-animations .btn { padding-inline:6px; }
 }
 
 .auto-set-option { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:12px; }

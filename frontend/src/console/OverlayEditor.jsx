@@ -1,9 +1,10 @@
 import {useEffect, useReducer, useRef, useState} from 'react';
-import {Columns2, Rows2, Minimize2, RotateCcw, Undo2, Redo2, Palette, ListChecks, Cat, Check, LockKeyhole, Ban, Play} from 'lucide-react';
+import {Columns2, Rows2, Minimize2, RotateCcw, Undo2, Redo2, Palette, ListChecks, Cat, Check, LockKeyhole, Ban, Bell} from 'lucide-react';
 import {mascot} from '../../../static/cloud/mascot.js';
 import copy from '../resourceProvider/CloudConsole.js';
 import {OverlayStage} from './OverlayStage.jsx';
-import {alertMedia, daydreamMs, makeShuffle, subClips, stretcherSounds} from '../overlay/daydream.js';
+import {AlertControls} from './AlertControls.jsx';
+import {daydreamMs, makeShuffle} from '../overlay/daydream.js';
 import {previewChoices, stretcherTrial, changePalette, editorTheme, metrics, palettes, freePalettes, proPalettes,
   canApplyTheme, startDesign, designHistory, sameDesign} from './overlayDesign.js';
 
@@ -11,7 +12,7 @@ const layouts = {horizontal:['Horizontal',Columns2],vertical:['Vertical',Rows2],
 const cats = {classic:['Classic',mascot.resting],lift:['Lifter',mascot.lift.ready],radio:['Radio',mascot.radio.still],none:['None']};
 const colors = {numberColor:'Number',textColor:'Text',backgroundColor:'Background'};
 const options = {...metrics,rotate:'Rotate week & month',session:'Stream totals',leaders:'Supporters'};
-const panels = {'Style':Palette,'Content':ListChecks,'Pixel cat':Cat};
+const panels = {'Style':Palette,'Content':ListChecks,'Pixel cat':Cat,Alerts:Bell};
 const themes = ['sunset',...freePalettes.filter(key=>key!=='sunset'),...proPalettes];
 
 function StyleControls({theme,change,select,openBeta}) {
@@ -54,26 +55,7 @@ function StyleControls({theme,change,select,openBeta}) {
   </>;
 }
 
-function AlertVolume({label,field,theme,change,disabled}) {
-  const drag = useRef(false);
-  const end = ()=>{ drag.current = false; };
-  return <label className="alert-volume">
-    <span>{label}</span>
-    <input type="range" min="0" max="100" value={theme[field]} disabled={disabled}
-      aria-label={label} aria-valuetext={theme[field]+'%'}
-      onPointerDown={()=>{ drag.current = 'start'; }} onPointerUp={end} onPointerCancel={end} onBlur={end}
-      onChange={e=>{
-        change({[field]:e.target.valueAsNumber},drag.current===true);
-        if (drag.current) drag.current = true;
-      }}/>
-    <span aria-hidden="true">{theme[field]}%</span>
-  </label>;
-}
-
-function CatControls({theme,change,previewDream,playing}) {
-  const [clip,setClip] = useState('shuffle');
-  const previewMedia = alertMedia(clip==='shuffle' ? Object.keys(subClips)[0] : clip,theme);
-  const soundLabel = clip==='stretcher' ? stretcherSounds[theme.stretcherSound] : 'Sound on';
+function CatControls({theme,change}) {
   return <>
     <h4>Choose a companion</h4>
     <div className="design-choices design-cats">
@@ -88,39 +70,6 @@ function CatControls({theme,change,previewDream,playing}) {
       {Object.entries(copy.animationOptions).map(([key,name])=><option key={key} value={key}>{name}</option>)}
     </select></label>
     <p className="ef-caption">The Lifter squats with you and celebrates completed sets.</p>
-    <div className="design-checks">
-      <label>Sub animations<input type="checkbox" role="switch" disabled={!theme.mascot}
-        checked={theme.mascot && theme.peachyDaydream} onChange={e=>change({peachyDaydream:e.target.checked})}/></label>
-    </div>
-    <p className="ef-caption">{theme.mascot ?
-      'Subs and resubs shuffle through four animations. A gift of 5 or more subs plays Stretcher.' :
-      'Choose a companion to enable sub alerts.'}</p>
-    <div className="design-checks">
-      <label>Alert sounds<input type="checkbox" role="switch" checked={theme.alertSounds}
-        onChange={e=>change({alertSounds:e.target.checked})}/></label>
-    </div>
-    <AlertVolume label="Subs & resubs" field="subVolume" {...{theme,change}} disabled={!theme.alertSounds}/>
-    <label className="design-select">Stretcher sound<select className="control" value={theme.stretcherSound}
-      onChange={e=>{
-        setClip('stretcher');
-        change({stretcherSound:e.target.value});
-      }}>
-      {Object.entries(stretcherSounds).map(([key,name])=><option key={key} value={key}>{name}</option>)}
-    </select></label>
-    <AlertVolume label="Stretcher" field="stretcherVolume" {...{theme,change}}
-      disabled={!theme.alertSounds || theme.stretcherSound==='off'}/>
-    <label className="design-select">Preview clip<select className="control" value={clip} onChange={e=>setClip(e.target.value)}>
-      <option value="shuffle">Shuffle</option>
-      {Object.entries(subClips).map(([key,name])=><option key={key} value={key}>{name}</option>)}
-      <option value="stretcher">Stretcher · 5 gift subs</option>
-    </select></label>
-    <div className="design-row">
-      <span className="ef-caption" role="status">{playing ? subClips[playing] ?? 'Stretcher' :
-        '6 seconds · ' + (previewMedia.volume ? soundLabel : 'Silent')}</span>
-      <button className="btn btn-secondary dream-preview" type="button" onClick={()=>previewDream(clip)}>
-        <Play size={16} aria-hidden="true"/>Preview locally
-      </button>
-    </div>
   </>;
 }
 
@@ -167,7 +116,7 @@ export function OverlayEditor({snapshot,busy,mutate,url}) {
   const change = (fields,continuous)=>apply('edit',{...theme,...fields},continuous);
   function testEvent(choice, requested) {
     const shuffle = choice.kind==='sub' && theme.mascot && theme.peachyDaydream;
-    const clip = requested==='shuffle' || (!requested && shuffle) ? nextPreview() : requested;
+    const clip = requested==='shuffle' || (!requested && shuffle) ? nextPreview(theme.subAnimations) : requested;
     const id = crypto.randomUUID();
     const onFinish = ()=>setTrial(current=>current?.id===id ? null : current);
     setTrial({...choice,id,clip,daydream:!!clip,onFinish});
@@ -197,7 +146,8 @@ export function OverlayEditor({snapshot,busy,mutate,url}) {
       </div>
       {panel==='Style' && <StyleControls {...{theme,change}} openBeta={snapshot.plan?.open_beta} select={key=>apply('edit',changePalette(theme,key))}/>}
       {panel==='Content' && <ContentControls {...{theme,change}}/>}
-      {panel==='Pixel cat' && <CatControls {...{theme,change}} playing={trial?.clip} previewDream={clip=>{
+      {panel==='Pixel cat' && <CatControls {...{theme,change}}/>}
+      {panel==='Alerts' && <AlertControls {...{theme,change}} playing={trial?.clip} previewDream={clip=>{
         const choice = clip==='stretcher' ? stretcherTrial(snapshot.rules) :
           previewChoices(snapshot.rules).find(choice=>choice.kind==='sub');
         testEvent(choice,clip);

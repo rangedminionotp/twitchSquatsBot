@@ -5,7 +5,7 @@ import {connecting} from '../resourceProvider/main.js';
 import {cloudOverlayData} from './data.js';
 import {RotatingSupporters} from './RotatingSupporters.jsx';
 import {CloudRewardMascot} from './CloudRewardMascot.jsx';
-import {alertLayout, alertMedia, daydreamEnabled, previewClips} from './daydream.js';
+import {alertLayout, alertMedia, selectedClips, previewClips} from './daydream.js';
 import {PeachyDaydream, useDaydream} from './PeachyDaydream.jsx';
 import periodCopy from '../resourceProvider/SupporterLeaderboard.js';
 import {useOverlayRotation} from './useOverlayRotation.js';
@@ -78,7 +78,7 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
   const clipPreview = signal && Object.hasOwn(previewClips,signal.animation) ? signal : null;
   const preview = clipPreview ? null : signal;
   const [subscription,finish] = useDaydream(state?.subscriptions,
-    !!state && daydreamEnabled(theme,reactions),clipPreview);
+    state && theme.mascot!==false ? selectedClips(theme,reactions) : [],clipPreview);
   const dream = state?.preview?.daydream ?? (draft && preview ? null : subscription);
   // Freeze the card for the entire queue, even as the six-second support row expires.
   const counter = useRef(null);

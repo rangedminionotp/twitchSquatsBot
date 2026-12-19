@@ -1,6 +1,6 @@
 import {channelRewardRules, groupRewardRules} from './cloudConsoleData.js';
 import {bonusPreview} from '../../../static/cloud/rewardMath.mjs';
-import {daydreamEnabled, soundDefaults} from '../overlay/daydream.js';
+import {selectedClips, soundDefaults} from '../overlay/daydream.js';
 
 export const palettes = {
   classic:['Dark','#c5abff','#edf4f7','#0f1922'],
@@ -23,10 +23,11 @@ export function canApplyTheme(theme,pro) {
 }
 
 export function editorTheme(theme,animation) {
+  const subAnimations = selectedClips(theme ?? {},animation ?? 'both');
   return {palette:'classic',font:'system',compact:false,mascot:true,leaders:true,
     layout:theme?.compact?'compact':'horizontal',cat:'classic',owed:true,today:true,
-    progress:true,session:true,...soundDefaults,rotate:theme?.rotate ?? true,peachyDaydream:daydreamEnabled(theme ?? {},animation ?? 'both'),
-    ...theme,animation:animation ?? 'both'};
+    progress:true,session:true,...soundDefaults,rotate:true,
+    ...theme,animation:animation ?? 'both',subAnimations,peachyDaydream:subAnimations.length>0};
 }
 
 export function changePalette(theme,palette) {
@@ -35,7 +36,8 @@ export function changePalette(theme,palette) {
 }
 
 export function sameDesign(a,b) {
-  return Object.keys({...a,...b}).every(key=>a[key]===b[key]);
+  return Object.keys({...a,...b}).every(key=>a[key]===b[key] ||
+    (key==='subAnimations' && a[key]?.join(',')===b[key]?.join(',')));
 }
 
 export function startDesign(base,firstVisit=false) {

@@ -1,7 +1,8 @@
 import {useEffect, useRef, useState} from 'react';
-import {Star, Gem, Dumbbell, Utensils, Maximize, Minimize, Minus, Plus, Check, Scan} from 'lucide-react';
+import {Star, Gem, Dumbbell, Utensils, Maximize, Minimize, Minus, Plus, Monitor, Check, Scan} from 'lucide-react';
 import {OverlayFrame, usePreviewSource} from './OverlayPreview.jsx';
 import {OverlaySyncStatus} from './OverlaySyncCheck.jsx';
+import copy from '../resourceProvider/CloudConsole.js';
 import {previewChoices} from './overlayDesign.js';
 
 const icons = {sub:Star,bits:Gem,fries:Utensils,rep:Dumbbell};
@@ -95,11 +96,14 @@ function PreviewCanvas({theme,snapshot,url,trial,dirty,saving}) {
 export function OverlayStage({theme,snapshot,url,dirty,saving,trial,testEvent,stageRef}) {
   return <div className="design-preview" ref={stageRef}>
     <PreviewCanvas key={url} {...{theme,snapshot,url,trial,dirty,saving}}/>
-    <div className="design-row"><h3>Test events</h3><span className="ef-caption">Local only</span></div>
+    <div className="design-row">
+      <h3>{copy.localTrials}</h3>
+      <span className="ef-caption design-local"><Monitor size={15} aria-hidden="true"/>{copy.localOnly}</span>
+    </div>
     <div className="design-trials">
       {previewChoices(snapshot.rules).map(choice=>{
         const Icon = icons[choice.kind];
-        return <button key={choice.kind} type="button" className="btn btn-secondary"
+        return <button key={choice.kind} data-kind={choice.kind} type="button" className="btn btn-secondary"
           aria-pressed={trial?.kind===choice.kind}
           onClick={()=>testEvent(choice)}>
           <Icon size={16} aria-hidden="true"/>{choice.label}
@@ -108,6 +112,6 @@ export function OverlayStage({theme,snapshot,url,dirty,saving,trial,testEvent,st
     </div>
     <p className="ef-caption" role="status">{trial && trial.kind!=='rep' && trial.delta==null ?
       'No matching rule. The preview count stays the same.' :
-      'Test events only play here. Your stream and squats owed stay unchanged.'}</p>
+      copy.localTrialHelp}</p>
   </div>;
 }

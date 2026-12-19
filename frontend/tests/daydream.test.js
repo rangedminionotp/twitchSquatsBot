@@ -3,6 +3,45 @@ import assert from 'node:assert/strict';
 import {alertLayout, alertMedia, subscriptionInbox, daydreamEnabled, subClips, previewClips} from '../src/overlay/daydream.js';
 import {editorTheme, startDesign, designHistory, simulatedOverlay, stretcherTrial} from '../src/console/overlayDesign.js';
 
+test('all 16 selections restrict both subscription types and exhaust every bag before repeating',()=>{
+  const clips = Object.keys(subClips);
+  for (let mask=0;mask<16;mask++) {
+    const picks = clips.filter((_,i)=>mask & (1<<i));
+    const receive = subscriptionInbox(()=>0.999);
+    const theme = editorTheme({subAnimations:[...picks].reverse()},'off');
+    assert.deepEqual(theme.subAnimations,picks);
+    assert.equal(daydreamEnabled(theme,'off'),!!picks.length);
+    let last;
+    for (let round=0;round<10;round++) {
+      const cycle = [];
+      for (let i=0;i<Math.max(picks.length,1);i++) {
+        const event={id:round+'-'+i,kind:(i+round)%2?'sub':'resub',added:5};
+        const result = receive([event],true,null,theme.subAnimations);
+        assert.deepEqual(receive([event],true,null,clips),[]);
+        if (!picks.length) { assert.deepEqual(result,[]); continue; }
+        assert.equal(result.length,1);
+        const {clip} = result[0];
+        if (picks.length>1) assert.notEqual(clip,last);
+        last = clip;
+        cycle.push(clip);
+      }
+      assert.deepEqual(cycle.sort(),[...picks].sort());
+    }
+  }
+});
+
+test('changing the pool drops stale choices while trials and large gifts keep their own clips',()=>{
+  const receive = subscriptionInbox(()=>0);
+  const sub = id=>({id,kind:'resub',added:5});
+  const gift = {id:'gift',kind:'gift',quantity:5,added:25};
+  const trial = {id:'local',animation:'peachy-daydream',added:5};
+  assert.equal(receive([sub('1')],true,null,['lift-off'])[0].clip,'lift-off');
+  assert.deepEqual(receive([sub('2'),gift],true,null,['lift-off','extra-life']).map(x=>x.clip),
+    ['extra-life','stretcher']);
+  assert.deepEqual(receive([sub('3'),{...gift,id:'gift2'}],true,trial,[]).map(x=>x.clip),['peachy-daydream']);
+  assert.deepEqual(receive([sub('3'),{...gift,id:'gift2'}],true,null,['lift-off']),[]);
+});
+
 test('direct Streamlabs previews play once, independently of live alerts and the shuffle bag',()=>{
   const receive = subscriptionInbox(()=>0);
   const original = {kind:'sub',added:7,id:'original'};

@@ -34,36 +34,49 @@ export const subClips = {
 
 export const previewClips = {...subClips, stretcher:'Stretcher'};
 
-// Each player has its own bag. Previewing a clip never changes the broadcast order.
+export const allSubClips = Object.freeze(Object.keys(subClips));
+
+// Only legacy designs infer the selection from the old switch or reaction preference.
+export function selectedClips(theme, reactions) {
+  if (Array.isArray(theme.subAnimations))
+    return allSubClips.filter(key=>theme.subAnimations.includes(key));
+  return (theme.peachyDaydream ?? ['both','surprise'].includes(reactions)) ? allSubClips : [];
+}
+
+export function daydreamEnabled(theme, reactions) {
+  return theme.mascot !== false && selectedClips(theme,reactions).length>0;
+}
+
+// Each player owns a bag. Start a new cycle on selection changes, retaining the last draw.
 export function makeShuffle(random = Math.random) {
-  const remaining = new Set();
-  let last;
-  return () => {
-    if (!remaining.size) Object.keys(subClips).forEach(key=>remaining.add(key));
-    const choices = [...remaining].filter(key=>key!==last);
+  let remaining = new Set();
+  let last, previous;
+  return (picks = allSubClips) => {
+    const key = picks.join(',');
+    if (previous!==key || !remaining.size) {
+      previous = key;
+      remaining = new Set(picks);
+    }
+    if (!remaining.size) return null;
+    const choices = [...remaining].filter(id=>remaining.size===1 || id!==last);
     last = choices[Math.floor(random()*choices.length)];
     remaining.delete(last);
     return last;
   };
 }
 
-// Preserve the existing reaction preference until the streamer makes an explicit choice.
-export function daydreamEnabled(theme, reactions) {
-  return theme.mascot !== false && (theme.peachyDaydream ?? ['both','surprise'].includes(reactions));
-}
-
 // Snapshots overlap by six seconds. Remember IDs across empty heartbeats and reconnects.
 export function subscriptionInbox(random = Math.random) {
   const nextClip = makeShuffle(random);
   const seen = new Set();
-  return (events = [], enabled = true, preview) => {
+  return (events = [], enabled = true, preview, picks = allSubClips) => {
     const fresh = [];
     for (const item of events) {
       const gift = item.kind==='gift' && Number.isSafeInteger(item.quantity) && item.quantity>=5;
       if (!item.id || seen.has(item.id) || (!gift && !['sub','resub'].includes(item.kind)) ||
           !Number.isSafeInteger(item.added) || item.added < 0) continue;
       seen.add(item.id);
-      if (enabled) fresh.push({...item,clip:gift ? 'stretcher' : nextClip()});
+      if (enabled && picks.length) fresh.push({...item,clip:gift ? 'stretcher' : nextClip(picks)});
     }
     // A manual trial shares the playback queue but never draws from the shuffle bag.
     if (preview?.id && Object.hasOwn(previewClips,preview.animation) &&
