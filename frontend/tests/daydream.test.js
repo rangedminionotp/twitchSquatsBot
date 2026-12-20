@@ -10,7 +10,7 @@ test('exact gift tiers replace one alert, preserve settlement and leave the fall
   const events = [4,5,10,20,50,100,15].map(quantity=>
     ({kind:'gift',id:String(quantity),quantity,viewer:'Anonymous',added:31}));
   const result = receive([...events,events[2]],true,null,[],gifts,true);
-  assert.deepEqual(result.map(a=>a.clip),['stretcher','spinach-overdrive','sakura-ninja','lunar-mage','lift-off','stretcher']);
+  assert.deepEqual(result.map(a=>a.clip),['stretcher','spinach-overdrive','night-shift','duplication-glitch','lift-off','stretcher']);
   assert.deepEqual(result.map(({clip,...item})=>item),events.slice(1));
   assert.deepEqual(receive(events,true,null,[],gifts,true),[]);
   assert.equal(updateAlertQueue(result,[],[],null,gifts,[],true),result);
@@ -23,7 +23,7 @@ test('tier defaults respect saved preferences and tier sound follows the gift mi
   assert.equal(editorTheme({}).giftTiers,true);
   for (const saved of [{giftAnimations:[]},{giftAnimations:['lift-off']},{stretcherSound:'off'},{giftTiers:false}])
     assert.equal(editorTheme(saved).giftTiers,false);
-  assert.deepEqual(tierClips.map(clipDuration),[9600,6000,6800]);
+  assert.deepEqual(tierClips.map(clipDuration),[9600,9600,10000]);
   const receive = subscriptionInbox();
   for (const [index,clip] of tierClips.entries()) {
     const preview = {animation:clip,id:clip,quantity:[10,20,50][index],added:7};

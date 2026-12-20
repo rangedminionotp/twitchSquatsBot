@@ -6,7 +6,7 @@ DEFAULT_THEME = dict(palette='classic', font='system', compact=False, mascot=Tru
 ADVANCED = {'midnight', 'orchid', 'arcade'}
 DISPLAY = ('owed', 'today', 'progress', 'session')
 SUB_CLIPS = ('fry-day', 'lift-off', 'extra-life', 'peachy-daydream')
-GIFT_TIERS = {'spinach-overdrive': 10, 'sakura-ninja': 20, 'lunar-mage': 50}
+GIFT_TIERS = {'spinach-overdrive': 10, 'night-shift': 20, 'duplication-glitch': 50}
 SET_CLIPS = ('set-crown', 'set-blastoff', 'set-hearts', 'set-naptime')
 VOLUMES = ('subVolume', 'stretcherVolume', 'setVolume')
 COLORS = ('numberColor', 'textColor', 'backgroundColor')

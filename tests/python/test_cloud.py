@@ -1469,7 +1469,7 @@ class CloudTests(unittest.TestCase):
         self.store.save_rules('11', dict(self.store.rules('11'), trigger_mode='both', gift_reps=3,
                                          gift_unit=1, bonuses=[dict(kind='gift', unit=10, reps=2, enabled=True)]))
         before = json.loads(self.call(source)[1])
-        for clip, quantity in [('spinach-overdrive', 10), ('sakura-ninja', 20), ('lunar-mage', 50)]:
+        for clip, quantity in [('spinach-overdrive', 10), ('night-shift', 20), ('duplication-glitch', 50)]:
             with self.subTest(clip=clip):
                 for ext, mime in [('webm','video/webm'), ('webp','image/webp')]:
                     status, data, headers = self.call('/assets/' + clip + '.' + ext)
@@ -1485,7 +1485,7 @@ class CloudTests(unittest.TestCase):
 
     def test_overlay_alert_posters_are_static_and_lightweight(self):
         for clip in ('fry-day', 'lift-off', 'extra-life', 'peachy-daydream', 'stretcher',
-                     'spinach-overdrive', 'sakura-ninja', 'lunar-mage'):
+                     'spinach-overdrive', 'night-shift', 'duplication-glitch'):
             with self.subTest(clip=clip):
                 status, data, headers = self.call('/assets/' + clip + '-poster.webp')
                 self.assertEqual(status, 200)

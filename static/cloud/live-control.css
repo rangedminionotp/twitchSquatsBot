@@ -882,8 +882,8 @@
 :is(.sender-clip,.sub-tile)[data-kind="peachy-daydream"] { --glow:#fa89b4; }
 :is(.sender-clip,.sub-tile)[data-kind="stretcher"] { --glow:var(--success); }
 :is(.sender-clip,.sub-tile)[data-kind="spinach-overdrive"] { --glow:var(--success); }
-:is(.sender-clip,.sub-tile)[data-kind="sakura-ninja"] { --glow:#fa89b4; }
-:is(.sender-clip,.sub-tile)[data-kind="lunar-mage"] { --glow:var(--mint); }
+:is(.sender-clip,.sub-tile)[data-kind="night-shift"] { --glow:var(--warning); }
+:is(.sender-clip,.sub-tile)[data-kind="duplication-glitch"] { --glow:var(--mint); }
 .gift-tiers { border-bottom:1px solid var(--line); padding-bottom:16px; margin-bottom:12px; }
 .gift-tiers .auto-start-switch { justify-content:space-between; font:var(--button-font); font-size:1rem; margin:0; }
 .gift-tier-grid,.sender-grid.gift-tier-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }

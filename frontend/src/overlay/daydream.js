@@ -3,8 +3,8 @@ export const daydreamMs = 6000;
 // Play each exclusive clip only for its exact gift count, outside the shuffle pool.
 export const giftTiers = {
   'spinach-overdrive': {quantity:10, title:'Spinach Overdrive', ms:9600},
-  'sakura-ninja': {quantity:20, title:'Sakura Ninja', ms:6000},
-  'lunar-mage': {quantity:50, title:'Lunar Mage', ms:6800},
+  'night-shift': {quantity:20, title:'Night Shift', ms:9600},
+  'duplication-glitch': {quantity:50, title:'The Duplication Glitch', ms:10000},
 };
 export const tierClips = Object.keys(giftTiers);
 export const clipDuration = clip=>giftTiers[clip]?.ms ?? daydreamMs;
