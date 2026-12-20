@@ -82,7 +82,7 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
   const enabled = state && theme.mascot!==false;
   const subs = enabled ? selectedClips(theme,reactions) : [];
   const sets = enabled ? setPicks(theme) : [];
-  const [queued,finish] = useDaydream(state,subs,signal,enabled ? giftClips(theme,subs) : [],sets);
+  const [queued,finish] = useDaydream(state,subs,signal,enabled ? giftClips(theme,subs) : [],sets,theme);
   const dream = state?.preview?.daydream ?? (draft && preview ? null : queued);
   // Keep the card stable through a queue, including when the next set starts.
   const counter = useRef(null);

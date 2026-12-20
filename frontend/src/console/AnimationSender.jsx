@@ -2,7 +2,7 @@ import {useEffect, useId, useRef, useState} from 'react';
 import {Check, Eye, Play, Radio, Send, Volume2, VolumeX, X} from 'lucide-react';
 import {mascot, spriteStyle} from '../../../static/cloud/mascot.js';
 import {AlertTest, groups, poster, titles} from './AlertControls.jsx';
-import {daydreamMs, drawSub, soundDefaults} from '../overlay/daydream.js';
+import {clipDuration, drawSub, soundDefaults, giftTiers, tierClips} from '../overlay/daydream.js';
 import {defaultSetVolume, setClips, setDuration} from '../overlay/setFX.js';
 import copy from '../resourceProvider/CloudConsole.js';
 
@@ -19,7 +19,7 @@ export function AnimationSender({busy,mutate,theme={},draft,group='sub',beforeOp
   const [receipt,setReceipt] = useState(null);
   const sent = receipt?.animation;
   const [failed, setFailed] = useState(false);
-  const duration = setClips[sent] ? setDuration : titles[sent] ? daydreamMs : 2000;
+  const duration = setClips[sent] ? setDuration : titles[sent] ? clipDuration(sent) : 2000;
   useEffect(()=>{
     if (!receipt) return;
     const timer = setTimeout(()=>setReceipt(null),duration);
@@ -29,7 +29,7 @@ export function AnimationSender({busy,mutate,theme={},draft,group='sub',beforeOp
   async function send(animation,draw) {
     if (busy || !animation) return;
     setFailed(false);
-    const forGift = event==='gift' && clips.includes(animation);
+    const forGift = event==='gift' && (clips.includes(animation) || tierClips.includes(animation));
     const result = await mutate('/api/overlay/preview', forGift ? {animation,kind:'gift'} : {animation});
     if (!result?.queued) { setFailed(true); return; }
     setReceipt(prev=>({animation,event,sequence:(prev?.sequence ?? 0)+1}));
@@ -44,7 +44,8 @@ export function AnimationSender({busy,mutate,theme={},draft,group='sub',beforeOp
   }
 
   function button([kind,label]) {
-    const clip = clips.includes(kind);
+    const tier = giftTiers[kind];
+    const clip = clips.includes(kind) || !!tier;
     const active = sent===kind && (!clip || receipt.event===event);
     const Icon = active ? Check : Play;
     return <button type="button" key={kind} data-kind={kind} data-sent={active}
@@ -55,7 +56,7 @@ export function AnimationSender({busy,mutate,theme={},draft,group='sub',beforeOp
       </span> : kind==='fries' ?
         <span className="sender-sprite" style={spriteStyle(mascot.fries)} aria-hidden="true"/> :
         <img className="sender-sprite" src={mascot.surprise.src} alt=""/>}
-      <span className="sender-caption">{label}
+      <span className="sender-caption">{tier ? <span>{copy.giftCount(tier.quantity)} · {label}</span> : label}
         <Icon size={16} aria-hidden="true" strokeWidth={2}/>
       </span>
       {active && <span key={receipt.sequence} className="sender-progress" style={{animationDuration:duration+'ms'}}/>}
@@ -90,6 +91,13 @@ export function AnimationSender({busy,mutate,theme={},draft,group='sub',beforeOp
             onTest={testSelection} busy={busy} description={helpId}/>
         </div>}
       </div>
+      {event==='gift' && <>
+        <h3>{copy.giftTiers}</h3>
+        <div className="sender-grid gift-tier-grid" role="group" aria-label={copy.giftTiers}>
+          {tierClips.map(id=>button([id,titles[id]]))}
+        </div>
+        <h3>{copy.defaultGifts} · {copy.giftCount(5)}</h3>
+      </>}
       <div className="sender-grid" role="group" aria-label={label}>
         {clips.map(id=>button([id,titles[id]]))}
       </div>

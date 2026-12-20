@@ -1,7 +1,7 @@
 import {channelRewardRules, groupRewardRules} from './cloudConsoleData.js';
 import {bonusPreview} from '../../../static/cloud/rewardMath.mjs';
 import {defaultSetVolume, setPicks} from '../overlay/setFX.js';
-import {giftClips, selectedClips, soundDefaults} from '../overlay/daydream.js';
+import {giftClips, giftTiersEnabled, selectedClips, soundDefaults} from '../overlay/daydream.js';
 
 export const palettes = {
   classic:['Dark','#c5abff','#edf4f7','#0f1922'],
@@ -25,11 +25,13 @@ export function canApplyTheme(theme,pro) {
 
 export function editorTheme(theme,animation) {
   const subAnimations = selectedClips(theme ?? {},animation ?? 'both');
+  const giftAnimations = giftClips(theme ?? {},subAnimations);
   return {palette:'classic',font:'system',compact:false,mascot:true,leaders:true,
     layout:theme?.compact?'compact':'horizontal',cat:'classic',owed:true,today:true,
     progress:true,session:true,...soundDefaults,rotate:true,
     setVolume:defaultSetVolume,...theme,setAnimations:setPicks(theme ?? {}),
-    giftAnimations:giftClips(theme ?? {},subAnimations),animation:animation ?? 'both',subAnimations,peachyDaydream:subAnimations.length>0};
+    giftAnimations,giftTiers:giftTiersEnabled(theme ?? {},giftAnimations),
+    animation:animation ?? 'both',subAnimations,peachyDaydream:subAnimations.length>0};
 }
 
 export function changePalette(theme,palette) {

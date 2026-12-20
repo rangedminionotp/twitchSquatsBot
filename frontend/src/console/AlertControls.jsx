@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {Trophy, Check, CircleOff, CirclePlay, Gift, Play, Star, Clapperboard, Volume2, VolumeX} from 'lucide-react';
 import {mascot} from '../../../static/cloud/mascot.js';
-import {allSubClips, allGiftClips, previewClips, stretcherSounds, daydreamMs, makeShuffle, alertMedia} from '../overlay/daydream.js';
+import {allSubClips, allGiftClips, previewClips, stretcherSounds, clipDuration, makeShuffle, alertMedia, giftTiers, tierClips} from '../overlay/daydream.js';
 import {allSetClips, defaultSetVolume, setClips, setGain} from '../overlay/setFX.js';
 import {SetCelebration} from '../overlay/SetCelebration.jsx';
 import copy from '../resourceProvider/CloudConsole.js';
@@ -50,7 +50,8 @@ function EventCard({group,active,onSelect,theme,change}) {
     <button type="button" className="event-choice" aria-pressed={active} aria-controls="alert-library" onClick={onSelect}>
       <Icon size={19} aria-hidden="true"/>{label}
       <span>{count>1 && <img alt="" src={mascot.dice}/>}
-        {count>1 ? copy.randomSubs+' · '+count : count ? titles[theme[field][0]] : copy.subsOff}</span>
+        {id==='gift' && count && theme.giftTiers ? copy.byQuantity :
+          count>1 ? copy.randomSubs+' · '+count : count ? titles[theme[field][0]] : copy.subsOff}</span>
     </button>
     <div className="alert-volume">
       <button type="button" aria-label={copy.muteEvent(label,!value)} title={copy.muteEvent(label,!value)}
@@ -64,7 +65,26 @@ function EventCard({group,active,onSelect,theme,change}) {
   </section>;
 }
 
-function Library({group,picks,select,playing,audition}) {
+function GiftTiers({active,enabled,change,playing,audition}) {
+  return <div className="gift-tiers">
+    <label className="auto-start-switch">
+      <strong>{copy.giftTiers}</strong>
+      <input type="checkbox" role="switch" disabled={!active} checked={active && enabled}
+        onChange={e=>change({giftTiers:e.target.checked})}/>
+    </label>
+    <p className="ef-caption sub-pick-hint">{active ? copy.tierHint : copy.tiersOff}</p>
+    <div className="gift-tier-grid">
+      {tierClips.map(id=><button key={id} type="button" className="sub-tile" data-kind={id}
+        aria-label={copy.audition(titles[id])} onClick={()=>audition(id)}>
+        <span className="sender-art"><img alt="" src={poster(id)}/></span>
+        <span>{playing===id ? <Volume2 size={15}/> : <Play size={15}/>}{copy.giftCount(giftTiers[id].quantity)}</span>
+        <strong>{titles[id]}</strong>
+      </button>)}
+    </div>
+  </div>;
+}
+
+function Library({group,picks,select,playing,audition,theme,change}) {
   const {clips,id} = group;
   const title = id==='set' ? copy.setAnimations : id==='gift' ? copy.giftAnimations : copy.subAnimations;
   const count = picks.length;
@@ -72,8 +92,9 @@ function Library({group,picks,select,playing,audition}) {
     select(clips.filter(key=>key===id ? !picks.includes(key) : picks.includes(key)));
   }
   return <section id="alert-library" className="sub-picker" aria-label={title}>
+    {id==='gift' && <GiftTiers active={count>0} enabled={theme.giftTiers} {...{change,playing,audition}}/>}
     <div className="design-row">
-      <h4>{title}</h4>
+      <h4>{id==='gift' ? copy.defaultGifts : title}</h4>
       <div className="sub-actions">
         <button className="btn btn-text" type="button" disabled={count===clips.length}
           onClick={()=>select(clips)}>{copy.selectAll}</button>
@@ -81,7 +102,7 @@ function Library({group,picks,select,playing,audition}) {
           onClick={()=>select([])}>{copy.clearSubs}</button>
       </div>
     </div>
-    <p className="ef-caption sub-pick-hint">{id==='set' ? copy.setHint : copy.subPickHint}</p>
+    <p className="ef-caption sub-pick-hint">{id==='set' ? copy.setHint : id==='gift' ? copy.giftHint : copy.subPickHint}</p>
     <div className="sub-tiles">
       {clips.map(id=><div key={id} className="sub-tile" data-kind={id}>
         <button type="button" className="sub-pick" aria-pressed={picks.includes(id)} onClick={()=>toggle(id)}>
@@ -112,13 +133,13 @@ function Audition({clip,theme,gift,trial,onEnd}) {
   useEffect(()=>{
     if (!trial) return;
     if (!src || fallback) {
-      const timer = setTimeout(onEnd,daydreamMs);
+      const timer = setTimeout(onEnd,clipDuration(clip));
       return ()=>clearTimeout(timer);
     }
     const node = video.current;
     node.play().catch(()=>{ if (node===video.current) setFallback(true); });
     return ()=>node.pause();
-  },[trial,src,fallback,onEnd]);
+  },[trial,src,fallback,onEnd,clip]);
   return <div className="audition-stage" data-kind={clip}>
     {!trial ? <img src={poster(clip)} alt=""/> : !src || fallback ?
       <img src={mascot.subscription(clip)} alt=""/> :
@@ -156,7 +177,7 @@ export function AlertControls({theme,change,manual,actions,busy,settingsRef,tria
         onSelect={()=>{if (item!==group) {setTrial(null); setGroup(item);}}}/>)}
     </div>
     <div className="alert-layout">
-      <Library {...{group,picks,select,audition}} playing={trial?.clip}/>
+      <Library {...{group,picks,select,audition,theme,change}} playing={trial?.clip}/>
       <section ref={player} className="alert-listen" aria-label={copy.localPreview}>
         <div className="design-row">
           <h4 aria-live="polite">{titles[clip]}</h4>
@@ -175,6 +196,7 @@ export function AlertControls({theme,change,manual,actions,busy,settingsRef,tria
           <AlertTest count={count} label={celebration ? copy.finishSetPreview : gift ? copy.testGift : copy.testSub}
             onTest={()=>audition(draw[group.id](picks))}/>
           <p className="ef-caption">{!count ? copy.offHint : !theme.mascot ? copy.noCompanion :
+            gift && theme.giftTiers ? copy.defaultGiftHint :
             count>1 ? copy.randomHint : copy.fixedHint(titles[picks[0]])}</p>
         </div>
       </section>

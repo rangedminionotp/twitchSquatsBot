@@ -881,6 +881,33 @@
 :is(.sender-clip,.sub-tile)[data-kind="extra-life"] { --glow:var(--mint); }
 :is(.sender-clip,.sub-tile)[data-kind="peachy-daydream"] { --glow:#fa89b4; }
 :is(.sender-clip,.sub-tile)[data-kind="stretcher"] { --glow:var(--success); }
+:is(.sender-clip,.sub-tile)[data-kind="spinach-overdrive"] { --glow:var(--success); }
+:is(.sender-clip,.sub-tile)[data-kind="sakura-ninja"] { --glow:#fa89b4; }
+:is(.sender-clip,.sub-tile)[data-kind="lunar-mage"] { --glow:var(--mint); }
+.gift-tiers { border-bottom:1px solid var(--line); padding-bottom:16px; margin-bottom:12px; }
+.gift-tiers .auto-start-switch { justify-content:space-between; font:var(--button-font); font-size:1rem; margin:0; }
+.gift-tier-grid,.sender-grid.gift-tier-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.gift-tier-grid .sub-tile {
+  cursor:pointer; grid-template-rows:88px auto 1fr; overflow:hidden; padding:0 0 10px;
+  border-radius:12px; border:1px solid var(--line); background:var(--bg); color:var(--text); font:var(--button-font);
+}
+.gift-tier-grid .sub-tile:hover { border-color:var(--mint); }
+.gift-tier-grid .sub-tile .sender-art { height:100%; }
+.gift-tier-grid .sub-tile span:nth-child(2) { display:flex; justify-content:center; align-items:center; gap:4px; color:var(--glow); font:var(--caption-font); margin:8px 0 4px; }
+.gift-tier-grid .sub-tile strong { font-weight:600; overflow-wrap:anywhere; }
+.animation-sender h3 + .sender-grid { margin-top:8px; }
+.sender-grid.gift-tier-grid { margin-bottom:16px; }
+.sender-grid.gift-tier-grid .sender-clip { grid-column:auto; }
+.sender-grid.gift-tier-grid .sender-caption { gap:4px; }
+@container alerts (max-width:28rem) {
+  .gift-tier-grid { gap:8px; }
+  .gift-tier-grid .sub-tile { grid-template-rows:64px auto 1fr; font-size:.8125rem; }
+}
+@media (max-width:600px) {
+  .sender-grid.gift-tier-grid { grid-template-columns:1fr; gap:8px; }
+  .sender-grid.gift-tier-grid .sender-clip { grid-template-columns:84px 1fr; grid-template-rows:auto; }
+  .sender-grid.gift-tier-grid .sender-art { height:64px; }
+}
 .sender-art img { position:absolute; width:100%; height:100%; object-fit:contain; image-rendering:pixelated; }
 .sender-caption { padding:10px 12px; justify-content:space-between; min-height:44px; }
 .sender-caption svg { color:var(--mint); flex:none; }

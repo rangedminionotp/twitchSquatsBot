@@ -1458,8 +1458,34 @@ class CloudTests(unittest.TestCase):
         self.assertEqual((preview['quantity'], preview['animation'], preview['added']), (5, 'lift-off', 15))
         self.assertEqual(after, before)
 
+    def test_gift_tier_preview_uses_saved_rules_and_never_records_a_gift(self):
+        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        source = '/api/overlay/' + self.store.rotate_overlay('11')
+        for value, status in [(True, 200), (False, 200), (1, 400), ('false', 400)]:
+            theme = dict(DEFAULT_THEME, giftTiers=value, giftAnimations=['stretcher'])
+            self.assertEqual(self.call('/api/studio/theme', 'POST', self.a, {'theme':theme})[0], status)
+            if status == 200:
+                self.assertEqual(json.loads(self.call(source)[1])['theme'], theme)
+        self.store.save_rules('11', dict(self.store.rules('11'), trigger_mode='both', gift_reps=3,
+                                         gift_unit=1, bonuses=[dict(kind='gift', unit=10, reps=2, enabled=True)]))
+        before = json.loads(self.call(source)[1])
+        for clip, quantity in [('spinach-overdrive', 10), ('sakura-ninja', 20), ('lunar-mage', 50)]:
+            with self.subTest(clip=clip):
+                for ext, mime in [('webm','video/webm'), ('webp','image/webp')]:
+                    status, data, headers = self.call('/assets/' + clip + '.' + ext)
+                    self.assertEqual((status, dict(headers)['Content-Type']), (200, mime))
+                    self.assertIn(b'OpusHead' if ext=='webm' else b'ANMF', data)
+                payload = dict(animation=clip, kind='gift')
+                self.assertEqual(self.call('/api/overlay/preview', 'POST', self.a, payload)[0], 200)
+                after = json.loads(self.call(source)[1])
+                trial = after.pop('preview')
+                self.assertEqual((trial['animation'], trial['quantity'], trial['added']),
+                                 (clip, quantity, 3 * quantity + 2 * (quantity // 10)))
+                self.assertEqual(after, before)
+
     def test_overlay_alert_posters_are_static_and_lightweight(self):
-        for clip in ('fry-day', 'lift-off', 'extra-life', 'peachy-daydream', 'stretcher'):
+        for clip in ('fry-day', 'lift-off', 'extra-life', 'peachy-daydream', 'stretcher',
+                     'spinach-overdrive', 'sakura-ninja', 'lunar-mage'):
             with self.subTest(clip=clip):
                 status, data, headers = self.call('/assets/' + clip + '-poster.webp')
                 self.assertEqual(status, 200)

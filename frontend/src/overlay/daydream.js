@@ -1,5 +1,19 @@
 export const daydreamMs = 6000;
 
+// Play each exclusive clip only for its exact gift count, outside the shuffle pool.
+export const giftTiers = {
+  'spinach-overdrive': {quantity:10, title:'Spinach Overdrive', ms:9600},
+  'sakura-ninja': {quantity:20, title:'Sakura Ninja', ms:6000},
+  'lunar-mage': {quantity:50, title:'Lunar Mage', ms:6800},
+};
+export const tierClips = Object.keys(giftTiers);
+export const clipDuration = clip=>giftTiers[clip]?.ms ?? daydreamMs;
+
+// Upgrade the stock Stretcher setup, respecting custom pools and silent saves.
+export function giftTiersEnabled(theme, gifts) {
+  return theme.giftTiers ?? (gifts.length===1 && gifts[0]==='stretcher' && theme.stretcherSound!=='off');
+}
+
 // Streamlabs' embedded Chromium may not support CSS container queries.
 // Use the frozen card's height, independent of the browser source viewport.
 export function alertLayout(height) {
@@ -15,13 +29,14 @@ export const soundDefaults = {alertSounds:true,subVolume:70,stretcherVolume:100,
 export function alertMedia(clip, theme = {}, embedded = false, localTrial = false, kind) {
   const silent = {src:null,volume:0};
   if (theme.alertSounds===false || (embedded && !localTrial)) return silent;
-  const gift = clip==='stretcher';
-  const field = (kind ? kind==='gift' : gift) ? 'stretcherVolume' : 'subVolume';
+  const stretcher = clip==='stretcher';
+  const tier = Object.hasOwn(giftTiers,clip);
+  const field = kind==='gift' || stretcher || tier ? 'stretcherVolume' : 'subVolume';
   const percent = theme[field] ?? soundDefaults[field];
   if (!Number.isInteger(percent) || percent<=0 || percent>100) return silent;
   const sound = theme.stretcherSound ?? soundDefaults.stretcherSound;
-  if (gift ? !['mochi','arcade'].includes(sound) : !Object.hasOwn(subClips,clip)) return silent;
-  const file = gift ? 'stretcher-'+sound : clip;
+  if (stretcher ? !['mochi','arcade'].includes(sound) : !tier && !Object.hasOwn(subClips,clip)) return silent;
+  const file = stretcher ? 'stretcher-'+sound : clip;
   return {src:`/assets/${file}.webm`,volume:percent/100};
 }
 
@@ -32,7 +47,8 @@ export const subClips = {
   'peachy-daydream':'Peachy Daydream',
 };
 
-export const previewClips = {...subClips, stretcher:'Stretcher'};
+export const previewClips = {...subClips, stretcher:'Stretcher',
+  ...Object.fromEntries(tierClips.map(id=>[id,giftTiers[id].title]))};
 
 export const allSubClips = Object.freeze(Object.keys(subClips));
 
@@ -43,7 +59,7 @@ export function selectedClips(theme, reactions) {
   return (theme.peachyDaydream ?? ['both','surprise'].includes(reactions)) ? allSubClips : [];
 }
 
-export const allGiftClips = Object.freeze(Object.keys(previewClips));
+export const allGiftClips = Object.freeze([...allSubClips,'stretcher']);
 
 // Older saves coupled the gift alert to the subscription switch.
 export function giftClips(theme, subs) {
@@ -75,10 +91,15 @@ export function makeShuffle(random = Math.random) {
 
 // A new trial replaces only the previous trial, even when switching to a short reaction.
 // Keep real alerts in order and leave a playing clip alone on repeated snapshots.
-export function updateAlertQueue(items, fresh, picks, preview, gifts = giftClips({},picks), sets = []) {
+export function updateAlertQueue(items, fresh, picks, preview, gifts = giftClips({},picks), sets = [], tiers = true) {
+  function selected(item) {
+    if (item.kind==='set') return sets.includes(item.clip);
+    if (item.kind!=='gift') return picks.includes(item.clip);
+    return Object.hasOwn(giftTiers,item.clip) ? tiers && gifts.length>0 : gifts.includes(item.clip);
+  }
   const kept = items.filter(item=>item.preview
     ? !preview?.id || item.id==='preview:'+preview.id
-    : (item.kind==='set' ? sets : item.kind==='gift' ? gifts : picks).includes(item.clip));
+    : selected(item));
   if (fresh.length) return [...kept,...fresh];
   return kept.length===items.length ? items : kept;
 }
@@ -88,7 +109,7 @@ export function subscriptionInbox(random = Math.random) {
   const nextClip = makeShuffle(random);
   const nextGift = makeShuffle(random);
   const seen = new Set();
-  return (events = [], enabled = true, preview, picks = allSubClips, gifts = giftClips({},picks)) => {
+  return (events = [], enabled = true, preview, picks = allSubClips, gifts = giftClips({},picks), tiers = true) => {
     const fresh = [];
     for (const item of events) {
       const gift = item.kind==='gift' && Number.isSafeInteger(item.quantity) && item.quantity>=5;
@@ -96,17 +117,20 @@ export function subscriptionInbox(random = Math.random) {
           !Number.isSafeInteger(item.added) || item.added < 0) continue;
       seen.add(item.id);
       const pool = gift ? gifts : picks;
-      if (enabled && pool.length) fresh.push({...item,clip:gift ? nextGift(pool) : nextClip(pool)});
+      if (!enabled || !pool.length) continue;
+      const tier = gift && tiers ? tierClips.find(id=>giftTiers[id].quantity===item.quantity) : null;
+      fresh.push({...item,clip:tier ?? (gift ? nextGift(pool) : nextClip(pool))});
     }
     // A manual trial shares the playback queue but never draws from the shuffle bag.
     if (preview?.id && Object.hasOwn(previewClips,preview.animation) &&
         Number.isSafeInteger(preview.added) && preview.added >= 0) {
       const id = 'preview:'+preview.id;
-      const gift = preview.quantity===5 || preview.animation==='stretcher';
-      if (!seen.has(id) && (!gift || preview.quantity===5)) {
+      const quantity = giftTiers[preview.animation]?.quantity ??
+        (preview.animation==='stretcher' || preview.quantity!=null ? 5 : undefined);
+      if (!seen.has(id) && preview.quantity===quantity) {
         seen.add(id);
         fresh.push({id,preview:true,clip:preview.animation,viewer:'Preview',
-          kind:gift?'gift':'sub',quantity:preview.quantity,added:preview.added});
+          kind:quantity?'gift':'sub',quantity,added:preview.added});
       }
     }
     while (seen.size > Math.max(256,events.length+1)) seen.delete(seen.values().next().value);

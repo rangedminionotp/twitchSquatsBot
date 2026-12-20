@@ -6,6 +6,7 @@ DEFAULT_THEME = dict(palette='classic', font='system', compact=False, mascot=Tru
 ADVANCED = {'midnight', 'orchid', 'arcade'}
 DISPLAY = ('owed', 'today', 'progress', 'session')
 SUB_CLIPS = ('fry-day', 'lift-off', 'extra-life', 'peachy-daydream')
+GIFT_TIERS = {'spinach-overdrive': 10, 'sakura-ninja': 20, 'lunar-mage': 50}
 SET_CLIPS = ('set-crown', 'set-blastoff', 'set-hearts', 'set-naptime')
 VOLUMES = ('subVolume', 'stretcherVolume', 'setVolume')
 COLORS = ('numberColor', 'textColor', 'backgroundColor')
@@ -36,13 +37,14 @@ def validate_theme(theme):
         if field == 'subAnimations' and theme.get('peachyDaydream', bool(picks)) != bool(picks):
             raise ValueError()
     allowed = {*DEFAULT_THEME, *DISPLAY, *COLORS, *VOLUMES, 'layout', 'cat', 'rotate',
-               'peachyDaydream', 'stretcherSound', 'alertSounds', 'subAnimations', 'giftAnimations', 'setAnimations'}
+               'peachyDaydream', 'stretcherSound', 'alertSounds', 'subAnimations', 'giftAnimations', 'giftTiers', 'setAnimations'}
     if (theme.keys() - allowed
             or theme['palette'] not in ('classic','mint','peach','light','transparent','sunset',*ADVANCED)
             or theme['font'] not in ('system','mono','rounded')
             or theme.get('layout','horizontal') not in ('horizontal','vertical','compact')
             or ('layout' in theme and (theme['layout']=='compact') != theme['compact'])
             or type(theme.get('alertSounds', True)) is not bool
+            or type(theme.get('giftTiers', True)) is not bool
             or any(type(theme[k]) is not int or not 0 <= theme[k] <= 100 for k in VOLUMES if k in theme)
             or theme.get('stretcherSound', 'mochi') not in ('mochi', 'arcade', 'off')
             or theme.get('cat','classic') not in ('classic','lift','radio')

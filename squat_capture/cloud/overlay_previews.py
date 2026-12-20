@@ -4,8 +4,10 @@ import time
 from threading import Lock
 
 from squat_capture.cloud.debt_rules import DebtEvent, event_change
-from squat_capture.cloud.overlay_design import SET_CLIPS, SUB_CLIPS
+from squat_capture.cloud.overlay_design import GIFT_TIERS, SET_CLIPS, SUB_CLIPS
 from squat_capture.cloud.token_hash import digest
+
+GIFT_PREVIEWS = {'stretcher': 5, **GIFT_TIERS}
 
 
 class OverlayPreviews:
@@ -18,20 +20,23 @@ class OverlayPreviews:
         self.pending = {}
 
     def publish(self, uid, animation, kind='auto'):
-        if kind not in ('auto', 'gift') or (kind == 'gift' and animation not in (*SUB_CLIPS, 'stretcher')):
-            raise ValueError('Invalid preview kind')
-        if animation not in ('surprise', 'fries', 'stretcher', *SUB_CLIPS, *SET_CLIPS):
+        if animation not in ('surprise', 'fries', *GIFT_PREVIEWS, *SUB_CLIPS, *SET_CLIPS):
             raise ValueError('Invalid preview animation')
+        quantity = GIFT_PREVIEWS.get(animation)
+        if kind == 'gift' and animation in SUB_CLIPS:
+            quantity = 5
+        if kind not in ('auto', 'gift') or (kind == 'gift' and not quantity):
+            raise ValueError('Invalid preview kind')
         key = self.overlay_hash(uid)
         if key is None:
             raise ValueError('Create an Overlay URL first')
         preview = {'id': secrets.token_urlsafe(12), 'animation': animation}
-        if animation in SUB_CLIPS or animation == 'stretcher':
+        if animation in SUB_CLIPS or quantity:
             # Quote the saved rules without recording an event or advancing a batch.
             event = DebtEvent('subscription')
-            if kind == 'gift' or animation == 'stretcher':
-                event = DebtEvent('gift', quantity=5)
-                preview['quantity'] = event.quantity
+            if quantity:
+                event = DebtEvent('gift', quantity=quantity)
+                preview['quantity'] = quantity
             preview['added'] = event_change(event, self.rules(uid), owed=0).amount
         with self.lock:
             now = self.clock()

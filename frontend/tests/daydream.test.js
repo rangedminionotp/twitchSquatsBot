@@ -1,7 +1,45 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {alertLayout, alertMedia, drawSub, subscriptionInbox, updateAlertQueue, daydreamEnabled, subClips, previewClips} from '../src/overlay/daydream.js';
+import {alertLayout, alertMedia, drawSub, subscriptionInbox, updateAlertQueue, daydreamEnabled, subClips,
+  previewClips, allGiftClips, clipDuration, tierClips} from '../src/overlay/daydream.js';
 import {editorTheme, startDesign, designHistory, simulatedOverlay, stretcherTrial} from '../src/console/overlayDesign.js';
+
+test('exact gift tiers replace one alert, preserve settlement and leave the fallback shuffle alone',()=>{
+  const receive = subscriptionInbox(()=>0);
+  const gifts = ['stretcher','lift-off'];
+  const events = [4,5,10,20,50,100,15].map(quantity=>
+    ({kind:'gift',id:String(quantity),quantity,viewer:'Anonymous',added:31}));
+  const result = receive([...events,events[2]],true,null,[],gifts,true);
+  assert.deepEqual(result.map(a=>a.clip),['stretcher','spinach-overdrive','sakura-ninja','lunar-mage','lift-off','stretcher']);
+  assert.deepEqual(result.map(({clip,...item})=>item),events.slice(1));
+  assert.deepEqual(receive(events,true,null,[],gifts,true),[]);
+  assert.equal(updateAlertQueue(result,[],[],null,gifts,[],true),result);
+  assert.deepEqual(updateAlertQueue(result,[],[],null,gifts,[],false).map(a=>a.quantity),[5,100,15]);
+  assert.deepEqual(receive([{...events[2],id:'off'}],true,null,[],[],true),[]);
+  assert.equal(receive([{...events[2],id:'standard'}],true,null,[],['lift-off'],false)[0].clip,'lift-off');
+});
+
+test('tier defaults respect saved preferences and tier sound follows the gift mixer',()=>{
+  assert.equal(editorTheme({}).giftTiers,true);
+  for (const saved of [{giftAnimations:[]},{giftAnimations:['lift-off']},{stretcherSound:'off'},{giftTiers:false}])
+    assert.equal(editorTheme(saved).giftTiers,false);
+  assert.deepEqual(tierClips.map(clipDuration),[9600,6000,6800]);
+  const receive = subscriptionInbox();
+  for (const [index,clip] of tierClips.entries()) {
+    const preview = {animation:clip,id:clip,quantity:[10,20,50][index],added:7};
+    assert.deepEqual(receive([],false,{...preview,quantity:5}),[]);
+    const [item] = receive([],false,preview,[],[],false);
+    assert.equal(item.clip,clip);
+    assert.equal(item.quantity,preview.quantity);
+    assert.equal(item.kind,'gift');
+    assert.deepEqual(receive([],false,preview),[]);
+    const theme = {stretcherVolume:33,stretcherSound:'off',subVolume:10};
+    assert.deepEqual(alertMedia(clip,theme),{src:'/assets/'+clip+'.webm',volume:.33});
+    assert.equal(alertMedia(clip,theme,true).volume,0);
+    assert.equal(alertMedia(clip,theme,true,true,'gift').volume,.33);
+    assert.equal(alertMedia(clip,{...theme,stretcherVolume:0}).volume,0);
+  }
+});
 
 test('Test sub uses draft picks, retains the last successful send and skips failed draws',()=>{
   const picks = ['fry-day','lift-off'];
@@ -21,7 +59,7 @@ test('Test sub uses draft picks, retains the last successful send and skips fail
 test('gift selection is independent, preserves legacy off, and exhausts each of the 32 pools',()=>{
   assert.deepEqual(editorTheme({subAnimations:[]}).giftAnimations,[]);
   assert.deepEqual(editorTheme({}).giftAnimations,['stretcher']);
-  const clips = Object.keys(previewClips);
+  const clips = allGiftClips;
   for (let mask=0; mask<32; mask++) {
     const picks = clips.filter((_,i)=>mask & (1<<i));
     const theme = editorTheme({subAnimations:[],giftAnimations:[...picks].reverse()});
@@ -118,8 +156,8 @@ test('changing the pool drops stale choices while trials and large gifts keep th
 test('direct Streamlabs previews play once, independently of live alerts and the shuffle bag',()=>{
   const receive = subscriptionInbox(()=>0);
   const original = {kind:'sub',added:7,id:'original'};
-  const clips = Object.keys(previewClips);
-  assert.deepEqual(clips,[...Object.keys(subClips),'stretcher']);
+  const clips = allGiftClips;
+  assert.deepEqual(Object.keys(previewClips),[...Object.keys(subClips),'stretcher',...tierClips]);
   for (const animation of clips) {
     const gift = animation==='stretcher';
     const preview = {animation,id:animation,added:gift?28:7,quantity:gift?5:undefined};
