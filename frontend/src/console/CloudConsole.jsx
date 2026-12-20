@@ -123,7 +123,7 @@ export function CloudConsole() {
       loadActivity={loadActivity} loadHistory={loadHistory} loadRecap={loadRecap} stream={snapshot.stream}/>}
     {page === leaderboardSection && <DashboardLeaderboard key={accountId+':'+entry} navigate={navigate}
       load={loadLeaderboard} loadHistory={loadHistory} share={shareLeaderboard}/>}
-    {page === 'integrations' && <StreamlabsSetup key={accountId} snapshot={snapshot} busy={busy} mutate={mutate} error={error}/>}
+    {page === 'integrations' && <StreamlabsSetup loadRewards={loadRewards} key={accountId} snapshot={snapshot} busy={busy} mutate={mutate} error={error}/>}
     </Suspense>
   </div>;
 }

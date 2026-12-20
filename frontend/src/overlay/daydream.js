@@ -1,13 +1,10 @@
+import {assets, grouped, titlesOf, entries} from '../studio/catalog.js';
 export const daydreamMs = 6000;
 
 // Play each exclusive clip only for its exact gift count, outside the shuffle pool.
-export const giftTiers = {
-  'spinach-overdrive': {quantity:10, title:'Spinach Overdrive', ms:9600},
-  'night-shift': {quantity:20, title:'Night Shift', ms:9600},
-  'duplication-glitch': {quantity:50, title:'The Duplication Glitch', ms:10000},
-};
+export const giftTiers = entries(grouped('tier'),({quantity,title,ms})=>({quantity,title,ms}));
 export const tierClips = Object.keys(giftTiers);
-export const clipDuration = clip=>giftTiers[clip]?.ms ?? daydreamMs;
+export const clipDuration = clip=>assets[clip]?.ms ?? daydreamMs;
 
 // Upgrade the stock Stretcher setup, respecting custom pools and silent saves.
 export function giftTiersEnabled(theme, gifts) {
@@ -35,17 +32,12 @@ export function alertMedia(clip, theme = {}, embedded = false, localTrial = fals
   const percent = theme[field] ?? soundDefaults[field];
   if (!Number.isInteger(percent) || percent<=0 || percent>100) return silent;
   const sound = theme.stretcherSound ?? soundDefaults.stretcherSound;
-  if (stretcher ? !['mochi','arcade'].includes(sound) : !tier && !Object.hasOwn(subClips,clip)) return silent;
+  if (stretcher ? !['mochi','arcade'].includes(sound) : !tier && !Object.hasOwn(subClips,clip) && assets[clip]?.group!=='library') return silent;
   const file = stretcher ? 'stretcher-'+sound : clip;
   return {src:`/assets/${file}.webm`,volume:percent/100};
 }
 
-export const subClips = {
-  'fry-day':'Fry Day',
-  'lift-off':'Lift Off',
-  'extra-life':'Extra Life',
-  'peachy-daydream':'Peachy Daydream',
-};
+export const subClips = titlesOf(grouped('sub'));
 
 export const previewClips = {...subClips, stretcher:'Stretcher',
   ...Object.fromEntries(tierClips.map(id=>[id,giftTiers[id].title]))};
@@ -93,6 +85,7 @@ export function makeShuffle(random = Math.random) {
 // Keep real alerts in order and leave a playing clip alone on repeated snapshots.
 export function updateAlertQueue(items, fresh, picks, preview, gifts = giftClips({},picks), sets = [], tiers = true) {
   function selected(item) {
+    if (item.effect) return true;
     if (item.kind==='set') return sets.includes(item.clip);
     if (item.kind!=='gift') return picks.includes(item.clip);
     return Object.hasOwn(giftTiers,item.clip) ? tiers && gifts.length>0 : gifts.includes(item.clip);
@@ -109,13 +102,21 @@ export function subscriptionInbox(random = Math.random) {
   const nextClip = makeShuffle(random);
   const nextGift = makeShuffle(random);
   const seen = new Set();
-  return (events = [], enabled = true, preview, picks = allSubClips, gifts = giftClips({},picks), tiers = true) => {
+  return (events = [], enabled = true, preview, picks = allSubClips, gifts = giftClips({},picks), tiers = true, route) => {
     const fresh = [];
     for (const item of events) {
-      const gift = item.kind==='gift' && Number.isSafeInteger(item.quantity) && item.quantity>=5;
+      const gift = item.kind==='gift' && Number.isSafeInteger(item.quantity) && item.quantity>=(route ? 1 : 5);
       if (!item.id || seen.has(item.id) || (!gift && !['sub','resub'].includes(item.kind)) ||
           !Number.isSafeInteger(item.added) || item.added < 0) continue;
       seen.add(item.id);
+      if (route) {
+        const effect=route(item);
+        if(effect!==undefined) {
+          if(effect) fresh.push(effect);
+          continue;
+        }
+      }
+      if (gift && item.quantity<5) continue;
       const pool = gift ? gifts : picks;
       if (!enabled || !pool.length) continue;
       const tier = gift && tiers ? tierClips.find(id=>giftTiers[id].quantity===item.quantity) : null;

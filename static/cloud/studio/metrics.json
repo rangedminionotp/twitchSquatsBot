@@ -1,0 +1,12 @@
+{
+  "owed": ["Squats owed","owed"],
+  "reps": ["This set","challenge.done"],
+  "goal": ["Set goal","challenge.target"],
+  "today": ["Today","completed_periods.today"],
+  "week": ["This week","completed_periods.weekly"],
+  "month": ["This month","completed_periods.monthly"],
+  "added": ["Added","stream.added"],
+  "forgiven": ["Forgiven","stream.removed"],
+  "completed": ["Stream reps","stream.completed"],
+  "lifetime": ["Lifetime","lifetime"]
+}

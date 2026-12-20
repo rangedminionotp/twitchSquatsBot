@@ -1,9 +1,29 @@
+import {validateDocument} from '../studio/validation.js';
 import {request} from '../../../static/cloud/api.js';
 
 // Browser Sources can stay open across scene changes, network loss and deploys.
 // Only one transport owns the current snapshot, even if an old fetch resolves late.
 export function watchCloudOverlay(endpoint, onSnapshot, onFailure) {
   let stream, pending, watchdog, retry, pollTimer;
+  let revision=0, lastTheme;
+  function deliver(data) {
+    const next=data?.studio_revision??0;
+    if (!data || !Number.isSafeInteger(next) || next<revision) return;
+    // A source may outlive a deployment. Keep counts moving if it does not
+    // understand the new document, without executing incompatible rules.
+    if (data.theme?.template!=null) {
+      try {
+        const template=validateDocument(data.theme.template);
+        data={...data,theme:{...data.theme,template}};
+      } catch {
+        onSnapshot({...data,theme:lastTheme,signals:[],subscriptions:[],completed_sets:[],preview:null});
+        return;
+      }
+    }
+    revision=next;
+    lastTheme=data.theme;
+    onSnapshot(data);
+  }
   let stopped = false;
   let backoff = 2000, pauseUntil = 0;
   const lastRead = {};
@@ -34,7 +54,7 @@ export function watchCloudOverlay(endpoint, onSnapshot, onFailure) {
     pending = controller;
     try {
       const data = await request(endpoint, null, null, {signal:controller.signal, timeout:4000, snapshot:lastRead});
-      if (pending === controller) onSnapshot(data);
+      if (pending === controller) deliver(data);
     } catch (error) {
       if (pending !== controller) return;
       if (error.status === 404) return invalid();
@@ -87,7 +107,7 @@ export function watchCloudOverlay(endpoint, onSnapshot, onFailure) {
         stopPolling();
         heartbeat();
         backoff = 2000;
-        onSnapshot(snapshot);
+        deliver(snapshot);
       };
     } catch {
       fallback();

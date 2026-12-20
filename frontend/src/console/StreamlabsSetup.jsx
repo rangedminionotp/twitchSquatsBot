@@ -99,7 +99,7 @@ function SourceActions({camera = false, url, legacy, busy, mutate}) {
   </>;
 }
 
-export function StreamlabsSetup({snapshot, busy, mutate, error}) {
+export function StreamlabsSetup({loadRewards,snapshot, busy, mutate, error}) {
   const {url, legacy} = snapshot.overlay_link ?? {};
   return <main className="workspace stack streamlabs-setup">
     <header>
@@ -112,9 +112,10 @@ export function StreamlabsSetup({snapshot, busy, mutate, error}) {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11V3l5 3a13 13 0 0 1 8 0l5-3v8c3 13-21 13-18 0Z"/><path d="M8 11v1m8-1v1m-5 3 1 1 1-1"/></svg>
           {copy.overlayTitle}
         </h2>
+        {snapshot.studio && <span className="ef-caption">{copy.integrationDescription}</span>}
         <SourceActions key={url} url={url} legacy={legacy} busy={busy} mutate={mutate}/>
       </div>
-      {snapshot.studio ? <OverlayEditor {...{url,snapshot,busy,mutate,legacy}}/>
+      {snapshot.studio ? <OverlayEditor {...{loadRewards,url,snapshot,busy,mutate,legacy}}/>
         : <OverlayPreview url={url} snapshot={snapshot.overlay_preview}/>}
     </section>
     {!snapshot.studio && (url || legacy) && <AnimationSender key={url} {...{busy,mutate}}/>}

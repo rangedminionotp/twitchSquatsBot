@@ -1,0 +1,8 @@
+{
+  "sub": {"title":"Subscriptions","icon":"Star","unit":"subs","initial":1,"fields":{},"legacy":"sub"},
+  "gift": {"title":"Gift subs","icon":"Gift","unit":"gifts","initial":5,"fields":{},"legacy":"gift"},
+  "bits": {"title":"Bits","icon":"Gem","unit":"Bits","initial":500,"fields":{}},
+  "points": {"title":"Channel Points","icon":"Ticket","unit":null,"initial":1,"fields":{},"slot":"reward"},
+  "set": {"title":"Set complete","icon":"Trophy","unit":null,"initial":1,"fields":{},"legacy":"set"},
+  "rep": {"title":"Rep","icon":"Dumbbell","unit":null,"initial":1,"fields":{}}
+}

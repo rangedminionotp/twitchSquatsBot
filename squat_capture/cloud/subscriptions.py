@@ -17,6 +17,16 @@ SCOPES = {REDEMPTION:'channel:read:redemptions',SUBSCRIPTION:'channel:read:subsc
           'channel.subscription.gift':'channel:read:subscriptions','channel.cheer':'bits:read'}
 
 
+def has_points(store, uid):
+    if store.interactions.has_bindings(uid):
+        return True
+    from squat_capture.cloud.studio_publication import publication, live_bindings
+    from squat_capture.cloud.overlay_studio import read_theme
+    with store.connection() as db:
+        _, bindings = publication(db, uid)
+        return bool(bindings and live_bindings(read_theme(db, uid, pro=False), bindings))
+
+
 def desired(rules, interaction_rewards=False):
     mode = rules.get('trigger_mode')
     rates = active_rates(rules)
@@ -114,7 +124,7 @@ class SubscriptionService:
 
     def reconcile(self, uid, inventory):
         enabled = bool(self.store.listener(uid)['enabled'])
-        wanted = desired(self.store.rules(uid), self.store.interactions.has_bindings(uid)) if enabled else set()
+        wanted = desired(self.store.rules(uid), has_points(self.store, uid)) if enabled else set()
         auth = self.tokens.check(uid) if enabled else 'disabled'
         if auth == 'reconnect_required':
             wanted = set()

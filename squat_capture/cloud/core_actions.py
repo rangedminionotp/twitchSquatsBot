@@ -2,7 +2,7 @@
 from squat_capture.cloud.community import CommunityConflict
 from squat_capture.cloud.rep_rules import ChallengeConflict, DailyLimitReached
 from squat_capture.cloud.reward_rates import RewardConflict
-from squat_capture.cloud.subscriptions import SCOPES, desired
+from squat_capture.cloud.subscriptions import has_points, SCOPES, desired
 
 
 def action_error(error):
@@ -27,7 +27,7 @@ def register_core_actions(actions, settings, store, challenges, rewards, communi
         if payload['enabled'] is True:
             if not settings.events_for(uid):
                 return 409, {'error': 'Live events are not enabled for this account'}, False
-            kinds = desired(store.rules(uid), store.interactions.has_bindings(uid))
+            kinds = desired(store.rules(uid), has_points(store, uid))
             if not kinds:
                 return 409, {'error': 'Save at least one trigger in Reward rules first.'}, False
             _, credentials = store.credential_snapshot(uid)

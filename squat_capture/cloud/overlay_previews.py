@@ -38,6 +38,31 @@ class OverlayPreviews:
                 event = DebtEvent('gift', quantity=quantity)
                 preview['quantity'] = quantity
             preview['added'] = event_change(event, self.rules(uid), owed=0).amount
+        return self._send(uid, key, preview)
+
+    def saved_rule(self, studio, uid, revision, rule_id, tier_id, clip):
+        key = self.overlay_hash(uid)
+        saved = studio.public(uid)
+        if not key or saved['revision'] != revision:
+            raise ValueError('Reload the saved overlay first')
+        doc = saved['theme'].get('template', {})
+        rule = next((r for r in doc.get('rules', []) if r['id'] == rule_id and r['enabled']), None)
+        tier = rule and next((t for t in rule['tiers'] if t['id'] == tier_id), None)
+        if not tier:
+            raise ValueError('Unknown alert')
+        action = tier['action']
+        if (clip not in action['props']['picks'] if action['type'] == 'clip' else clip is not None):
+            raise ValueError('Unknown clip')
+        kind = rule['trigger']['type']
+        quantity = tier['min']
+        preview = dict(id=secrets.token_urlsafe(12), rule=rule_id, tier=tier_id, clip=clip,
+                       kind=kind, quantity=quantity, viewer='Preview')
+        if kind in ('sub', 'gift', 'bits'):
+            event = DebtEvent('subscription' if kind == 'sub' else kind, quantity=quantity)
+            preview['added'] = event_change(event, self.rules(uid), owed=0).amount
+        return self._send(uid, key, preview)
+
+    def _send(self, uid, key, preview):
         with self.lock:
             now = self.clock()
             self.pending = {key: item for key, item in self.pending.items() if item[0] > now}

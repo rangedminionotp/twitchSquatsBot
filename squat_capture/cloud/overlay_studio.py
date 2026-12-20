@@ -3,6 +3,7 @@ import json
 import time
 from dataclasses import dataclass
 
+from squat_capture.cloud.studio_publication import install_publications, publication, stamp
 from squat_capture.cloud.rep_rules import ChallengeConflict
 from squat_capture.cloud.overlay_design import (
     DEFAULT_THEME, free_theme, requires_pro, validate_theme,
@@ -10,6 +11,7 @@ from squat_capture.cloud.overlay_design import (
 
 
 def install(db):
+    install_publications(db)
     db.executescript("""
         CREATE TABLE IF NOT EXISTS studio (
             user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -48,7 +50,16 @@ class ProAccess:
 
 def read_theme(db, uid, *, pro):
     row = db.execute('SELECT theme FROM studio WHERE user_id=?',(uid,)).fetchone()
-    theme = json.loads(row[0]) if row and row[0] else DEFAULT_THEME.copy()
+    try:
+        theme = json.loads(row[0]) if row and row[0] else DEFAULT_THEME.copy()
+        validate_theme(theme)
+    except (ValueError, TypeError, RecursionError):
+        prior = db.execute('SELECT previous FROM studio_publications WHERE user_id=?', (uid,)).fetchone()
+        try:
+            theme = json.loads(json.loads(prior[0])[0]) if prior else DEFAULT_THEME.copy()
+            validate_theme(theme)
+        except (ValueError, TypeError, IndexError, KeyError, RecursionError):
+            theme = DEFAULT_THEME.copy()
     if requires_pro(theme) and not pro:
         return free_theme(theme)
     return theme
@@ -80,7 +91,7 @@ class OverlayStudio:
             saved = db.execute('SELECT theme IS NOT NULL FROM studio WHERE user_id=?', (uid,)).fetchone()
             plan = self.access.plan(db, uid)
             return {'theme': read_theme(db, uid, pro=plan['pro']), 'theme_saved': bool(saved and saved[0]),
-                    **plan}
+                    'revision': stamp(db, uid, self.overlays), 'bindings': publication(db, uid)[1], **plan}
 
     def save(self, uid, theme):
         if not isinstance(theme,dict):
@@ -91,6 +102,8 @@ class OverlayStudio:
         validate_theme(theme)
         with self.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
+            if 'template' in theme or publication(db, uid)[0]:
+                raise ChallengeConflict('Reload Overlay Studio to edit this version.')
             if requires_pro(theme) and not self.access.plan(db, uid)['pro']:
                 raise ChallengeConflict('This design requires Pro.')
             if update_animation:

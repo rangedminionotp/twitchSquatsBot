@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {Star, Gem, Dumbbell, Utensils, Maximize, Minimize, Minus, Plus, Monitor, Check, Scan} from 'lucide-react';
+import {Star, Gem, Dumbbell, Utensils, Maximize, Minimize, Minus, Plus, Check, Scan} from 'lucide-react';
 import {OverlayFrame, usePreviewSource} from './OverlayPreview.jsx';
 import {OverlaySyncStatus} from './OverlaySyncCheck.jsx';
 import copy from '../resourceProvider/CloudConsole.js';
@@ -8,7 +8,7 @@ import {previewChoices} from './overlayDesign.js';
 const icons = {sub:Star,bits:Gem,fries:Utensils,rep:Dumbbell};
 const backgrounds = ['Transparent','Dark','Light'];
 
-function PreviewCanvas({theme,snapshot,url,trial,dirty,saving}) {
+export function OverlayStage({editor,theme,snapshot,url,trial,dirty,saving}) {
   const source = usePreviewSource(url,snapshot.overlay_preview);
   const [background,setBackground] = useState('Transparent');
   const [full,setFull] = useState(false);
@@ -34,7 +34,7 @@ function PreviewCanvas({theme,snapshot,url,trial,dirty,saving}) {
       const box = canvas.current;
       const overlay = content.current;
       const available = Math.min((box.clientWidth-32)/overlay.offsetWidth,
-        (box.clientHeight-32)/overlay.offsetHeight,full?2:1.35);
+        (box.clientHeight-32)/overlay.offsetHeight,full?2:1.8);
       setFit(Math.max(.25,Math.floor(available*100)/100));
     });
     observer.observe(canvas.current);
@@ -68,7 +68,7 @@ function PreviewCanvas({theme,snapshot,url,trial,dirty,saving}) {
     </div>
     <div className="design-stage" ref={canvas} data-surface={background}>
       <div className="design-zoom" ref={content} style={{zoom,width:theme.layout==='vertical'?260:360}}>
-        <OverlayFrame {...{source,theme,trial}}/>
+        <OverlayFrame {...{editor,source,theme,trial}}/>
       </div>
     </div>
     <div className="design-tools design-scale">
@@ -93,13 +93,8 @@ function PreviewCanvas({theme,snapshot,url,trial,dirty,saving}) {
   </>;
 }
 
-export function OverlayStage({theme,snapshot,url,dirty,saving,trial,testEvent}) {
-  return <div className="design-preview">
-    <PreviewCanvas key={url} {...{theme,snapshot,url,trial,dirty,saving}}/>
-    <div className="design-row">
-      <h3>{copy.localTrials}</h3>
-      <span className="ef-caption design-local"><Monitor size={15} aria-hidden="true"/>{copy.localOnly}</span>
-    </div>
+export function QuickEvents({snapshot,trial,testEvent}) {
+  return <>
     <div className="design-trials">
       {previewChoices(snapshot.rules).map(choice=>{
         const Icon = icons[choice.kind];
@@ -113,5 +108,5 @@ export function OverlayStage({theme,snapshot,url,dirty,saving,trial,testEvent}) 
     <p className="ef-caption" role="status">{trial && trial.kind!=='rep' && trial.delta==null ?
       'No matching rule. The preview count stays the same.' :
       copy.localTrialHelp}</p>
-  </div>;
+  </>;
 }

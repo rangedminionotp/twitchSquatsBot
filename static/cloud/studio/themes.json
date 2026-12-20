@@ -1,0 +1,11 @@
+{
+  "classic": {"colors":["Dark","#c5abff","#edf4f7","#0f1922"],"pro":false},
+  "light": {"colors":["Light","#6336b0","#272132","#faf7ff"],"pro":false},
+  "transparent": {"colors":["Transparent","#d7bcff","#ffffff","#131219"],"pro":false},
+  "sunset": {"colors":["Pixel Sunset","#ffe293","#fff8ff","#29153e"],"pro":false},
+  "mint": {"colors":["Mint","#78e4ce","#edf4f7","#102526"],"pro":false},
+  "peach": {"colors":["Peach","#ffbf9a","#fff3ed","#301f24"],"pro":false},
+  "midnight": {"colors":["Midnight","#96c9ff","#edf4f7","#070c23"],"pro":true},
+  "orchid": {"colors":["Orchid","#ffacec","#fff4ff","#181021"],"pro":true},
+  "arcade": {"colors":["Arcade","#c9ff68","#f3ffe8","#17172c"],"pro":true}
+}

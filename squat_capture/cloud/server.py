@@ -34,6 +34,7 @@ from squat_capture.cloud.registration import Registration, RegistrationDenied
 from squat_capture.cloud.settings import Settings
 from squat_capture.cloud.local_eventsub import LocalEventSub
 from squat_capture.cloud.overlay_previews import OverlayPreviews
+from squat_capture.cloud.studio_publication import Publications
 from squat_capture.cloud.overlay_studio import OverlayStudio, ProAccess
 from squat_capture.cloud.camera_feed import CloudCameraFeed
 from squat_capture.control_panel import REACT_ENTRY
@@ -55,6 +56,12 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
                     on_error=lambda exc: (403, {'error': 'Owner access required'})
                     if isinstance(exc, PermissionError) else None)
     actions.command('/api/studio/theme', studio.save, fields=('theme',))
+    def studio_rewards(uid):
+        if not settings.events_for(uid) or not twitch_data:
+            raise ValueError()
+        return twitch_data.rewards(uid)
+
+    Publications(studio, studio_rewards).register(actions)
     RenewalReview(store).register(actions)
     desktop = Desktop(store, challenges)
     desktop.register(actions)
@@ -79,6 +86,8 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     camera_feed = CloudCameraFeed(store, settings.origin)
     overlay_previews = OverlayPreviews(store.overlay_hash, rules=store.rules, notify=store.overlay_updates.notify)
     camera_feed.register(actions)
+    actions.command('/api/overlay/preview-rule', partial(overlay_previews.saved_rule, studio),
+                    fields=('revision', 'rule_id', 'tier_id', 'clip'))
     actions.command('/api/overlay/preview', overlay_previews.publish,
                     accepts=lambda body: body.keys() in ({'animation'}, {'animation', 'kind'}))
     actions.command('/api/interactions/bind', store.interactions.bind, fields=('kind', 'reward_id'))

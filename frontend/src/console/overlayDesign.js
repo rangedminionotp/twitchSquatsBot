@@ -3,20 +3,11 @@ import {bonusPreview} from '../../../static/cloud/rewardMath.mjs';
 import {defaultSetVolume, setPicks} from '../overlay/setFX.js';
 import {giftClips, giftTiersEnabled, selectedClips, soundDefaults} from '../overlay/daydream.js';
 
-export const palettes = {
-  classic:['Dark','#c5abff','#edf4f7','#0f1922'],
-  light:['Light','#6336b0','#272132','#faf7ff'],
-  transparent:['Transparent','#d7bcff','#ffffff','#131219'],
-  sunset:['Pixel Sunset','#ffe293','#fff8ff','#29153e'],
-  mint:['Mint','#78e4ce','#edf4f7','#102526'],
-  peach:['Peach','#ffbf9a','#fff3ed','#301f24'],
-  midnight:['Midnight','#96c9ff','#edf4f7','#070c23'],
-  orchid:['Orchid','#ffacec','#fff4ff','#181021'],
-  arcade:['Arcade','#c9ff68','#f3ffe8','#17172c'],
-};
+import {themes,entries} from '../studio/catalog.js';
+export const palettes = entries(themes,t=>t.colors);
 
 export const metrics = {owed:'Squats owed',today:'Today',progress:'Current set'};
-export const proPalettes = ['midnight','orchid','arcade'];
+export const proPalettes = Object.keys(themes).filter(key=>themes[key].pro);
 
 export const freePalettes = Object.keys(palettes).filter(id=>!proPalettes.includes(id));
 export function canApplyTheme(theme,pro) {
@@ -40,8 +31,9 @@ export function changePalette(theme,palette) {
 }
 
 export function sameDesign(a,b) {
-  return Object.keys({...a,...b}).every(key=>a[key]===b[key] ||
-    (['subAnimations','giftAnimations','setAnimations'].includes(key) && a[key]?.join(',')===b[key]?.join(',')));
+  if (a===b) return true;
+  if (!a || !b || typeof a!=='object' || typeof b!=='object' || Array.isArray(a)!==Array.isArray(b)) return false;
+  return Object.keys({...a,...b}).every(key=>sameDesign(a[key],b[key]));
 }
 
 export function startDesign(base,firstVisit=false) {
@@ -60,6 +52,8 @@ export function designHistory(state,action) {
     case 'edit':
       if (sameDesign(theme,action.theme)) return state;
       return {...state,theme:action.theme,past:action.continuous ? past : [...past.slice(-49),theme],future:[]};
+    case 'replace':
+      return startDesign(action.theme);
     case 'saved':
       return {...state,base:theme};
     case 'discard':
@@ -79,8 +73,8 @@ export function previewChoices(rules) {
   const bits = rewards.find(r=>r.kind==='bits');
   const fries = rewards.find(r=>r.kind==='fries');
   return [
-    {kind:'sub',label:sub?.unit ? sub.unit+' subs':'Sub',delta:sub?.reps},
-    {kind:'bits',label:bits?.unit ? bits.unit.toLocaleString('en-US')+' Bits':'Bits',delta:bits?.reps},
+    {kind:'sub',quantity:sub?.unit??1,label:sub?.unit ? sub.unit+' subs':'Sub',delta:sub?.reps},
+    {kind:'bits',quantity:bits?.unit??1,label:bits?.unit ? bits.unit.toLocaleString('en-US')+' Bits':'Bits',delta:bits?.reps},
     {kind:'fries',label:fries?.unit ? fries.unit+' feeds':'Feed cat',delta:fries?.reps},
     {kind:'rep',label:'+1 rep'},
   ];
@@ -94,7 +88,7 @@ export function stretcherTrial(rules = {}) {
 }
 
 export function simulatedOverlay(state,trial) {
-  if (!trial || (!state && !trial.daydream)) return state;
+  if (!trial || (!state && !trial.daydream && !trial.effect)) return state;
   if (!state) state = {};
   const {preview,support,fries,...next} = state;
   const {kind,id,label,delta} = trial;
@@ -123,5 +117,6 @@ export function simulatedOverlay(state,trial) {
       else next.support={id,viewer:label,added:delta};
     }
   }
+  if(trial.effect) next.preview={id,daydream:trial.effect,onFinish:trial.onFinish};
   return next;
 }

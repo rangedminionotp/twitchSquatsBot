@@ -1,13 +1,14 @@
 """Overlay validation and Free / Pro entitlements."""
 import re
+from squat_capture.cloud.studio_schema import ASSETS, THEMES, validate_document
 
 
 DEFAULT_THEME = dict(palette='classic', font='system', compact=False, mascot=True, leaders=True)
-ADVANCED = {'midnight', 'orchid', 'arcade'}
+ADVANCED = {k for k, entry in THEMES.items() if entry['pro']}
 DISPLAY = ('owed', 'today', 'progress', 'session')
-SUB_CLIPS = ('fry-day', 'lift-off', 'extra-life', 'peachy-daydream')
-GIFT_TIERS = {'spinach-overdrive': 10, 'night-shift': 20, 'duplication-glitch': 50}
-SET_CLIPS = ('set-crown', 'set-blastoff', 'set-hearts', 'set-naptime')
+SUB_CLIPS = tuple(k for k, entry in ASSETS.items() if entry['group'] == 'sub')
+GIFT_TIERS = {k: entry['quantity'] for k, entry in ASSETS.items() if entry['group'] == 'tier'}
+SET_CLIPS = tuple(k for k, entry in ASSETS.items() if entry['group'] == 'set')
 VOLUMES = ('subVolume', 'stretcherVolume', 'setVolume')
 COLORS = ('numberColor', 'textColor', 'backgroundColor')
 
@@ -36,10 +37,12 @@ def validate_theme(theme):
             raise ValueError()
         if field == 'subAnimations' and theme.get('peachyDaydream', bool(picks)) != bool(picks):
             raise ValueError()
-    allowed = {*DEFAULT_THEME, *DISPLAY, *COLORS, *VOLUMES, 'layout', 'cat', 'rotate',
+    if 'template' in theme:
+        validate_document(theme['template'])
+    allowed = {'template', *DEFAULT_THEME, *DISPLAY, *COLORS, *VOLUMES, 'layout', 'cat', 'rotate',
                'peachyDaydream', 'stretcherSound', 'alertSounds', 'subAnimations', 'giftAnimations', 'giftTiers', 'setAnimations'}
     if (theme.keys() - allowed
-            or theme['palette'] not in ('classic','mint','peach','light','transparent','sunset',*ADVANCED)
+            or not isinstance(theme['palette'], str) or theme['palette'] not in THEMES
             or theme['font'] not in ('system','mono','rounded')
             or theme.get('layout','horizontal') not in ('horizontal','vertical','compact')
             or ('layout' in theme and (theme['layout']=='compact') != theme['compact'])

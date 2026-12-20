@@ -16,9 +16,9 @@ export function usePreviewSource(url, snapshot) {
   return route ? source : {invalid:true, error:copy.invalidLink};
 }
 
-export function OverlayFrame({source, trial, theme}) {
+export function OverlayFrame({source, trial, theme, editor}) {
   return <div className="inline-overlay-preview" role="group" aria-label={copy.label}>
-    <CloudOverlayView embedded state={simulatedOverlay(source.state,trial)} error={source.error} draft={theme}/>
+    <CloudOverlayView embedded editor={editor && {...editor,liveState:source.state}} state={simulatedOverlay(source.state,trial)} error={source.error} draft={theme}/>
   </div>;
 }
 

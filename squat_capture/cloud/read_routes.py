@@ -12,12 +12,13 @@ from squat_capture.cloud.leaderboard import leaderboard
 from squat_capture.cloud.dashboard_paths import CONSOLE_PATHS, DASHBOARD_PATHS
 from squat_capture.cloud.community import CommunityConflict
 from squat_capture.cloud.overlay_stream import OverlayReader
-from squat_capture.cloud.overlay_design import GIFT_TIERS, SET_CLIPS
+from squat_capture.cloud.studio_schema import MEDIA
 from squat_capture.cloud.registration import RegistrationDenied
 from squat_capture.cloud.challenge_types import CHALLENGE_TEMPLATES
 from squat_capture.cloud.account_repository import SESSION_SECONDS
 from squat_capture.cloud.streamlabs_oauth import CALLBACK as STREAMLABS_CALLBACK
 from squat_capture.cloud.subscriptions import SCOPES, desired
+from squat_capture.cloud.studio_publication import live_bindings
 from squat_capture.cloud.twitch_data import RewardError
 from squat_capture.control_panel import react_asset, react_page
 from squat_capture.ui_templates import render_view
@@ -35,12 +36,6 @@ SHARED_UI = {
     '/static/capture/feed-peer.js': 'capture/feed-peer.js',
     '/static/capture/feed-publisher.js': 'capture/feed-publisher.js',
 }
-
-
-GIFT_ASSETS = frozenset(f'/assets/{clip}{suffix}' for clip in GIFT_TIERS
-                        for suffix in ('.webm', '.webp', '-poster.webp'))
-SET_ASSETS = frozenset(f'/assets/{clip}{suffix}' for clip in SET_CLIPS
-                       for suffix in ('.png', '-poster.png', '.mp3'))
 
 
 def read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
@@ -98,8 +93,9 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
         reward_snapshot = rewards.read(session['user_id'])
         rules = reward_snapshot['rules']
         interactions = store.interactions.snapshot(session['user_id'])
-        kinds = desired(rules, any(item['reward_id'] for item in interactions['types']))
         design = studio.public(session['user_id'])
+        bound = any(item['reward_id'] for item in interactions['types'])
+        kinds = desired(rules, bound or bool(live_bindings(design['theme'], design['bindings'])))
         preview = {}
         if not link['url'] and include_overlay:
             preview['overlay_preview'] = store.broadcaster_overlay(session['user_id'], access=studio.access)
@@ -378,11 +374,11 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                 '/assets/setup-complete-cat-5cf2c3a595.webp',
         ):
             asset_response(self, STATIC / Path(path).name, 'image/webp', immutable=True)
-        elif path in SET_ASSETS:
+        elif path in MEDIA:
             name = Path(path).name
-            mime = 'audio/mpeg' if name.endswith('.mp3') else 'image/png'
-            asset_response(self, STATIC / name, mime)
-        elif path in GIFT_ASSETS or path in ('/assets/cloud.js', '/assets/cloud.css', '/assets/cloud-overlay.css', '/assets/home.css', '/assets/InterVariable.woff2', '/assets/InterLatin.woff2', '/assets/ManropeLatin.woff2', '/assets/resourceProvider/homeDemo.js',
+            mime = {'.mp3':'audio/mpeg', '.png':'image/png', '.webp':'image/webp', '.webm':'video/webm'}
+            asset_response(self, STATIC / name, mime[Path(name).suffix])
+        elif path in ('/assets/cloud.js', '/assets/cloud.css', '/assets/cloud-overlay.css', '/assets/home.css', '/assets/InterVariable.woff2', '/assets/InterLatin.woff2', '/assets/ManropeLatin.woff2', '/assets/resourceProvider/homeDemo.js',
                       '/assets/resourceProvider/cameraCapture.js', '/assets/resourceProvider/donations.js',
                       '/assets/home.js', '/assets/mascot.js', '/assets/home-cat.png', '/assets/home-cat-surprised.png',
                       '/assets/home-sweat-cat.png', '/assets/home-fries.png', '/assets/home-cat-feeding.png',
@@ -395,12 +391,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                       '/assets/counter-pairing.webp', '/assets/counter-pairing.png',
                       '/assets/counter-paired.webp', '/assets/counter-paired.png',
                       '/assets/counter-retry.webp', '/assets/counter-retry.png',
-                      '/assets/lift-rep.webp', '/assets/lift-complete.webp', '/assets/peachy-daydream.webp',
-                      '/assets/fry-day.webp', '/assets/lift-off.webp', '/assets/extra-life.webp', '/assets/stretcher.webp',
-                      '/assets/alert-dice.png', '/assets/fry-day-poster.webp', '/assets/lift-off-poster.webp', '/assets/extra-life-poster.webp',
-                      '/assets/peachy-daydream-poster.webp', '/assets/stretcher-poster.webp',
-                      '/assets/fry-day.webm', '/assets/lift-off.webm', '/assets/extra-life.webm',
-                      '/assets/peachy-daydream.webm', '/assets/stretcher-mochi.webm', '/assets/stretcher-arcade.webm',
+                      '/assets/lift-rep.webp', '/assets/lift-complete.webp', '/assets/alert-dice.png',
                       '/assets/lift-ready0.png', '/assets/lift-cheer0.png', '/assets/lift-blink.png',
                       '/assets/exerfries-logo.png', '/assets/exerfries-wordmark.png', '/assets/camera-feed.css'):
             name = path.removeprefix('/assets/')

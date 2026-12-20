@@ -13,6 +13,9 @@ import periodCopy from '../resourceProvider/SupporterLeaderboard.js';
 import {useOverlayRotation} from './useOverlayRotation.js';
 import interactionCopy from '../resourceProvider/InteractionChallenges.js';
 import {ChallengeCountdown} from './ChallengeCountdown.jsx';
+import {StudioEffect} from './StudioEffect.jsx';
+import {LayerRenderer} from './LayerRenderer.jsx';
+
 function Brand() {
   return <div className="brand-mark"><span className="mark"><svg className="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span><div><h1>{copy.squatCapture}</h1><div className="eyebrow">{copy.everyRepCounts}</div></div></div>;
 }
@@ -71,22 +74,22 @@ function useLiftEvent(state,enabled,customSets) {
   return enabled ? lift : null;
 }
 
-export function CloudOverlayView({state, error, embedded = false, draft}) {
+export function CloudOverlayView({state, error, embedded = false, draft, editor}) {
   const theme = draft ?? state?.theme ?? {};
   const data = cloudOverlayData(state);
   const {challenge, animation = 'both', supporters = [], supporter_periods: supporterPeriods,
     latest_supporter: latestSupporter, interaction} = state ?? {};
   const reactions = theme.animation ?? animation;
   const {fries, support, preview:signal} = error ? {} : state ?? {};
-  const preview = signal && (Object.hasOwn(previewClips,signal.animation) || Object.hasOwn(setClips,signal.animation)) ? null : signal;
+  const preview = signal && (signal.rule || Object.hasOwn(previewClips,signal.animation) || Object.hasOwn(setClips,signal.animation)) ? null : signal;
   const enabled = state && theme.mascot!==false;
   const subs = enabled ? selectedClips(theme,reactions) : [];
   const sets = enabled ? setPicks(theme) : [];
-  const [queued,finish] = useDaydream(state,subs,signal,enabled ? giftClips(theme,subs) : [],sets,theme);
+  const [queued,finish] = useDaydream(editor?.liveState ?? state,subs,signal,enabled ? giftClips(theme,subs) : [],sets,theme);
   const dream = state?.preview?.daydream ?? (draft && preview ? null : queued);
   // Keep the card stable through a queue, including when the next set starts.
   const counter = useRef(null);
-  const dreaming = !!dream;
+  const dreaming = !!dream && dream.effect?.type!=='pulse';
   useLayoutEffect(()=>{
     if (!dreaming) return;
     const node = counter.current;
@@ -105,7 +108,10 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
   ].filter(([, count],i) => count != null && (i===0 || theme.rotate!==false));
   const completedPeriod = completedPeriods[useOverlayRotation(completedPeriods.length)];
   const latestIsFries = fries && (!support || fries.created >= support.created);
-  const lift = useLiftEvent(state,theme.mascot!==false && theme.cat==='lift' && !error,Array.isArray(theme.setAnimations));
+  const lifting=theme.template && !theme.template.classic
+    ? theme.template.layers.some(l=>l.visible && l.type==='cat' && l.props.cat==='lift')
+    : theme.mascot!==false && theme.cat==='lift';
+  const lift = useLiftEvent(state,lifting && !error,Array.isArray(theme.setAnimations));
   const latestKind = latestIsFries ? 'fries' : 'surprise';
   const event = latestIsFries ? fries : support;
   const active = preview ?? lift;
@@ -115,12 +121,22 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
   const period = completedPeriod && <p className="cloud-completed-period">
     <strong>{completedPeriod[0]}</strong><span>{completedPeriod[1]}{copy.completed2}</span>
   </p>;
+  const session=data.completed !== '—' && <div className="cloud-session-stats">
+      <h2>{data.live ? periodCopy.livePeriodLabel : periodCopy.previousPeriodLabel}</h2>
+      <p className="cloud-session-debt">
+        <span>{data.completed}{copy.completed2}</span>
+        {data.added != null && <span className="cloud-session-added">{copy.sessionAdded(data.added)}</span>}
+        {data.removed != null && <span className="cloud-session-forgiven">{copy.sessionRemoved(data.removed)}</span>}
+      </p>
+    </div>;
+  const custom=theme.template && !theme.template.classic;
   const showOwed = theme.owed!==false;
   return <Container ref={counter} className="cloud-counter" data-layout={theme.layout} data-dreaming={dreaming}
     style={{'--palette':theme.numberColor,'--ef-text':theme.textColor,'--surface':theme.backgroundColor}} data-palette={theme.palette} data-font={theme.font}
     data-compact={theme.compact} data-mascot={theme.mascot}>
     {theme.palette==='sunset' && <Sunset/>}
-    {dream?.kind==='set' ? <div className="cloud-daydream" role="status">
+    {dream?.effect ? <StudioEffect key={dream.id} event={dream} theme={theme}
+      silent={embedded && dream===queued} onFinish={dream===queued?finish:state.preview.onFinish}/> : dream?.kind==='set' ? <div className="cloud-daydream" role="status">
       <SetCelebration key={dream.id} clip={dream.clip} gain={setGain(theme,embedded)} onFinish={finish}/>
       <div className="dream-caption"><strong>{copy.setCelebration}</strong>
         <span>{dream.preview ? copy.setPreview : copy.setReps(dream.reps)}</span>
@@ -128,6 +144,14 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
     </div> : dream && <PeachyDaydream key={dream.id} event={dream}
       media={alertMedia(dream.clip,theme,embedded,dream!==queued,dream.kind)}
       onFinish={dream===queued ? finish : state.preview.onFinish}/>}
+    {custom ? <>
+      <LayerRenderer doc={theme.template} {...{data,state,editor,session}} cat={{
+        animation:allow?kind:null,eventId:active?'preview-'+active.id:event?.id,paused:challenge?.status==='paused'}}/>
+      {message && <p role="status">{message}</p>}
+      {event && !dreaming && <p className={`cloud-event ${latestIsFries ? 'cloud-fries-alert' : 'cloud-support-alert'}`} role="status">
+        {latestIsFries ? copy.friesAlert(fries.viewer,fries.removed):copy.supportAlert(support.viewer,support.added)}
+      </p>}
+    </> : <>
     {theme.mascot!==false && <CloudRewardMascot cat={theme.cat}
       animation={allow ? kind : null}
       eventId={active ? `preview-${active.id}` : event?.id} paused={challenge?.status === 'paused'}/>}
@@ -142,15 +166,9 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
         {event && (latestIsFries ? copy.friesAlert(fries.viewer, fries.removed) : copy.supportAlert(support.viewer, support.added))}
       </p>}
     </div>
-    {theme.session!==false && data.completed !== '—' && <div className="cloud-session-stats">
-      <h2>{data.live ? periodCopy.livePeriodLabel : periodCopy.previousPeriodLabel}</h2>
-      <p className="cloud-session-debt">
-        <span>{data.completed}{copy.completed2}</span>
-        {data.added != null && <span className="cloud-session-added">{copy.sessionAdded(data.added)}</span>}
-        {data.removed != null && <span className="cloud-session-forgiven">{copy.sessionRemoved(data.removed)}</span>}
-      </p>
-    </div>}
+    {theme.session!==false && session}
     {showOwed && period}
+    </>}
     {interaction && <p className="cloud-interaction" role="status">
       {interaction.completed ? interactionCopy.overlayCompleted(interaction.title)
         : <>{interactionCopy.overlayPending(interaction.title, interaction.viewer)}
@@ -159,6 +177,6 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
           {(interaction.completion === 'counted' || interaction.completion === 'manual' && interaction.goal?.default > 1) &&
             <span>{copy.symbol3}{interactionCopy.progress(interaction.progress, interaction.goal.default)}</span>}</>}
     </p>}
-    {theme.leaders!==false && <RotatingSupporters supporters={supporters} periods={supporterPeriods} latest={latestSupporter} live={data.live}/>}
+    {!custom && theme.leaders!==false && <RotatingSupporters supporters={supporters} periods={supporterPeriods} latest={latestSupporter} live={data.live}/>}
   </Container>;
 }

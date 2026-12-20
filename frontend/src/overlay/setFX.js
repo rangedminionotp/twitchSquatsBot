@@ -1,11 +1,7 @@
 import {makeShuffle} from './daydream.js';
 
-export const setClips = {
-  'set-crown':'Crown Up',
-  'set-blastoff':'Blast Off',
-  'set-hearts':'Love Burst',
-  'set-naptime':'Power Nap',
-};
+import {grouped, titlesOf} from '../studio/catalog.js';
+export const setClips = titlesOf(grouped('set'));
 export const allSetClips = Object.freeze(Object.keys(setClips));
 export const defaultSetVolume = 35;
 export const setDuration = 2600;
@@ -26,7 +22,7 @@ export function setInbox(random=Math.random) {
   const draw = makeShuffle(random);
   const seen = new Set();
   let lifetime;
-  return (snapshot, picks, preview) => {
+  return (snapshot, picks, preview, route) => {
     const fresh = [];
     // A trial is a named clip, independent of lifetime, real set IDs and shuffle order.
     if (preview?.id && Object.hasOwn(setClips,preview.animation)) {
@@ -44,6 +40,13 @@ export function setInbox(random=Math.random) {
       if (!item.id || seen.has(id) || !Number.isSafeInteger(item.target) ||
           item.target<1 || !Number.isSafeInteger(item.reps) || item.reps<item.target) continue;
       seen.add(id);
+      if(advanced && route) {
+        const effect=route({kind:'set',id,reps:item.reps});
+        if(effect!==undefined) {
+          if(effect) fresh.push(effect);
+          continue;
+        }
+      }
       if (advanced && picks.length)
         fresh.push({kind:'set',id,reps:item.reps,clip:draw(picks)});
     }

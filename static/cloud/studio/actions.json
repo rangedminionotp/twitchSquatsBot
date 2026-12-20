@@ -1,0 +1,96 @@
+{
+  "clip": {
+    "title": "Play animation",
+    "fields": {
+      "mode": {
+        "label": "Playback",
+        "kind": "select",
+        "default": "single",
+        "options": {
+          "single": "Single clip",
+          "shuffle": "Shuffle",
+          "order": "In order"
+        }
+      },
+      "picks": {
+        "label": "Animations",
+        "kind": "multi",
+        "default": [
+          "fry-day"
+        ],
+        "source": "animations",
+        "minItems": 1,
+        "maxItems": 32,
+        "widget": "clipGrid"
+      },
+      "volume": {
+        "label": "Volume",
+        "kind": "range",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "default": 70,
+        "unit": "%",
+        "audio": true
+      },
+      "opacity": {
+        "label": "Opacity",
+        "kind": "range",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "default": 100,
+        "unit": "%"
+      }
+    },
+    "single": {
+      "mode": "mode",
+      "items": "picks",
+      "value": "single"
+    }
+  },
+  "message": {
+    "title": "Show message",
+    "fields": {
+      "message": {
+        "label": "Text",
+        "kind": "text",
+        "default": "Thanks for the support!",
+        "maxLength": 80
+      },
+      "time": {
+        "label": "Duration",
+        "kind": "range",
+        "min": 1,
+        "max": 10,
+        "step": 1,
+        "default": 3,
+        "unit": " s"
+      },
+      "color": {
+        "label": "Text color",
+        "kind": "color",
+        "default": "#ffe397"
+      }
+    }
+  },
+  "pulse": {
+    "title": "Flash overlay",
+    "fields": {
+      "color": {
+        "label": "Glow color",
+        "kind": "color",
+        "default": "#b89cff"
+      },
+      "time": {
+        "label": "Duration",
+        "kind": "range",
+        "min": 1,
+        "max": 6,
+        "step": 1,
+        "default": 2,
+        "unit": " s"
+      }
+    }
+  }
+}

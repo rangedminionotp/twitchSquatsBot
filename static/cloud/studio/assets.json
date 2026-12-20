@@ -1,0 +1,16 @@
+{
+  "fry-day": {"title":"Fry Day","group":"sub","ms":6000,"player":"video"},
+  "lift-off": {"title":"Lift Off","group":"sub","ms":6000,"player":"video"},
+  "extra-life": {"title":"Extra Life","group":"sub","ms":6000,"player":"video"},
+  "peachy-daydream": {"title":"Peachy Daydream","group":"sub","ms":6000,"player":"video"},
+  "stretcher": {"title":"Stretcher","group":"gift","ms":6000,"player":"video","variants":["mochi","arcade"]},
+  "spinach-overdrive": {"title":"Spinach Overdrive","group":"tier","ms":9600,"player":"video","quantity":10},
+  "night-shift": {"title":"Night Shift","group":"tier","ms":9600,"player":"video","quantity":20},
+  "duplication-glitch": {"title":"The Duplication Glitch","group":"tier","ms":10000,"player":"video","quantity":50},
+  "set-crown": {"title":"Crown Up","group":"set","ms":2600,"player":"sprite"},
+  "set-blastoff": {"title":"Blast Off","group":"set","ms":2600,"player":"sprite"},
+  "set-hearts": {"title":"Love Burst","group":"set","ms":2600,"player":"sprite"},
+  "set-naptime": {"title":"Power Nap","group":"set","ms":2600,"player":"sprite"},
+  "choco-rush": {"title":"Choco Rush","group":"library","ms":9608,"player":"video","posterOnly":true},
+  "golden-kitten": {"title":"Golden Kitten","group":"library","ms":7608,"player":"video","posterOnly":true}
+}

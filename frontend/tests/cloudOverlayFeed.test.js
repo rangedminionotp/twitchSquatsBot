@@ -4,7 +4,7 @@ import {watchCloudOverlay} from '../src/overlay/cloudOverlayFeed.js';
 
 const endpoint = '/api/overlay/test-source';
 function setup(t, fetch, streaming = true) {
-  const sources = [], received = [], errors = [];
+  const sources = [], received = [], errors = [], snapshots=[];
   class Source extends EventTarget {
     constructor(url) { super(); assert.equal(url, endpoint+'?heartbeat=1'); sources.push(this); }
     send(owed) { this.onmessage({data:JSON.stringify({owed})}); }
@@ -22,13 +22,13 @@ function setup(t, fetch, streaming = true) {
       else delete globalThis[key];
     });
   }
-  const stop = watchCloudOverlay(endpoint, data => received.push(data.owed),
+  const stop = watchCloudOverlay(endpoint, data => {received.push(data.owed);snapshots.push(data);},
     (message, invalid) => errors.push({message, invalid}));
   t.after(() => {
     stop();
     for (const undo of restore) undo();
   });
-  return {sources, received, errors, stop};
+  return {sources, received, errors, stop, snapshots};
 }
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -127,4 +127,21 @@ test('maintenance response pauses overlay retries for one hour', async t => {
   assert.equal(errors.length,1);
   t.mock.timers.tick(1000);
   assert.equal(sources.length,2);
+});
+
+test('older template revisions cannot replace a newer design, same revision can advance counts',t=>{
+  const {sources,received}=setup(t,()=>Promise.resolve(snapshot(9)));
+  for (const [studio_revision,owed] of [[0,9],[3,8],[2,7],[3,6],[4,5]])
+    sources[0].onmessage({data:JSON.stringify({studio_revision,owed})});
+  assert.deepEqual(received,[9,8,6,5]);
+});
+
+test('a future template keeps the last working design while totals continue updating',t=>{
+  const {sources,snapshots}=setup(t,()=>Promise.resolve(snapshot(9)));
+  const send=state=>sources[0].onmessage({data:JSON.stringify(state)});
+  send({owed:5,theme:{palette:'mint'}});
+  send({owed:4,studio_revision:3,theme:{template:{schemaVersion:99}},signals:[{id:'new'}]});
+  assert.equal(snapshots[1].owed,4);
+  assert.equal(snapshots[1].theme.palette,'mint');
+  assert.deepEqual(snapshots[1].signals,[]);
 });

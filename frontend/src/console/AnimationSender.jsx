@@ -6,7 +6,35 @@ import {clipDuration, drawSub, soundDefaults, giftTiers, tierClips} from '../ove
 import {defaultSetVolume, setClips, setDuration} from '../overlay/setFX.js';
 import copy from '../resourceProvider/CloudConsole.js';
 
-export function AnimationSender({busy,mutate,theme={},draft,group='sub',beforeOpen}) {
+import {createPlayer,simulation} from '../studio/playback.js';
+import {ruleName,sorted} from '../studio/document.js';
+import {assets,catalog} from '../studio/catalog.js';
+
+function SavedRules({theme,revision,mutate,busy}) {
+  const [draw]=useState(createPlayer);
+  const [result,setResult]=useState('');
+  const doc=theme.template;
+  const available=doc?.rules.filter(rule=>rule.enabled);
+  if (!available?.length) return null;
+  async function broadcast(rule,tier) {
+    const event=draw(doc,simulation(rule,tier.min));
+    if (!event) return;
+    const sent=await mutate('/api/overlay/preview-rule',{revision,rule_id:rule.id,tier_id:tier.id,clip:event.clip??null});
+    const name=assets[event.clip]?.title??catalog.actions[tier.action.type].title;
+    setResult(sent?.queued?'Sent · '+name:'Could not send. Check the saved overlay.');
+  }
+  return <details className="st-broadcast">
+    <summary>Send a saved rule</summary>
+    {available.map(rule=><div className="st-choice" key={rule.id}>
+      <strong>{ruleName(rule,doc)}</strong>
+      {sorted(rule.tiers).map(tier=><button type="button" disabled={busy} key={tier.id}
+        onClick={()=>broadcast(rule,tier)}><Send size={14}/>{tier.min}{tier.exact?'':'+'}</button>)}
+    </div>)}
+    <span role="status">{result}</span>
+  </details>;
+}
+
+export function AnimationSender({revision,busy,mutate,theme={},draft,group='sub',beforeOpen}) {
   const dialog = useRef(null);
   const [event,setEvent] = useState(group);
   const {clips,field,volume:volumeField,label} = groups.find(item=>item.id===event);
@@ -78,6 +106,7 @@ export function AnimationSender({busy,mutate,theme={},draft,group='sub',beforeOp
         <span className="sender-visibility"><Eye size={15} aria-hidden="true"/>{copy.animationVisibility}</span>
         <p className="ef-caption" id={helpId}>{copy.animationPreviewHelp}</p>
       </div>
+      <SavedRules {...{theme,revision,mutate,busy}}/>
       <div className="sender-meta">
         <div className="sender-heading">
           <select className="control" aria-label={copy.alertType} value={event}

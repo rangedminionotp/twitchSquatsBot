@@ -8,7 +8,7 @@ from urllib.request import Request, urlopen
 import websocket
 
 from squat_capture.cloud.events import debt_notification
-from squat_capture.cloud.subscriptions import SCOPES, desired
+from squat_capture.cloud.subscriptions import has_points, SCOPES, desired
 
 
 EVENTSUB_HOST = 'eventsub.wss.twitch.tv'
@@ -53,7 +53,7 @@ class LocalEventSub:
         self.listen(kinds, credentials['access_token'])
 
     def desired_kinds(self):
-        return desired(self.store.rules(self.owner), self.store.interactions.has_bindings(self.owner))
+        return desired(self.store.rules(self.owner), has_points(self.store, self.owner))
 
     def listen(self, kinds, token):
         connection = websocket.create_connection(EVENTSUB_URL, timeout=8)

@@ -1,10 +1,15 @@
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {mascot} from '../../../static/cloud/mascot.js';
 import copy from '../resourceProvider/OverlayView.js';
+import {createPlayer,signalInbox,input,legacyAllowed} from '../studio/playback.js';
+import {assets,posterPath} from '../studio/catalog.js';
 import {setInbox} from './setFX.js';
 import {clipDuration, giftTiersEnabled, subscriptionInbox, updateAlertQueue} from './daydream.js';
 
 export function useDaydream(state, picks, preview, gifts, sets, theme) {
+  const [play]=useState(createPlayer);
+  const [receiveSignals]=useState(signalInbox);
+  const doc=theme.template;
   const [receiveSets] = useState(setInbox);
   const [receive] = useState(subscriptionInbox);
   const [queue,setQueue] = useState([]);
@@ -17,10 +22,14 @@ export function useDaydream(state, picks, preview, gifts, sets, theme) {
     const subs = selection ? selection.split(',') : [];
     const gifts = giftSelection ? giftSelection.split(',') : [];
     const celebrations = setSelection ? setSelection.split(',') : [];
-    const fresh = receive(state?.subscriptions,true,preview,subs,gifts,tiers);
-    fresh.push(...receiveSets(state,celebrations,preview));
+    const route=item=>{
+      const signal=input(item);
+      return legacyAllowed(doc,signal.type) ? undefined : play(doc,signal);
+    };
+    const fresh = receive(state?.subscriptions,true,preview,subs,gifts,tiers,doc && route);
+    fresh.push(...receiveSets(state,celebrations,preview,doc && route),...receiveSignals(state,doc,play));
     setQueue(items=>updateAlertQueue(items,fresh,subs,preview,gifts,celebrations,tiers));
-  },[receive, receiveSets, state, selection, giftSelection, setSelection, preview, tiers]);
+  },[receive, receiveSets, state, selection, giftSelection, setSelection, preview, tiers,doc,play,receiveSignals]);
   const current = queue[0];
   const finish = useCallback(()=>{
     setQueue(items=>items[0] === current ? items.slice(1) : items);
@@ -54,7 +63,7 @@ function SoundClip({src,volume,duration,onFinish,onFallback}) {
   return <video ref={ref} src={src} playsInline aria-hidden="true" onEnded={onFinish} onError={onFallback}/>;
 }
 
-export function PeachyDaydream({event,onFinish,media}) {
+export function PeachyDaydream({event,onFinish,media,caption,style}) {
   const [still,setStill] = useState(()=>matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [ready,setReady] = useState(false);
   const [failed,setFailed] = useState(false);
@@ -69,15 +78,15 @@ export function PeachyDaydream({event,onFinish,media}) {
     const timer = setTimeout(onFinish, ready ? duration : 3000);
     return ()=>clearTimeout(timer);
   },[ready,onFinish,video,duration]);
-  return <div className="cloud-daydream" role="status">
+  return <div className="cloud-daydream" style={style} role="status">
     {video ? <SoundClip src={video} duration={duration} volume={source===media.src ? media.volume : 0} onFinish={onFinish} onFallback={fallback}/> :
-      <img alt="" src={still ? mascot.lift.cheer : mascot.subscription(event.clip)}
+      <img alt="" src={assets[event.clip]?.posterOnly ? posterPath(event.clip) : still ? mascot.lift.cheer : mascot.subscription(event.clip)}
       onLoad={()=>setReady(true)} onError={()=>still ? onFinish() : setStill(true)}/>}
-    <div className="dream-caption">
+    {caption ?? <div className="dream-caption">
       <bdi>{event.viewer || copy.someone}</bdi>
       <span>{event.kind==='gift' ? copy.gifted(event.quantity) :
         event.kind==='resub' ? copy.resubscribed : copy.subscribed}</span>
       <strong>{copy.supportAlert(null,event.added)}</strong>
-    </div>
+    </div>}
   </div>;
 }

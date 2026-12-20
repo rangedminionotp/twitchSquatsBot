@@ -4,7 +4,8 @@ import time
 
 from squat_capture.cloud import overlay_studio, supporter_queries
 from squat_capture.cloud.calendar_periods import calendar_starts
-from squat_capture.cloud.events import GIFT
+from squat_capture.cloud.events import CHEER, GIFT
+from squat_capture.cloud.studio_publication import publication, live_bindings
 from squat_capture.cloud.stream_recap import stream_start
 from squat_capture.cloud.subscription_rules import SUBSCRIPTION, RESUBSCRIPTION
 from squat_capture.cloud.token_hash import digest
@@ -173,7 +174,30 @@ class OverlayRepository:
                 cutoff = time.time() - 6
                 # A new set can already be active by the time SSE wakes up. Read
                 # confirmed completions in the same transaction as lifetime reps.
-                if theme.get('setAnimations') and theme.get('mascot', True):
+                doc = theme.get('template')
+                triggers = {r['trigger']['type'] for r in doc['rules'] if r['enabled']} if doc else set()
+                revision, bindings = publication(db, row['id'])
+                if revision:
+                    result['studio_revision'] = revision
+                if doc:
+                    active = live_bindings(theme, bindings)
+                    if active:
+                        for item in db.execute('SELECT s.event_key,s.slot,r.amount FROM studio_redemptions s '
+                                               'JOIN event_receipts r USING(user_id,event_key) '
+                                               'WHERE s.user_id=? AND s.revision=? AND s.created>? ORDER BY s.created',
+                                               (row['id'], revision, cutoff)):
+                            if item['slot'] in active:
+                                result.setdefault('signals', []).append({
+                                    'id':digest(item['event_key']), 'kind':'points', 'quantity':1,
+                                    'slotId':item['slot'], 'added':item['amount']})
+                if 'bits' in triggers:
+                    for item in db.execute("""SELECT event_key,amount,CAST(json_extract(facts,'$.quantity') AS INTEGER)
+                                             FROM event_receipts JOIN activity_ledger USING(user_id,event_key)
+                                             WHERE user_id=? AND event_receipts.created>? AND event_receipts.kind=?
+                                             ORDER BY activity_ledger.seq""", (row['id'], cutoff, CHEER)):
+                        result.setdefault('signals', []).append({
+                            'id':digest(item[0]), 'kind':'bits', 'quantity':item[2], 'added':item[1]})
+                if 'set' in triggers or theme.get('setAnimations') and theme.get('mascot', True):
                     completed = db.execute('''
                         SELECT r.id, c.done, c.target
                         FROM broadcaster_rep_log l
@@ -211,10 +235,10 @@ class OverlayRepository:
                     JOIN activity_ledger l USING(user_id,event_key)
                     WHERE r.user_id=? AND r.created>? AND (
                         (r.kind IN (?,?) AND (r.amount>0 OR json_extract(l.facts,'$.subscription_alert')=1))
-                        OR (r.kind=? AND CAST(json_extract(l.facts,'$.quantity') AS INTEGER)>=5)
+                        OR (r.kind=? AND CAST(json_extract(l.facts,'$.quantity') AS INTEGER)>=?)
                     )
                     ORDER BY r.created, l.seq
-                """, (row['id'], cutoff, SUBSCRIPTION, RESUBSCRIPTION, GIFT))
+                """, (row['id'], cutoff, SUBSCRIPTION, RESUBSCRIPTION, GIFT, 1 if 'gift' in triggers else 5))
                 kinds = {SUBSCRIPTION: 'sub', RESUBSCRIPTION: 'resub', GIFT: 'gift'}
                 for sub in subscriptions:
                     alert = {'id': digest(sub['event_key']), 'viewer': sub['viewer'],

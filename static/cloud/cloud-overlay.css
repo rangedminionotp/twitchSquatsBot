@@ -137,3 +137,30 @@
 }
 [data-alert-layout="compact"] .dream-caption { font-size:12px; }
 [data-alert-layout="compact"] .cloud-daydream :is(img,video,canvas) { width:38%; }
+
+/* Composed layers are shared by the Browser Source and the Studio canvas. */
+.studio-stack { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:center; }
+.studio-layer { grid-column:1/-1; min-width:0; overflow-wrap:anywhere; }
+.studio-layer:is([data-layer="count"],[data-layer="cat"]) { grid-column:auto; }
+.studio-layer:only-child,[data-layout="vertical"] .studio-layer { grid-column:1/-1; }
+.studio-layer .cloud-reward-mascot { width:100%; }
+.studio-layer [data-contributions="false"] :is(.broadcast-support-detail,.broadcast-leaders strong) { display:none; }
+.studio-layer .cloud-debt { letter-spacing:-.045em; display:block; }
+.studio-layer .cloud-label { font-weight:700; }
+.studio-progress>div,.studio-stats { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px; }
+.studio-progress progress { display:block; width:100%; margin-top:6px; }
+.studio-stats { padding:10px; font-size:12px; border-radius:10px; background:rgba(12,9,24,.48); color:white; }
+.studio-stats strong { font-size:15px; }
+.studio-empty { grid-column:1/-1; text-align:center; padding:42px 0; }
+.cloud-counter:has(.studio-stack) { min-height:96px; }
+[data-layout="compact"] .studio-stack { gap:5px; }
+.cloud-counter .studio-message { display:flex; text-align:center; overflow-wrap:anywhere; font-weight:700; font-size:19px; }
+.studio-pulse { position:absolute; inset:0; z-index:1; border-radius:inherit; box-shadow:inset 0 0 36px; pointer-events:none; }
+@media (prefers-reduced-motion:no-preference) {
+  .studio-pulse { animation:studio-glow 1s ease-in-out infinite alternate; }
+  @keyframes studio-glow { to { opacity:.22; } }
+}
+
+.cloud-counter .studio-stack + .cloud-event { grid-column:1/-1; overflow-wrap:anywhere; }
+.cloud-counter>.cloud-event.cloud-support-alert { color:var(--palette,#c5abff); }
+.cloud-counter>.cloud-event.cloud-fries-alert { color:var(--ef-gold,#ffdc90); }

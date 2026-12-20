@@ -34,6 +34,7 @@ export function editableRules(rules) {
 // Divide decimal tip amounts as integers so e.g. 0.30 / 0.10 always pays 3 units.
 function batches(amount, unit) {
   if (!(amount > 0 && unit > 0)) return 0;
+  /** @returns {[bigint, number]} */
   const parts = value => {
     const [digits, power = 0] = String(value).toLowerCase().split('e');
     return [BigInt(digits.replace('.', '')), (digits.split('.')[1]?.length || 0) - Number(power)];

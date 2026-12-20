@@ -1,0 +1,275 @@
+"""Exercise a built Studio against an isolated server. Requires Chrome and Playwright."""
+import os
+import socket
+import sys
+import tempfile
+import threading
+from pathlib import Path
+sys.path.insert(0,str(Path.cwd()))
+from playwright.sync_api import sync_playwright
+from squat_capture.cloud import server
+from squat_capture import control_panel
+from squat_capture.cloud.store import Store
+from cryptography.fernet import Fernet
+from unittest.mock import Mock
+out=Path(tmp_out) if (tmp_out:=os.environ.get('STUDIO_SHOTS')) else None
+server.REACT_ENTRY=control_panel.REACT_ENTRY=Path('frontend/dist/app.js').resolve()
+assert server.REACT_ENTRY.exists()
+with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
+    key=Fernet.generate_key()
+    db=Store(Path(tmp)/'test.sqlite',key)
+    login=db.login({'user_id':'11','login':'preview_cat'}, {'access_token':'LOCAL-ONLY'})
+    db.finish_onboarding('11')
+    db.set_owed('11',123)
+    db.save_rules('11',dict(db.rules('11'),trigger_mode='both',gift_reps=3,gift_unit=1,bonuses=[]))
+    token=db.rotate_overlay('11')
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1',0))
+        port=sock.getsockname()[1]
+    origin='http://127.0.0.1:'+str(port)
+    config=server.Settings(origin,'test-client','test-secret',key.decode(),str(db.path),development=True,community_owner_id='11',local_eventsub=True)
+    api=Mock()
+    api.rewards.return_value=[dict(id='beans-a',title='Coffee break',cost=100,enabled=True),dict(id='beans-b',title='Coffee break',cost=200,enabled=True)]
+    http=server.ThreadingHTTPServer(('127.0.0.1',port),server.make_handler(config,db,Mock(),twitch_data=api))
+    threading.Thread(target=http.serve_forever,daemon=True).start()
+    browser=p.chromium.launch(channel='chrome',headless=True,args=['--autoplay-policy=no-user-gesture-required','--mute-audio'])
+    context=browser.new_context(viewport={'width':1440,'height':1000})
+    context.set_default_timeout(9000)
+    context.add_cookies([dict(name='sc_session',value=login,url=origin)])
+    context.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+    context.add_init_script("""window.sounds=[];document.addEventListener('playing',e=>{if (e.target.tagName==='AUDIO') sounds.push([e.target.src.split('/').pop(),e.target.volume])},true);""")
+    page=context.new_page()
+    page.on('pageerror',lambda e:print('JS error:',str(e)[:150]))
+    page.goto(origin+'/streamlabs',wait_until='domcontentloaded')
+    errors=[]
+    writes=[]
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.on('request',lambda req:writes.append(req.url) if req.method=='POST' and not req.url.endswith('/api/studio/notifications') else None)
+    page.wait_for_selector('.studio-grid')
+    page.wait_for_timeout(200)
+    def shot(name):
+        if out:
+            page.evaluate('window.scrollTo(0,0)')
+            page.wait_for_timeout(250)
+            page.screenshot(path=out/('studio-'+name+'.png'))
+    nav=page.locator('.st-nav')
+    edit=page.locator('.design-fields')
+    sim=page.locator('.st-simulator')
+    def click(parent,text):
+        parent.get_by_role('button',name=text,exact=True).click()
+    def apply():
+        with page.expect_response('**/api/studio/apply') as saved:
+            click(page.locator('.st-toolbar'),'Save & apply')
+        assert saved.value.ok,saved.value.status
+        page.locator('.st-toolbar').get_by_text('Saved',exact=True).wait_for()
+    def video(target,clip):
+        target.wait_for_function("""id=>[...document.querySelectorAll('.cloud-daydream video')].some(v=>v.src.endsWith(id+'.webm') && v.currentTime>0 && v.webkitAudioDecodedByteCount>0)""",arg=clip)
+    shot('appearance')
+    stage=page.locator('.design-preview')
+    for color in ('Dark','Light','Transparent'):
+        click(stage,color+' background')
+        assert stage.locator('.design-stage').get_attribute('data-surface')==color
+    for control in ('Zoom out','Actual size','Zoom in','Fit to preview','Fullscreen preview','Exit fullscreen'):
+        click(stage,control)
+    assert page.locator('.camera-source').count()==1
+    assert page.locator('.windows-counter').count()==1
+    assert page.evaluate("document.fonts.check('500 14px Inter') && document.fonts.check('700 20px Manrope')")
+    click(page.locator('.st-toolbar'),'Discard')
+    assert edit.locator('.design-themes button').count()==9
+    click(edit,'Content')
+    assert edit.locator('.design-checks input').count()>=6
+    click(edit,'Pixel cat')
+    assert edit.locator('.design-cats button').count()==4
+    click(edit,'Style')
+    edit.locator('.design-layout button').nth(1).press('Enter')
+    assert stage.locator('.cloud-counter').get_attribute('data-layout')=='vertical'
+    click(nav,'Default alerts')
+    mixer=page.locator('.st-defaults')
+    assert mixer.locator('.alert-event').count()==3
+    mixer.locator('[data-event="set"] .event-choice').click()
+    assert mixer.locator('.sub-pick').count()==4
+    mixer.locator('summary').click()
+    click(page.locator('.st-toolbar'),'Discard')
+    click(page.locator('.st-toolbar'),'Templates')
+    lib=page.locator('.st-library')
+    lib.locator('.st-library-grid button').first.click()
+    page.locator('.st-toolbar .btn-primary').wait_for()
+    writes.clear()
+    nav.get_by_text('Gift subs',exact=True).click()
+    for w,h in [(1440,1080),(1024,800),(390,844),(720,480),(1440,1080)]:
+        page.set_viewport_size(dict(width=w,height=h))
+        page.wait_for_timeout(180)
+        print('viewport',w,page.evaluate('document.documentElement.scrollWidth'))
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        shot(str(w))
+        if out and w==390:
+            page.locator('.studio-grid').screenshot(path=out/'studio-mobile.png')
+    click(edit,'Add tier')
+    page.get_by_label('Minimum quantity').fill('20')
+    assert edit.get_by_role('button',name='Add',exact=True).is_disabled()
+    page.get_by_label('Minimum quantity').fill('25')
+    click(edit,'Add')
+    click(edit,'Choose clips')
+    clips=edit.locator('.st-choices button[aria-label^="Preview "]')
+    assert clips.count()==14
+    for b in clips.all():
+        count=page.evaluate('sounds.length')
+        b.click()
+        if page.locator('.cloud-daydream canvas').count():
+            page.wait_for_function("n=>sounds.length>n",arg=count)
+        else:
+            page.wait_for_function("""()=>[...document.querySelectorAll('.cloud-daydream video')].some(v=>v.currentTime>0 && v.webkitAudioDecodedByteCount>0)""")
+    assert len({entry[0] for entry in page.evaluate("sounds")})==4
+    print('14 individual auditions including 4 sprite sounds passed')
+    click(edit,'Choco Rush')
+    click(edit,'Done')
+    click(edit,'Edit tier')
+    edit.get_by_label('Minimum quantity').fill('26')
+    click(edit,'Update')
+    click(edit,'26+')
+    click(edit,'Remove tier')
+    sim.get_by_label('Quantity').fill('26')
+    sim.get_by_text('20+ · Play animation').wait_for()
+    click(page.locator('.st-toolbar'),'Undo')
+    click(page.locator('.st-toolbar'),'Undo')
+    click(edit,'25+')
+    edit.get_by_role('slider',name='Volume').fill('63')
+    edit.get_by_role('slider',name='Opacity').fill('0')
+    click(page.locator('.st-toolbar'),'Undo')
+    assert edit.get_by_role('slider',name='Opacity').input_value()=='100'
+    click(page.locator('.st-toolbar'),'Redo')
+    assert edit.get_by_role('slider',name='Opacity').input_value()=='0'
+    for n,clip in [(24,'night-shift'),(25,'choco-rush'),(49,'choco-rush'),(50,'duplication-glitch'),(100,'golden-kitten')]:
+        sim.get_by_label('Quantity').fill(str(n))
+        click(sim,'Run test')
+        video(page,clip)
+        if clip=='choco-rush':
+            assert page.locator('.cloud-daydream video').evaluate('el=>el.volume===0.63 && el.parentElement.style.opacity==="0"')
+    page.emulate_media(reduced_motion='reduce')
+    click(sim,'Run test')
+    page.locator('.cloud-daydream img').wait_for()
+    page.emulate_media(reduced_motion='no-preference')
+    page.route('**/golden-kitten.webm',lambda route:route.abort())
+    click(sim,'Run test')
+    page.locator('.cloud-daydream img').wait_for()
+    page.locator('.cloud-daydream').wait_for(state='detached',timeout=11500)
+    page.unroute('**/golden-kitten.webm')
+    assert not writes,writes
+    assert db.profile('11')['owed']==123
+    print('tiers and preview isolation passed')
+    click(nav,'Add event rules')
+    click(nav.locator('.st-add'),'Channel Points')
+    edit.get_by_label('Event name').fill('ExtraLongChannelPointRewardLabelThatMustWrap')
+    page.set_viewport_size(dict(width=390,height=844))
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    page.set_viewport_size(dict(width=1440,height=1080))
+    edit.get_by_label('Event name').fill('Coffee break')
+    edit.get_by_label('Twitch reward').select_option('beans-b')
+    edit.get_by_role('combobox',name='Action').select_option('message')
+    edit.get_by_label('Text',exact=True).fill('Coffee time!')
+    click(edit,'Preview rule')
+    page.locator('.studio-message').get_by_text('Coffee time!').or_(page.locator('.studio-message')).first.wait_for()
+    edit.get_by_role('combobox',name='Action').select_option('pulse')
+    click(edit,'Preview rule')
+    page.locator('.studio-pulse').wait_for()
+    click(page.locator('.st-toolbar'),'Undo')
+    assert edit.get_by_label('Text',exact=True).input_value()=='Coffee time!'
+    page.get_by_role('button',name='Edit Squats owed',exact=True).click()
+    click(edit,'Duplicate layer')
+    click(edit,'Move down')
+    edit.locator('summary').click()
+    edit.get_by_label('New metric').fill('Coffee cups')
+    click(edit,'Add metric')
+    edit.get_by_label('Preview value').fill('42')
+    edit.get_by_label('Data source').select_option(label='Coffee cups')
+    assert page.locator('.design-preview .cloud-debt').all_text_contents()==['123','42']
+    nav.get_by_text('Stream stats',exact=True).click()
+    edit.get_by_role('button',name='Coffee cups',exact=True).click()
+    assert '42' in page.locator('.design-preview .studio-stats').inner_text()
+    nav.get_by_text('Current set',exact=True).click()
+    edit.get_by_label('Current value').select_option(label='Coffee cups')
+    edit.get_by_label('Target').select_option(label='Squats owed')
+    assert '42 / 123' in page.locator('.design-preview .studio-progress').inner_text()
+    assert not writes,writes
+    click(page.locator('.st-toolbar'),'Templates')
+    dlg=page.locator('.st-library')
+    dlg.get_by_label('Copy name').fill('Saved coffee')
+    click(dlg,'Save a copy')
+    dlg.get_by_text('Saved coffee',exact=True).wait_for()
+    assert not db.broadcaster_overlay('11').get('theme')
+    with page.expect_download() as download:
+        click(dlg,'Export template')
+    payload=Path(download.value.path()).read_text()
+    assert 'beans-b' not in payload and 'bindings' not in payload
+    dlg.locator('input[type=file]').set_input_files(dict(name='bad.json',mimeType='application/json',buffer=b'{"version":99}'))
+    dlg.get_by_text('Cannot open',exact=False).wait_for()
+    click(dlg,'Close templates')
+    assert page.locator('.design-preview .cloud-debt').all_text_contents()==['123','42']
+    readers=[]
+    for i in range(2):
+        reader=context.new_page()
+        reader.on('pageerror',lambda e:errors.append(str(e)))
+        reader.goto(origin+'/overlay/'+token,wait_until='domcontentloaded')
+        reader.locator('.cloud-debt').wait_for()
+        readers.append(reader)
+    apply()
+    for reader in readers:
+        reader.locator('.studio-stack').wait_for()
+        assert reader.locator('.cloud-debt').all_text_contents()==['123','—']
+    page.reload(wait_until='domcontentloaded')
+    nav.get_by_text('Gift subs',exact=True).click()
+    click(edit,'25+')
+    assert edit.get_by_role('slider',name='Opacity').input_value()=='0'
+    click(page.locator('.st-toolbar'),'Templates')
+    dlg.get_by_text('Saved coffee',exact=True).wait_for()
+    click(dlg,'Close templates')
+    db.receive_event('11','channel.channel_points_custom_reward_redemption.add','notice',
+                     dict(id='test-coffee',broadcaster_user_id='11',reward={'id':'beans-b'}))
+    for reader in readers:
+        reader.locator('.studio-message').wait_for()
+        assert 'Coffee time!' in reader.locator('.studio-message').inner_text()
+    assert db.profile('11')['owed']==123
+    db.receive_event('11','channel.subscription.gift','batch',dict(broadcaster_user_id='11',user_name='Viewer',total=25))
+    for reader in readers:
+        video(reader,'choco-rush')
+        assert reader.locator('.cloud-daydream video').evaluate('el=>el.volume===0.63 && el.parentElement.style.opacity==="0"')
+        assert '+75' in reader.locator('.dream-caption').inner_text()
+    print('binding, reload, dual SSE and actual settlement passed')
+    before=db.profile('11')['owed']
+    for reader in readers:
+        reader.locator('.cloud-daydream video').wait_for(state='detached',timeout=16000)
+    page.locator('.st-toolbar .open-sender').click()
+    sender=page.locator('.animation-sender[open]')
+    sender.locator('.st-broadcast summary').click()
+    saved=sender.locator('.st-broadcast .st-choice').filter(has_text='Gift subs')
+    for tier,clip in [('25+','choco-rush'),('50+','duplication-glitch')]:
+        with page.expect_response('**/api/overlay/preview-rule') as sent:
+            click(saved,tier)
+        assert sent.value.ok,sent.value.status
+        for reader in readers:
+            video(reader,clip)
+            assert reader.locator('.cloud-daydream video').count()==1
+    assert db.profile('11')['owed']==before
+    print('manual saved rules, replacement and unchanged balance passed')
+    page.keyboard.press('Escape')
+    edit.get_by_label('Volume',exact=True).fill('22')
+    page.route('**/api/studio/apply',lambda route:route.abort())
+    click(page.locator('.st-toolbar'),'Save & apply')
+    page.get_by_text('Could not apply.',exact=False).first.wait_for()
+    assert edit.get_by_label('Volume',exact=True).input_value()=='22'
+    assert db.profile('11')['owed']==before
+    print('failed apply retained local draft')
+    page.unroute('**/api/studio/apply')
+    click(page.locator('.st-toolbar'),'Discard')
+    click(page.locator('.st-toolbar'),'Templates')
+    dlg.locator('input[type=file]').set_input_files(dict(name='import.json',mimeType='application/json',buffer=payload.encode()))
+    dlg.wait_for(state='hidden')
+    nav.get_by_text('Gift subs',exact=True).click()
+    click(edit,'25+')
+    assert edit.get_by_label('Opacity',exact=True).input_value()=='0'
+    nav.get_by_text('Coffee break',exact=True).click()
+    assert edit.get_by_label('Twitch reward').input_value()==''
+    assert db.profile('11')['owed']==before
+    assert not errors,errors
+    browser.close()
+    http.shutdown()

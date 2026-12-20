@@ -1,0 +1,8 @@
+{
+  "sub": [[1,["fry-day","lift-off","extra-life","peachy-daydream"],70]],
+  "gift": [[5,["stretcher"],100],[10,["spinach-overdrive"],90],[20,["night-shift"],90],[50,["duplication-glitch"],95],[100,["golden-kitten"],100]],
+  "bits": [[500,["lift-off","extra-life"],55]],
+  "points": [[1,["fry-day"],50]],
+  "set": [[1,["set-crown","set-hearts","set-blastoff","set-naptime"],35]],
+  "rep": [[1,["set-hearts"],22]]
+}

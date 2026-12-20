@@ -1,0 +1,8 @@
+{
+  "sunset": {"name":"Pixel Sunset","palette":"sunset","layout":"horizontal","layers":[["count"],["cat"],["progress"],["stats"]],"events":["sub","gift","bits","points","set"]},
+  "midnight": {"name":"Midnight Lift","palette":"midnight","layout":"vertical","layers":[["cat",{"size":123}],["count"],["progress"],["top"]],"events":["gift","sub","set"]},
+  "mint": {"name":"Mint Sprint","palette":"mint","layout":"compact","layers":[["cat",{"cat":"classic"}],["count",{"source":"today","size":46}],["progress"]],"events":["set","rep"]},
+  "peach": {"name":"Peach Radio","palette":"peach","layout":"horizontal","layers":[["cat",{"cat":"radio"}],["count",{"source":"week"}],["top"]],"events":["points","bits"]},
+  "hud": {"name":"Clean HUD","palette":"transparent","layout":"compact","layers":[["count"],["progress"]],"events":["sub"]},
+  "blank": {"name":"Blank overlay","palette":"classic","layout":"horizontal","layers":[],"events":[]}
+}

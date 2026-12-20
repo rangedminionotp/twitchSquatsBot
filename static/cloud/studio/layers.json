@@ -1,0 +1,10 @@
+{
+  "count": {"title":"Counter","fields":{"source":{"label":"Data source","kind":"select","default":"owed","source":"metrics"},"label":{"label":"Label override","kind":"text","default":"","maxLength":80},"size":{"label":"Size","kind":"range","min":22,"max":100,"step":1,"default":56,"unit":"px"},"group":{"label":"Thousands separator","kind":"toggle","default":true}},"icon":"Hash"},
+  "cat": {"title":"Pixel cat","fields":{"cat":{"label":"Character","kind":"select","default":"lift","options":{"classic":"Classic","lift":"Lifter","radio":"Radio"}},"size":{"label":"Size","kind":"range","min":48,"max":165,"step":1,"default":110,"unit":"px"}},"icon":"Cat"},
+  "progress": {"title":"Set progress","fields":{"label":{"label":"Label","kind":"text","default":"Current set","maxLength":80},"value":{"label":"Current value","kind":"select","default":"reps","source":"metrics"},"max":{"label":"Target","kind":"select","default":"goal","source":"metrics"},"height":{"label":"Bar height","kind":"range","min":3,"max":18,"step":1,"default":7,"unit":"px"}},"icon":"Gauge"},
+  "stats": {"title":"Stream stats","fields":{"values":{"label":"Metrics","kind":"multi","default":["today","added","forgiven"],"source":"metrics","minItems":1,"maxItems":5}},"icon":"ChartColumn"},
+  "top": {"title":"Leaderboard","fields":{"limit":{"label":"Viewers","kind":"range","min":1,"max":3,"step":1,"default":3,"unit":""},"values":{"label":"Show contributions","kind":"toggle","default":true}},"icon":"Trophy"},
+  "text": {"title":"Text","fields":{"text":{"label":"Message","kind":"text","default":"Make the cat squat!","maxLength":80},"size":{"label":"Size","kind":"range","min":12,"max":42,"step":1,"default":22,"unit":"px"},"align":{"label":"Alignment","kind":"select","default":"center","options":{"left":"Left","center":"Center","right":"Right"}}},"icon":"Type"},
+  "period": {"title":"Today & periods","fields":{"rotate":{"label":"Rotate week & month","kind":"toggle","default":true}},"icon":"Calendar"},
+  "session": {"title":"Stream totals","fields":{},"icon":"Video"}
+}
