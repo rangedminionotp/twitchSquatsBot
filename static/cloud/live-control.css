@@ -659,10 +659,10 @@
 .alert-events,.alert-layout { display:grid; gap:16px; grid-template-columns:repeat(2,minmax(0,1fr)); }
 .alert-events { margin:16px 0 24px; grid-template-columns:repeat(3,minmax(0,1fr)); }
 .alert-event[data-event=set] .event-choice svg { color:var(--success); }
-.sub-tile[data-kind=set-crown] { --glow:var(--warning); }
-.sub-tile[data-kind=set-blastoff] { --glow:#49bed6; }
-.sub-tile[data-kind=set-hearts] { --glow:#fa89b4; }
-.sub-tile[data-kind=set-naptime] { --glow:var(--mint); }
+:is(.sender-clip,.sub-tile)[data-kind=set-crown] { --glow:var(--warning); }
+:is(.sender-clip,.sub-tile)[data-kind=set-blastoff] { --glow:#49bed6; }
+:is(.sender-clip,.sub-tile)[data-kind=set-hearts] { --glow:#fa89b4; }
+:is(.sender-clip,.sub-tile)[data-kind=set-naptime] { --glow:var(--mint); }
 @container alerts (max-width:42rem) {
   .alert-events { grid-template-columns:1fr; }
 }

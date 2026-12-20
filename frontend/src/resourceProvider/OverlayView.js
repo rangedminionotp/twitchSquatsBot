@@ -1,6 +1,7 @@
 export default {
   squatCapture: "Exerfries",
   setCelebration: "Set complete!",
+  setPreview: "Preview",
   setReps: n => n.toLocaleString("en-US") + (n===1 ? " rep" : " reps"),
   everyRepCounts: "EVERY REP COUNTS",
   squatCaptureLiveStats: "Exerfries live stats",

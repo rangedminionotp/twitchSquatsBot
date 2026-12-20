@@ -17,7 +17,7 @@ export function useDaydream(state, picks, preview, gifts, sets) {
     const gifts = giftSelection ? giftSelection.split(',') : [];
     const celebrations = setSelection ? setSelection.split(',') : [];
     const fresh = receive(state?.subscriptions,true,preview,subs,gifts);
-    fresh.push(...receiveSets(state,celebrations));
+    fresh.push(...receiveSets(state,celebrations,preview));
     setQueue(items=>updateAlertQueue(items,fresh,subs,preview,gifts,celebrations));
   },[receive, receiveSets, state, selection, giftSelection, setSelection, preview]);
   const current = queue[0];

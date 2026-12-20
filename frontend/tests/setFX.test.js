@@ -38,6 +38,25 @@ test('ignore history, repeated frames, invalid targets, disabled events and reco
   assert.deepEqual(updateAlertQueue(queue,[],['lift-off'],null,[],[]),[sub]);
 });
 
+test('manual set previews need no reps and never advance or replace real set draws',()=>{
+  const receive = setInbox(()=>0);
+  const trial = {id:'same',animation:'set-naptime'};
+  const first = receive({},[],trial);
+  assert.deepEqual(first,[{id:'preview:same',kind:'set',preview:true,clip:'set-naptime'}]);
+  assert.deepEqual(receive(snapshot(0),allSetClips,{...trial}),[]);
+  const real = receive(snapshot(5,'same'),allSetClips,trial);
+  assert.deepEqual(real,[{id:'set:same',kind:'set',reps:5,clip:'set-crown'}]);
+  const next = {id:'new',animation:'set-hearts'};
+  const fresh = receive(snapshot(5,'same'),allSetClips,next);
+  const queue = updateAlertQueue([...real,...first],fresh,[],next,[],allSetClips);
+  assert.deepEqual(queue,[...real,...fresh]);
+  assert.equal(queue[1].clip,'set-hearts');
+  assert.deepEqual(receive(snapshot(10,'b'),allSetClips,next).map(x=>x.clip),['set-blastoff']);
+  assert.deepEqual(updateAlertQueue(queue,[],[],{id:'reaction'},[],allSetClips),real);
+  for (const animation of ['stretcher','set-invalid','constructor','fries'])
+    assert.deepEqual(receive(snapshot(10),[],{id:animation,animation}),[]);
+});
+
 test('all 16 set selections exhaust a round before repeating and avoid boundary repeats',()=>{
   for (let mask=0; mask<16; mask++) {
     const picks = allSetClips.filter((_,i)=>mask & (1<<i));

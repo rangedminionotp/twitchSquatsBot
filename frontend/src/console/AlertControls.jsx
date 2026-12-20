@@ -6,10 +6,10 @@ import {allSetClips, defaultSetVolume, setClips, setGain} from '../overlay/setFX
 import {SetCelebration} from '../overlay/SetCelebration.jsx';
 import copy from '../resourceProvider/CloudConsole.js';
 
-const titles = {...previewClips,...setClips};
-const poster = id=>Object.hasOwn(setClips,id) ? '/assets/'+id+'-poster.png' : mascot.poster(id);
+export const titles = {...previewClips,...setClips};
+export const poster = id=>Object.hasOwn(setClips,id) ? '/assets/'+id+'-poster.png' : mascot.poster(id);
 
-export function SubTest({count,onTest,busy=false,description,gift=false,celebration=false}) {
+export function AlertTest({count,onTest,busy=false,description,label}) {
   const [roll,setRoll] = useState(0);
   const random = count > 1;
   const Mode = count ? CirclePlay : CircleOff;
@@ -21,12 +21,12 @@ export function SubTest({count,onTest,busy=false,description,gift=false,celebrat
     </div>
     <button type="button" className="btn btn-secondary dream-preview" disabled={!count || busy}
       aria-describedby={description} onClick={()=>{if (random) setRoll(r=>r+1); onTest();}}>
-      <Play size={15} aria-hidden="true"/>{celebration ? copy.finishSetPreview : gift ? copy.testGift : copy.testSub}
+      <Play size={15} aria-hidden="true"/>{label}
     </button>
   </>;
 }
 
-const groups = [
+export const groups = [
   {id:'sub',label:copy.subscriptions,Icon:Star,field:'subAnimations',volume:'subVolume',clips:allSubClips},
   {id:'gift',label:copy.giftGroup,Icon:Gift,field:'giftAnimations',volume:'stretcherVolume',clips:allGiftClips},
   {id:'set',label:copy.setGroup,Icon:Trophy,field:'setAnimations',volume:'setVolume',clips:allSetClips},
@@ -149,7 +149,7 @@ export function AlertControls({theme,change,manual,actions,busy,settingsRef,tria
   return <fieldset className="alert-settings" ref={settingsRef} tabIndex={-1} disabled={busy} aria-label={copy.alertSettings}>
     <header className="design-row">
       <h3><Clapperboard size={20} aria-hidden="true"/>{copy.alertSettings}</h3>
-      {!celebration && manual && manual(group.id)}
+      {manual && manual(group.id)}
     </header>
     <div className="alert-events">
       {groups.map(item=><EventCard key={item.id} group={item} active={item===group} {...{theme,change}}
@@ -172,7 +172,8 @@ export function AlertControls({theme,change,manual,actions,busy,settingsRef,tria
           </select>
         </label>}
         <div className="sub-rule">
-          <SubTest count={count} gift={gift} celebration={celebration} onTest={()=>audition(draw[group.id](picks))}/>
+          <AlertTest count={count} label={celebration ? copy.finishSetPreview : gift ? copy.testGift : copy.testSub}
+            onTest={()=>audition(draw[group.id](picks))}/>
           <p className="ef-caption">{!count ? copy.offHint : !theme.mascot ? copy.noCompanion :
             count>1 ? copy.randomHint : copy.fixedHint(titles[picks[0]])}</p>
         </div>

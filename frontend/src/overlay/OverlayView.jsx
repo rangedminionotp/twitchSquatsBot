@@ -7,7 +7,7 @@ import {RotatingSupporters} from './RotatingSupporters.jsx';
 import {CloudRewardMascot} from './CloudRewardMascot.jsx';
 import {alertLayout, alertMedia, giftClips, selectedClips, previewClips} from './daydream.js';
 import {SetCelebration} from './SetCelebration.jsx';
-import {setGain, setPicks} from './setFX.js';
+import {setClips, setGain, setPicks} from './setFX.js';
 import {PeachyDaydream, useDaydream} from './PeachyDaydream.jsx';
 import periodCopy from '../resourceProvider/SupporterLeaderboard.js';
 import {useOverlayRotation} from './useOverlayRotation.js';
@@ -78,7 +78,7 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
     latest_supporter: latestSupporter, interaction} = state ?? {};
   const reactions = theme.animation ?? animation;
   const {fries, support, preview:signal} = error ? {} : state ?? {};
-  const preview = signal && Object.hasOwn(previewClips,signal.animation) ? null : signal;
+  const preview = signal && (Object.hasOwn(previewClips,signal.animation) || Object.hasOwn(setClips,signal.animation)) ? null : signal;
   const enabled = state && theme.mascot!==false;
   const subs = enabled ? selectedClips(theme,reactions) : [];
   const sets = enabled ? setPicks(theme) : [];
@@ -122,7 +122,9 @@ export function CloudOverlayView({state, error, embedded = false, draft}) {
     {theme.palette==='sunset' && <Sunset/>}
     {dream?.kind==='set' ? <div className="cloud-daydream" role="status">
       <SetCelebration key={dream.id} clip={dream.clip} gain={setGain(theme,embedded)} onFinish={finish}/>
-      <div className="dream-caption"><strong>{copy.setCelebration}</strong><span>{copy.setReps(dream.reps)}</span></div>
+      <div className="dream-caption"><strong>{copy.setCelebration}</strong>
+        <span>{dream.preview ? copy.setPreview : copy.setReps(dream.reps)}</span>
+      </div>
     </div> : dream && <PeachyDaydream key={dream.id} event={dream}
       media={alertMedia(dream.clip,theme,embedded,dream!==queued,dream.kind)}
       onFinish={dream===queued ? finish : state.preview.onFinish}/>}

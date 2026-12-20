@@ -4,7 +4,7 @@ import time
 from threading import Lock
 
 from squat_capture.cloud.debt_rules import DebtEvent, event_change
-from squat_capture.cloud.overlay_design import SUB_CLIPS
+from squat_capture.cloud.overlay_design import SET_CLIPS, SUB_CLIPS
 from squat_capture.cloud.token_hash import digest
 
 
@@ -20,7 +20,7 @@ class OverlayPreviews:
     def publish(self, uid, animation, kind='auto'):
         if kind not in ('auto', 'gift') or (kind == 'gift' and animation not in (*SUB_CLIPS, 'stretcher')):
             raise ValueError('Invalid preview kind')
-        if animation not in ('surprise', 'fries', 'stretcher', *SUB_CLIPS):
+        if animation not in ('surprise', 'fries', 'stretcher', *SUB_CLIPS, *SET_CLIPS):
             raise ValueError('Invalid preview animation')
         key = self.overlay_hash(uid)
         if key is None:

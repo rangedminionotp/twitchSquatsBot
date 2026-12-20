@@ -26,17 +26,26 @@ export function setInbox(random=Math.random) {
   const draw = makeShuffle(random);
   const seen = new Set();
   let lifetime;
-  return (snapshot, picks) => {
+  return (snapshot, picks, preview) => {
     const fresh = [];
+    // A trial is a named clip, independent of lifetime, real set IDs and shuffle order.
+    if (preview?.id && Object.hasOwn(setClips,preview.animation)) {
+      const id = 'preview:'+preview.id;
+      if (!seen.has(id)) {
+        seen.add(id);
+        fresh.push({kind:'set',id,preview:true,clip:preview.animation});
+      }
+    }
     if (!Number.isSafeInteger(snapshot?.lifetime)) return fresh;
     const advanced = lifetime!=null && snapshot.lifetime>lifetime;
     lifetime = Math.max(lifetime ?? 0,snapshot.lifetime);
     for (const item of snapshot.completed_sets ?? []) {
-      if (!item.id || seen.has(item.id) || !Number.isSafeInteger(item.target) ||
+      const id = 'set:'+item.id;
+      if (!item.id || seen.has(id) || !Number.isSafeInteger(item.target) ||
           item.target<1 || !Number.isSafeInteger(item.reps) || item.reps<item.target) continue;
-      seen.add(item.id);
+      seen.add(id);
       if (advanced && picks.length)
-        fresh.push({kind:'set',id:'set:'+item.id,reps:item.reps,clip:draw(picks)});
+        fresh.push({kind:'set',id,reps:item.reps,clip:draw(picks)});
     }
     while (seen.size>256) seen.delete(seen.values().next().value);
     return fresh;

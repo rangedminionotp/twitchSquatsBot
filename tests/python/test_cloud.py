@@ -1751,6 +1751,28 @@ class CloudTests(unittest.TestCase):
         self.assertNotIn('support', result)
         self.assertNotIn('fries', result)
 
+    def test_manual_set_previews_only_change_the_owners_transient_signal(self):
+        from squat_capture.cloud.overlay_design import SET_CLIPS
+        source = '/api/overlay/' + self.store.rotate_overlay('11')
+        other = '/api/overlay/' + self.store.rotate_overlay('22')
+        route = '/api/overlay/preview'
+        before = json.loads(self.call(source)[1])
+        ids = set()
+        for clip in (*SET_CLIPS, SET_CLIPS[-1]):
+            status, body, _ = self.call(route, 'POST', self.a, {'animation': clip})
+            self.assertEqual(status, 200)
+            self.assertTrue(json.loads(body)['queued'])
+            snapshot = json.loads(self.call(source)[1])
+            preview = snapshot.pop('preview')
+            self.assertEqual(snapshot, before)
+            self.assertNotIn(preview['id'], ids)
+            ids.add(preview.pop('id'))
+            self.assertEqual(preview, {'animation': clip})
+            self.assertNotIn('preview', json.loads(self.call(other)[1]))
+        for invalid in ({'animation':'set-unknown'}, {'animation':clip,'kind':'gift'},
+                        {'animation':clip,'reps':10}, {'animation':clip,'added':5}):
+            self.assertEqual(self.call(route, 'POST', self.a, invalid)[0], 400)
+
     def test_overlay_set_fx_assets_and_preferences(self):
         from squat_capture.cloud.overlay_design import DEFAULT_THEME, SET_CLIPS
         endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
