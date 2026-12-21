@@ -1,20 +1,43 @@
+import {memo, useLayoutEffect, useState} from 'react';
 import {mascot} from '../../../static/cloud/mascot.js';
 
-export function RankingCat({pose}) {
-  // Keep both PNGs loaded in the same slot. Only switch visibility, never the image source.
-  return <svg className="ranking-cat" aria-hidden="true" viewBox="0 0 56 44">
-    <svg viewBox="-108 0 1512 1188" visibility={pose==='forgiven' ? 'visible' : 'hidden'}>
-      <image href={mascot.rankingFeeder} width="1322" height="1190"/>
-    </svg>
-    <svg viewBox="188 145 1050 825" visibility={pose==='added' ? 'visible' : 'hidden'}>
-      <image href={mascot.rankingTrophy} width="1448" height="1086"/>
-    </svg>
-    {pose==='empty' && <EmptyPodium/>}
-  </svg>;
+// Each crop describes the same 56:44 slot in the artwork's own coordinates.
+const poses = {
+  added: {src:mascot.rankingTrophy, width:1448, crop:[188,145,1050,825]},
+  forgiven: {src:mascot.rankingFeeder, width:1322, crop:[-108,0,1512,1188]},
+  activity: {...mascot.rankingInspector, width:600, crop:[66,49,448,352], pixelated:true},
+};
+
+function Artwork({asset,active,onReady}) {
+  const {src,still,fallback,width,crop:[x,y,w,h],pixelated} = asset;
+  const [failed,setFailed] = useState(false);
+  return <picture className="ranking-art" data-active={active}>
+    {still && <source media="(prefers-reduced-motion: reduce)" srcSet={still}/>}
+    {fallback && !failed && <source type="image/webp" srcSet={src}/>}
+    <img alt="" draggable="false" src={fallback || src} onLoad={onReady}
+      onError={fallback ? ()=>setFailed(true) : undefined}
+      style={{width:100*width/w+'%', left:-100*x/w+'%', top:-100*y/h+'%',
+        imageRendering:pixelated ? 'pixelated' : undefined}}/>
+  </picture>;
 }
 
-function EmptyPodium() {
-  return <g shapeRendering="crispEdges">
+// Load each pose on first use. Keep its DOM node and hold the previous pose
+// until the next one is ready, including when the user switches rapidly.
+export const RankingCat = memo(function RankingCat({pose}) {
+  const [ready,setReady] = useState({});
+  const [shown,setShown] = useState(pose);
+  useLayoutEffect(()=>{
+    if (ready[pose]) setShown(pose);
+  },[pose,ready]);
+  return <span className="ranking-cat" aria-hidden="true">
+    {Object.entries(poses).map(([name,asset])=>
+      (name===pose || ready[name]) && <Artwork key={name} asset={asset} active={name===shown}
+        onReady={()=>setReady(old=>({...old,[name]:true}))}/>)}
+  </span>;
+});
+
+export function EmptyPodium() {
+  return <svg aria-hidden="true" className="empty-podium" viewBox="0 0 56 44" shapeRendering="crispEdges">
     <g>
       <path fill="#544569" d="M3 35h15v-5h20v5h15v7H3z"/>
       <path fill="#bfacde" d="M3 35h15v2H3zM18 30h20v2H18zM38 35h15v2H38z"/>
@@ -30,5 +53,5 @@ function EmptyPodium() {
       <path fill="#fce0eb" d="M25 20h3v1h-3z"/>
       <path fill="#d5b4e7" d="M9 18h5v1H9zM8 21h5v1H8zM23 37h4v2h-4zM29 37h3v2h-3z"/>
     </g>
-  </g>;
+  </svg>;
 }

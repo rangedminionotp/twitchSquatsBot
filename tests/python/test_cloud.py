@@ -1018,6 +1018,21 @@ class CloudTests(unittest.TestCase):
         self.server.RequestHandlerClass = make_handler(self.settings, self.store, self.oauth, tokens, data)
         return tokens
 
+    def test_leaderboard_inspector_assets(self):
+        for suffix, mime, animated in (('.webp','image/webp',True), ('.gif','image/gif',True),
+                                       ('-still.gif','image/gif',False)):
+            with self.subTest(suffix=suffix):
+                status, body, headers = self.call('/assets/Exerfries-Squat-Inspector'+suffix)
+                self.assertEqual(status,200)
+                self.assertEqual(dict(headers)['Content-Type'],mime)
+                if mime == 'image/webp':
+                    self.assertIn(b'ANIM',body)
+                    self.assertGreater(body.count(b'ANMF'),1)
+                else:
+                    self.assertTrue(body.startswith(b'GIF89a'))
+                    self.assertEqual(b'NETSCAPE2.0' in body, animated)
+                    self.assertEqual(body.count(b'\x21\xf9\x04') > 1, animated)
+
     def test_setup_mascot_assets(self):
         for name in ('radio-idle.webp','radio-connect.webp','radio-idle.png','radio-connected.png',
                      'radio-signal.png','lift-rep.webp','lift-complete.webp','lift-ready0.png',

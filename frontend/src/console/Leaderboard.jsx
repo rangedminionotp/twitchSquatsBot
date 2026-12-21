@@ -5,7 +5,7 @@ import {BoardActivity} from './BoardActivity.jsx';
 import {useFilterPopup} from './useFilterPopup.js';
 import {useReportRevision} from './useReportRevision.js';
 import {SupporterAvatar} from './SupporterAvatar.jsx';
-import {RankingCat} from './RankingCat.jsx';
+import {EmptyPodium} from './RankingCat.jsx';
 import {PublicRankingBanner} from './PublicRankingBanner.jsx';
 import {measureRanking, moveRanking} from './rankingMotion.js';
 import {Icon} from './HistoryIcon.jsx';
@@ -79,13 +79,14 @@ function PeriodPicker({period, years=[], timezone, onChange}) {
   </div>;
 }
 
-export function DashboardLeaderboard({navigate, load, share, supportRevision, activityRevision}) {
+export function DashboardLeaderboard({navigate, load, share, user, supportRevision, activityRevision}) {
   function viewActivity(person, dates, metric, timezone) {
     navigate('history', {fromLeaderboard:true,boardTimezone:timezone}, activityQuery({
       viewer:person.viewer, viewerRef:person.viewer_ref, dates, filter:[metric],
     }));
   }
   return <Leaderboard load={load} share={share}
+    owner={{login:user.login, avatar:user.avatar_url, twitch:true, owed:user.owed}}
     supportRevision={supportRevision} activityRevision={activityRevision}
     onBack={history.state?.fromReview ? backToSource : undefined} onViewer={viewActivity}/>;
 }
@@ -163,7 +164,7 @@ function useDeviceCalendar() {
   return calendar;
 }
 
-export function Leaderboard({load,onViewer=null,onBack=null,share=null,shared=false,
+export function Leaderboard({load,onViewer=null,onBack=null,share=null,shared=false,owner=null,
                              supportRevision=null,activityRevision=null}) {
   const calendar = useDeviceCalendar();
   const [years,setYears] = useState([]);
@@ -313,24 +314,15 @@ export function Leaderboard({load,onViewer=null,onBack=null,share=null,shared=fa
     </button>}
   </div>;
   if (shared && error===404) return <p role="alert">This leaderboard link is no longer available.</p>;
+  // Dashboard rankings report matching supporters and omit ranked totals during search.
+  const summary = shared || activity ? page?.summary : page && {supporters:page.total, squats:page.ranked};
   return <main className="workspace history-page leaderboard" data-metric={metric}>
     {onBack && <button type="button" className="history-back" onClick={onBack}>
       <Icon name="down"/>Back to Year in review
     </button>}
-    {shared || activity ? <>
-      <PublicRankingBanner channel={channel} summary={page?.summary} metric={metric}
-        action={!shared && <ShareLeaderboard manage={share} period={period} metric={metric}/>}/>
-      <div className="public-toolbar">{tabs}<div className="ranking-filters">{searchBox}{periodPicker}</div></div>
-    </> : <>
-    <div className="ranking-title">
-      <h1>Leaderboard <RankingCat pose={!feeders && page?.total===0 ? 'empty' : metric}/></h1>
-      <div className="ranking-tools">
-        {periodPicker}
-        <ShareLeaderboard manage={share} period={period} metric={metric}/>
-      </div>
-    </div>
-    {tabs}
-    </>}
+    <PublicRankingBanner channel={owner ?? channel} summary={summary} metric={metric}
+      action={!shared && <ShareLeaderboard manage={share} period={period} metric={metric}/>}/>
+    <div className="public-toolbar">{tabs}<div className="ranking-filters">{searchBox}{periodPicker}</div></div>
     {shared && page?.leaders?.some(person=>person.breakdown?.length>0) &&
       <div className="ranking-hint" aria-hidden={!showHint}>
         <p>Select a supporter to see their contribution breakdown.</p>
@@ -339,10 +331,6 @@ export function Leaderboard({load,onViewer=null,onBack=null,share=null,shared=fa
       onCategory={category=>change({category})} retry={()=>change({offset},true)}
       onPage={offset=>{requestPage();change({offset});}}/> :
     <section className="ranking-panel" ref={list} tabIndex={-1} aria-label={feeders ? 'Top Feeders' : 'Top Challengers'}>
-      {!shared && <div className="ranking-filters">
-        {searchBox}
-        <span aria-live="polite">{page && (page.total===1 ? '1 supporter' : page.total.toLocaleString('en-US')+' supporters')}</span>
-      </div>}
       {error==='stale' && <p role="status">Showing the last update. Reconnecting…</p>}
       {!shared && error && page && <p role="alert">Couldn’t refresh supporters.
         <button type="button" className="btn btn-text" onClick={()=>change({offset})}>Retry</button>
@@ -353,7 +341,7 @@ export function Leaderboard({load,onViewer=null,onBack=null,share=null,shared=fa
       {error && !page ? <p role="alert">Couldn’t load supporters.
         <button type="button" className="btn btn-text" onClick={()=>change({offset})}>Retry</button>
       </p> : !page ? <p role="status">Loading supporters…</p> :
-      !page.total ? <p role="status">{search ? 'No matching supporters.' :
+      !page.total ? <p role="status">{!shared && !feeders && <EmptyPodium/>}{search ? 'No matching supporters.' :
         'No ranked supporters in this period.'}</p> :
       <ol start={offset+1}>{page.leaders.map((p,i)=><RankingRow key={p.key ?? p.viewer_ref ?? `${offset+i}:${p.viewer}`}
         person={p} metric={metric} gain={changes?.get(p.key)} onView={shared ? undefined : view}

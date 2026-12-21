@@ -24,6 +24,11 @@ export const mascot = {
   setupComplete: '/assets/setup-complete-cat-5cf2c3a595.webp',
   rankingTrophy: '/assets/ranking-trophy-cat-8942710dcd.webp',
   rankingFeeder: '/assets/ranking-feeder-cat-2ea9c74325.webp',
+  rankingInspector: {
+    src:'/assets/Exerfries-Squat-Inspector.webp',
+    fallback:'/assets/Exerfries-Squat-Inspector.gif',
+    still:'/assets/Exerfries-Squat-Inspector-still.gif',
+  },
   lifting: '/static/control/squat-cat-original.svg',
   tracking: '/static/control/squat-cat.png',
   surprise: {src:'/assets/home-cat-surprised.png', overlayMs:1250},

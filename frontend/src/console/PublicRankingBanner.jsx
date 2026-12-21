@@ -16,12 +16,13 @@ export function PublicRankingBanner({channel, summary, metric, action}) {
     </>}</div>
     <div className="banner-heading"><h1>Leaderboard</h1>{action}</div>
     <div className="ranking-summary">
-      <span><b>{summary?.supporters.toLocaleString('en-US') ?? '—'}</b> {summary?.supporters===1?'supporter':'supporters'}</span>
-      {metric!=='activity' && <span><b>{summary?.squats.toLocaleString('en-US') ?? '—'}</b> {summary?.squats===1?'squat':'squats'} {metric}</span>}
+      <span aria-live="polite"><b>{summary?.supporters?.toLocaleString('en-US') ?? '—'}</b> {summary?.supporters===1?'supporter':'supporters'}</span>
+      {metric!=='activity' && (!summary || summary.squats!=null) &&
+        <span><b>{summary?.squats?.toLocaleString('en-US') ?? '—'}</b> {summary?.squats===1?'squat':'squats'} {metric}</span>}
       <span className="ranking-owed" aria-live="polite" aria-atomic="true">
         <Icon name="sets"/><b>{channel?.owed?.toLocaleString('en-US') ?? '—'}</b> currently owed
       </span>
     </div>
-    <RankingCat pose={feeders ? 'forgiven' : 'added'}/>
+    <RankingCat pose={metric}/>
   </header>;
 }

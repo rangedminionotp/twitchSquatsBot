@@ -21,6 +21,9 @@ SHARED_UI = {
 }
 
 CLOUD_ASSETS = {
+    '/assets/Exerfries-Squat-Inspector.webp',
+    '/assets/Exerfries-Squat-Inspector.gif',
+    '/assets/Exerfries-Squat-Inspector-still.gif',
     '/assets/DMSansLatin.woff2',
     '/assets/InterLatin.woff2',
     '/assets/InterVariable.woff2',
@@ -105,6 +108,7 @@ MIME = {
     '.js': 'text/javascript; charset=utf-8',
     '.mjs': 'text/javascript; charset=utf-8',
     '.png': 'image/png',
+    '.gif': 'image/gif',
     '.svg': 'image/svg+xml',
     '.webp': 'image/webp',
     '.webm': 'video/webm',

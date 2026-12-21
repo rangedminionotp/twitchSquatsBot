@@ -130,6 +130,7 @@ export function CloudConsole() {
       page={page} navigate={navigate} renewalAccess={{csrf:snapshot.csrf,authorized:snapshot.badges_authorized}}
       loadActivity={loadActivity} loadHistory={loadHistory} loadRecap={loadRecap} stream={snapshot.stream}/>}
     {page === leaderboardSection && <DashboardLeaderboard key={accountId+':'+entry} navigate={navigate}
+      user={snapshot.user}
       activityRevision={activityRevision}
       supportRevision={[snapshot.user.support_revision,snapshot.daily_reps?.timezone].join(':')}
       load={loadLeaderboard} share={shareLeaderboard}/>}
