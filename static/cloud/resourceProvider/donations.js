@@ -35,6 +35,7 @@ export const donations = {
   },
   pointsOnly: 'Tips won’t add squats in Channel Points only mode.',
   rulesLink: 'Change reward mode',
+  unlinked: 'Not connected',
   connected: 'Listening',
   connecting: 'Connecting…',
   retrying: 'Connection lost. Retrying…',
@@ -51,3 +52,12 @@ export const donations = {
     failed: 'Couldn’t connect to Streamlabs. Check app access and try again.',
   },
 };
+
+// The base-rate toggle only affects pricing. The feed has its own connection state.
+export function tipConnection(config, worker) {
+  if (!config?.token_configured) return 'unlinked';
+  if (!config.enabled) return 'inactive';
+  if (worker === 'Listening') return 'connected';
+  if (worker?.startsWith('Disconnected')) return 'retrying';
+  return 'connecting';
+}

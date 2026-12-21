@@ -1,14 +1,15 @@
+import copy from '../resourceProvider/CloudConsole.js';
 import {Monitor,Play} from 'lucide-react';
 import {catalog,limits} from './catalog.js';
 import {ruleName} from './document.js';
 import {match,simulation} from './playback.js';
 import {Glyph} from './Navigator.jsx';
 
-export function Simulator({doc,rule,quantity,setQuantity,choose,test,children}) {
+export function Simulator({doc,rule,quantity,setQuantity,choose,test,trial,children}) {
   const def=rule&&catalog.triggers[rule.trigger.type];
   const hit=rule&&(!def.unit||quantity<=limits.tierMaximum)&&match(doc.rules,simulation(rule,quantity));
   return <section className="st-panel st-simulator">
-    <div className="st-inline"><h3><Play size={16}/>Test events</h3><small><Monitor size={14}/>Local only</small></div>
+    <div className="st-inline"><h3><Play size={16}/>{copy.localTrials}</h3><small><Monitor size={14}/>Local only</small></div>
     <div className="st-choice">
       {doc.rules.map(r=><button type="button" key={r.id} data-icon={catalog.triggers[r.trigger.type].icon} aria-pressed={rule===r} onClick={()=>choose(r)}>
         <Glyph definition={catalog.triggers[r.trigger.type]}/>{ruleName(r,doc)}
@@ -23,6 +24,7 @@ export function Simulator({doc,rule,quantity,setQuantity,choose,test,children}) 
       <button className="btn btn-secondary" type="button" disabled={!hit} onClick={()=>test(rule,quantity)}><Play size={15}/>Run test</button>
     </div>}
     {doc.rules.length?<details><summary>Quick reactions</summary>{children}</details>:children}
-    <p className="ef-caption">Preview only. Your stream and squat count stay unchanged.</p>
+    <p className="ef-caption" role="status">{trial && !trial.local && trial.kind!=='rep' && trial.delta==null
+      ? copy.noMatchingRule : copy.localTrialHelp}</p>
   </section>;
 }

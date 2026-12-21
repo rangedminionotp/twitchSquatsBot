@@ -41,6 +41,8 @@ def check_reward_editors(context, origin, db):
             page.goto(origin + '/dashboard/settings/rewards', wait_until='domcontentloaded')
             assert page.evaluate("document.body.hasAttribute('data-legacy-rewards')") != built
             page.wait_for_function("() => document.querySelector('#giftReps')?.value === '3'")
+            assert page.title() == 'Exerfries · Reward rules'
+            assert page.locator('.tip-name .tip-connect').first.inner_text() == 'Connecting…'
             page.locator('#manageLinks').click()
             page.wait_for_function("() => document.querySelector('#rewardPicker')?.options.length > 1")
             assert reads == ['GET', 'GET'], reads

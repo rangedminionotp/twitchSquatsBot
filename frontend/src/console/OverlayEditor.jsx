@@ -196,7 +196,7 @@ export function OverlayEditor({snapshot,busy,mutate,url,legacy,loadRewards}) {
             {raw.classic&&<small>Editing a layer switches to a flexible layout. Undo restores the original.</small>}
           </>}
       </fieldset>
-      <Simulator {...{doc,rule:current,quantity,setQuantity,choose:editRule,test}}>
+      <Simulator {...{doc,rule:current,quantity,setQuantity,choose:editRule,test,trial}}>
         <QuickEvents {...{snapshot,trial,testEvent}}/>
       </Simulator>
     </div>

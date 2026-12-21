@@ -2,7 +2,6 @@ import {useEffect, useRef, useState} from 'react';
 import {Star, Gem, Dumbbell, Utensils, Maximize, Minimize, Minus, Plus, Check, Scan} from 'lucide-react';
 import {OverlayFrame, usePreviewSource} from './OverlayPreview.jsx';
 import {OverlaySyncStatus} from './OverlaySyncCheck.jsx';
-import copy from '../resourceProvider/CloudConsole.js';
 import {previewChoices} from './overlayDesign.js';
 
 const icons = {sub:Star,bits:Gem,fries:Utensils,rep:Dumbbell};
@@ -94,19 +93,14 @@ export function OverlayStage({editor,theme,snapshot,url,trial,dirty,saving}) {
 }
 
 export function QuickEvents({snapshot,trial,testEvent}) {
-  return <>
-    <div className="design-trials">
-      {previewChoices(snapshot.rules).map(choice=>{
-        const Icon = icons[choice.kind];
-        return <button key={choice.kind} data-kind={choice.kind} type="button" className="btn btn-secondary"
-          aria-pressed={trial?.kind===choice.kind}
-          onClick={()=>testEvent(choice)}>
-          <Icon size={16} aria-hidden="true"/>{choice.label}
-        </button>;
-      })}
-    </div>
-    <p className="ef-caption" role="status">{trial && trial.kind!=='rep' && trial.delta==null ?
-      'No matching rule. The preview count stays the same.' :
-      copy.localTrialHelp}</p>
-  </>;
+  return <div className="design-trials">
+    {previewChoices(snapshot.rules).map(choice=>{
+      const Icon = icons[choice.kind];
+      return <button key={choice.kind} data-kind={choice.kind} type="button" className="btn btn-secondary"
+        aria-pressed={trial?.kind===choice.kind}
+        onClick={()=>testEvent(choice)}>
+        <Icon size={16} aria-hidden="true"/>{choice.label}
+      </button>;
+    })}
+  </div>;
 }

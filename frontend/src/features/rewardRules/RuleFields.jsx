@@ -1,4 +1,5 @@
 import {CircleDollarSign, Diamond, Gift, Info, Link2, Pencil, Radio, RotateCcw, Star, Ticket} from 'lucide-react';
+import {donations, tipConnection} from '../../../../static/cloud/resourceProvider/donations.js';
 import {bindings} from './data.js';
 import {copy} from './resources.js';
 
@@ -25,9 +26,10 @@ export function NumberField({value,onValue,decimal=false,...props}) {
     required value={value} onChange={e=>onValue(decimal || !e.target.value ? e.target.value : e.target.valueAsNumber)} {...props}/>;
 }
 
-export function RateRow({kind,editor,names}) {
+export function RateRow({kind,editor,names,connection,worker}) {
   const {draft:{rules,tips},change,openLink} = editor;
   const tip = tips[kind];
+  const status = tip && tipConnection(connection, worker);
   const key = suffix => kind+'_'+suffix;
   const prefix = kind==='bits_bundle' ? 'bitsBundle' : kind;
   const enabled = tip ? tip.rate_enabled : rules[key('enabled')];
@@ -49,8 +51,9 @@ export function RateRow({kind,editor,names}) {
     {bindings[kind] ? <button className="reward-name" type="button" id={kind==='fries'?'friesTitle':undefined}
       aria-controls="linkedRewards" title={copy.chooseRewardLabel} onClick={()=>openLink(kind)}>
       <Icon name={kind}/><span>{label}</span></button> :
-      tip && !tip.enabled ? <div className="tip-name">{title}
-        <a className="tip-connect" href="/dashboard/settings/donations">{tip.token_configured ? 'Paused' : copy.connectLabel}</a></div> : title}
+      tip ? <div className="tip-name">{title}
+        <a className="tip-connect" href="/dashboard/settings/donations" id={toggle+'Status'}
+          data-state={status} title={copy.tipHelp}>{donations[status]}</a></div> : title}
     <label className="rule-unit">
       <NumberField value={unit} onValue={v=>patch('unit',v)} decimal={!!tip} id={prefix+'Unit'} disabled={!enabled}
         aria-label={tip?copy.tipAmount(label):label+' · '+copy.everyLabel}/>
@@ -62,7 +65,8 @@ export function RateRow({kind,editor,names}) {
         style={{'--digits':Math.max(1,String(reps).length)+'ch'}}
         aria-label={tip?copy.tipSquats(label):label+' · '+copy.squatsLabel}/>
     </label>
-    <input type="checkbox" role="switch" id={toggle} aria-label={label} checked={enabled}
+    <input type="checkbox" role="switch" id={toggle} aria-label={tip ? copy.tipRate(label) : label} checked={enabled}
+      aria-describedby={tip ? toggle+'Status' : undefined} title={tip ? copy.tipHelp : undefined}
       aria-controls={prefix+'Unit '+prefix+'Reps'} onChange={e=>patch('enabled',e.target.checked)}/>
   </div>;
 }

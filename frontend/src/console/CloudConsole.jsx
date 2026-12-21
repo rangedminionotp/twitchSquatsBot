@@ -21,10 +21,15 @@ const DashboardLeaderboard = lazy(() => import('./Leaderboard.jsx').then(m => ({
 const StreamlabsSetup = lazy(() => import('./StreamlabsSetup.jsx').then(m => ({default:m.StreamlabsSetup})));
 
 const {sections} = copy;
+const pageTitles = {...sections, integrations:copy.overlayTitle,
+  [wrappedSection]:copy.yearTitle, [recapSection]:copy.recapTitle};
 const showInteractiveChallenges = false;
 
 export function CloudConsole() {
   const {page, entry, navigate} = useConsoleNavigation(cloudLinks.console, sections);
+  useEffect(() => {
+    document.title = 'Exerfries · ' + (pageTitles[page] ?? sections.live);
+  }, [page]);
   const [previewing, setPreviewing] = useState(false);
   const {snapshot, error, busy, mutate, refresh, loadRewards, loadHistory, loadRecap, loadActivity, loadLeaderboard, shareLeaderboard} = useCloudConsole(page === 'integrations' || previewing);
   const [focus, setFocus] = useState(false);

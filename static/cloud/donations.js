@@ -1,4 +1,4 @@
-import {donations as copy} from './resourceProvider/donations.js';
+import {donations as copy, tipConnection} from './resourceProvider/donations.js';
 
 import {bonusPreview} from './rewardMath.mjs';
 
@@ -141,10 +141,10 @@ function providerCard(root, source, request, refresh) {
     currentRevision = revision;
     const linked = value.token_configured;
     const enabled = value.enabled && linked;
-    const live = enabled && worker === 'Listening';
-    const retrying = enabled && worker?.startsWith('Disconnected');
-    const label = !linked ? 'Not connected' : !enabled ? copy.inactive : live ? copy.connected :
-      retrying ? copy.retrying : copy.connecting;
+    const connection = tipConnection(value, worker);
+    const live = connection === 'connected';
+    const retrying = connection === 'retrying';
+    const label = copy[connection];
     if (status === label && available === canConnect && JSON.stringify(value) === JSON.stringify(config)) return;
     if (config && linked !== config.token_configured) closeEditor();
     config = value;

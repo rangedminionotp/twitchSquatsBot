@@ -53,7 +53,8 @@ export function RewardRules(props) {
   const {rules} = draft;
   const mode = rules.trigger_mode;
   const names = eventNames(rules,twitch.rewards);
-  const row = kind => <RateRow key={kind} {...{kind,editor,names}}/>;
+  const row = kind => <RateRow key={kind} {...{kind,editor,names}}
+    connection={snapshot.donations?.[kind]} worker={snapshot.donation_status?.[kind]}/>;
   const preset = !dirty && mode==='both' && !rules.reward_id && !rules.fries_reward_id && presetFor(twitch.rewards);
   return <>
     <div className="account-row account-mode-row">

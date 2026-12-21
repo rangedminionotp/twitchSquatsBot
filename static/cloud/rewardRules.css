@@ -147,8 +147,21 @@
 .reward-binding label { margin:0 0 .5rem; }
 .reward-binding :is(input,select) { width:100%; }
 .reward-binding summary { color:var(--muted); font:var(--caption-font); min-height:2.5rem; }
-.reward-binding summary:hover, #rules .tip-connect { color:var(--mint); }
-.tip-name { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; }
+.reward-binding summary:hover { color:var(--mint); }
+.tip-name { display:grid; justify-items:start; gap:.25rem; min-width:0; }
+#rules .tip-connect {
+  display:inline-flex; align-items:center; gap:.375rem; min-height:1.5rem;
+  margin-left:3rem; padding:0 .5rem; border-radius:var(--radius-control);
+  font:var(--caption-font); color:var(--warning); background:color-mix(in srgb,currentColor 10%,transparent);
+  text-decoration:none; overflow-wrap:anywhere;
+}
+#rules .tip-connect[data-state=connected] { color:var(--success); }
+#rules .tip-connect:is([data-state=inactive],[data-state=connecting]) { color:var(--mint); }
+#rules .tip-connect::after {
+  content:''; flex:none; width:.375rem; height:.375rem; border:solid currentColor;
+  border-width:1.5px 1.5px 0 0; transform:rotate(45deg);
+}
+#rules .tip-connect:is(:hover,:focus-visible) { text-decoration:underline; }
 #rewardDailyLimitGroup {
   display:flex; align-items:center; justify-content:space-between; gap:.5rem;
   padding:.875rem 0 .5rem; border-top:1px solid var(--line);

@@ -5,7 +5,19 @@ import {buildDraft,savePayload,previewKinds,presetFor,accessFor,invalidPreview} 
 import {invalidBundle, missingBinding, rewardError} from '../../static/cloud/rewardDraft.mjs';
 import {quickRates} from '../src/features/rewardRules/quickRates.js';
 import {rulePreview} from '../../static/cloud/rewardMath.mjs';
+import {tipConnection} from '../../static/cloud/resourceProvider/donations.js';
 import {request,publicRanking} from '../../static/cloud/api.js';
+
+test('tip feed status follows the connection, independently of the rate switch', () => {
+  for (const rate_enabled of [false,true]) {
+    const config = {rate_enabled, token_configured:true, enabled:true};
+    assert.equal(tipConnection({...config,token_configured:false},'Listening'), 'unlinked');
+    assert.equal(tipConnection({...config,enabled:false},'Listening'), 'inactive');
+    assert.equal(tipConnection(config,undefined), 'connecting');
+    assert.equal(tipConnection(config,'Disconnected / retrying'), 'retrying');
+    assert.equal(tipConnection(config,'Listening'), 'connected');
+  }
+});
 
 const snapshot = {
   rules_revision:'first', donations:{streamlabs:{token_configured:true,unit:'1',currency:'USD',rate_enabled:true,squats:2}},

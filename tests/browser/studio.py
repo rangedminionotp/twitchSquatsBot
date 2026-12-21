@@ -42,6 +42,41 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     context.add_cookies([dict(name='sc_session',value=login,url=origin)])
     context.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
     context.add_init_script("""window.sounds=[];document.addEventListener('playing',e=>{if (e.target.tagName==='AUDIO') sounds.push([e.target.src.split('/').pop(),e.target.volume])},true);""")
+    # Exercise real pushState and popstate changes, including settings without a full reload.
+    route_page=context.new_page()
+    route_page.goto(origin+'/',wait_until='domcontentloaded')
+    def check_title(label):
+        route_page.wait_for_function("label => document.title === 'Exerfries · ' + label",arg=label)
+    check_title('Live control')
+    for path,label in [('/leaderboard','Leaderboard'),('/history','History')]:
+        route_page.locator(f'.nav-item[href="{path}"]').click()
+        check_title(label)
+    for tab,label in [('recap','Stream recap'),('year','Year in review')]:
+        route_page.locator('#tab-'+tab).click()
+        check_title(label)
+    route_page.go_back(wait_until='commit')
+    check_title('Stream recap')
+    route_page.go_forward(wait_until='commit')
+    check_title('Year in review')
+    route_page.locator('.nav-item[href="/streamlabs"]').click()
+    check_title('Overlay Studio')
+    route_page.locator('.studio-grid').wait_for()
+    route_page.goto(origin+'/dashboard/settings',wait_until='domcontentloaded')
+    check_title('Overview')
+    for panel,label in [('live-events','Live events'),('privacy','Privacy'),('reward-rules','Reward rules')]:
+        route_page.locator(f'[data-account-nav="{panel}"]').click()
+        check_title(label)
+    link=route_page.locator('#streamlabsEnabledStatus')
+    link.wait_for()
+    route_page.evaluate('document.fonts.ready')
+    for width in (1440,1024,390,720):
+        route_page.set_viewport_size(dict(width=width,height=940))
+        assert route_page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        assert link.evaluate('el=>el.getBoundingClientRect().right <= el.parentElement.getBoundingClientRect().right + 1')
+        if out:
+            route_page.locator('#paidRuleFields').screenshot(path=out/f'paid-{width}.png')
+    route_page.close()
+    print('Console and account tab titles, back/forward and donation badge layout passed')
     page=context.new_page()
     page.on('pageerror',lambda e:print('JS error:',str(e)[:150]))
     page.goto(origin+'/streamlabs',wait_until='domcontentloaded')
@@ -68,6 +103,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         page.locator('.st-toolbar').get_by_text('Saved',exact=True).wait_for()
     def video(target,clip):
         target.wait_for_function("""id=>[...document.querySelectorAll('.cloud-daydream video')].some(v=>v.src.endsWith(id+'.webm') && v.currentTime>0 && v.webkitAudioDecodedByteCount>0)""",arg=clip)
+    assert page.title() == 'Exerfries · Overlay Studio'
+    assert sim.locator('p.ef-caption').count() == 1
     shot('appearance')
     stage=page.locator('.design-preview')
     for color in ('Dark','Light','Transparent'):
@@ -356,6 +393,16 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     tips.on('pageerror', lambda e: errors.append(str(e)))
     tips.goto(origin+'/dashboard/settings/donations', wait_until='domcontentloaded')
     tips.locator('#tip-total').get_by_text('+10 squats').wait_for()
+    assert tips.title() == 'Exerfries · Donations'
+    tips.locator('[data-account-nav="reward-rules"]').click()
+    badge = tips.locator('#streamlabsEnabledStatus')
+    tips.locator('#streamlabsEnabledStatus[data-state=unlinked]').wait_for()
+    assert tips.title() == 'Exerfries · Reward rules'
+    tips.locator('#streamlabsEnabled').click()
+    assert badge.inner_text() == 'Not connected'
+    tips.locator('#discardRules').click()
+    badge.click()
+    assert tips.title() == 'Exerfries · Donations'
     tips.locator('.console-topbar').wait_for()
     tips.evaluate('document.fonts.ready')
     for width in (1440,1024,390,720,1440):
@@ -377,6 +424,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     repo.save('11','streamlabs',dict(enabled=False,unit='1',squats=2,currency='USD',token='local',
                                       channel='',clear_token=False))
     tips.reload(wait_until='domcontentloaded')
+    tips.locator('[data-account-nav="reward-rules"]').click()
+    tips.locator('#streamlabsEnabledStatus[data-state=inactive]').wait_for()
+    tips.go_back(wait_until='commit')
+    tips.wait_for_function("document.title === 'Exerfries · Donations'")
     tips.once('dialog',lambda d:d.dismiss())
     click(tips,'Enable tips')
     assert not repo.public('11')['streamlabs']['enabled']

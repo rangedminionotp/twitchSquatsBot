@@ -30,8 +30,10 @@ function showAccountSection() {
 
   for (const panel of accountPanels) panel.hidden = panel.dataset.accountPanel !== activeSection;
   for (const link of accountLinks) {
-    if (link.dataset.accountNav === activeSection) link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
+    if (link.dataset.accountNav === activeSection) {
+      link.setAttribute('aria-current', 'page');
+      document.title = 'Exerfries · ' + link.textContent.trim();
+    } else link.removeAttribute('aria-current');
   }
   if (activeSection === 'reward-rules') void legacyRewards?.show();
   if (anchor === 'friesTitle') $('friesTitle')?.scrollIntoView();

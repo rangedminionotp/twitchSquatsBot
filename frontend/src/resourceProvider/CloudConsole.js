@@ -1,6 +1,8 @@
 export default {
   sections: {live:'Live control', leaderboard:'Leaderboard', history:'History', integrations:'Streamlabs', settings:'Settings'},
   resetOverlayConfirmation: 'Create a new Overlay URL? Any previous URL for this account will stop working.',
+  recapTitle: 'Stream recap',
+  yearTitle: 'Year in review',
   integrationTitle: "Streamlabs setup",
   integrationDescription: "In Streamlabs, add a Browser Source for each link you use.",
   overlayTitle: "Overlay Studio",
@@ -60,7 +62,8 @@ export default {
   noCompanion: "Choose a companion in Pixel cat to enable alerts on stream.",
   localTrials: "Test events",
   localOnly: "Local only",
-  localTrialHelp: "Only the preview above changes. Your stream and count stay the same.",
+  localTrialHelp: "Tests won’t affect your stream or squats owed.",
+  noMatchingRule: "No matching rule. The preview count stays the same.",
   animationVisibility: "Visible on stream",
   silentStretcher: " · Stretcher muted",
   savedVolume: volume => "Saved volume · " + volume + "%",

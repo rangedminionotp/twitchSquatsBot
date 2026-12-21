@@ -1,3 +1,4 @@
+import {donations, tipConnection} from './resourceProvider/donations.js';
 import copy from './resourceProvider/rewardRules.js';
 import {bonusPreview, rulePreview} from './rewardMath.mjs';
 import {mascot, playSprite} from './mascot.js';
@@ -142,18 +143,19 @@ export function createRateEditor(readBase) {
       const refresh = inlineRule(threshold, amount, source, config.currency);
       threshold.setAttribute('aria-label', copy.tipAmount(title));
       amount.setAttribute('aria-label', copy.tipSquats(title));
-      if (!config.enabled) {
-        const link = document.createElement('a');
-        link.href = '/dashboard/settings/donations';
-        link.textContent = copy.connectLabel;
-        const name = document.createElement('div');
-        name.className = 'tip-name';
-        label.before(name);
-        name.append(label, link);
-        link.className = 'tip-connect';
-      }
+      const link = document.createElement('a');
+      link.href = '/dashboard/settings/donations';
+      link.id = toggle.id + 'Status';
+      link.className = 'tip-connect';
+      link.title = toggle.title = copy.tipHelp;
+      toggle.setAttribute('aria-label', copy.tipRate(copy.tipName(source)));
+      toggle.setAttribute('aria-describedby', link.id);
+      const name = document.createElement('div');
+      name.className = 'tip-name';
+      label.before(name);
+      name.append(label, link);
       $('tipRules').append(row);
-      tips.set(source, {config, row, title, threshold, amount, toggle, refresh});
+      tips.set(source, {config, link, row, title, threshold, amount, toggle, refresh});
     }
   }
 
@@ -289,9 +291,20 @@ export function createRateEditor(readBase) {
     panel.dispatchEvent(new Event('bonusesChanged', {bubbles:true}));
     event.focus();
   };
+  function updateConnections(snapshot) {
+    for (const [source, {link}] of tips) {
+      const state = tipConnection(snapshot.donations?.[source], snapshot.donation_status?.[source]);
+      if (link.dataset.state === state) continue;
+      link.dataset.state = state;
+      link.textContent = donations[state];
+    }
+  }
+
   return {
-    load(base) {
+    updateConnections,
+    load(base, snapshot) {
       setTips(base.tips);
+      updateConnections(snapshot);
       const expanded = Array.from(bonuses.keys(), row => !row.hidden);
       bonuses.clear();
       $('bonusRules').replaceChildren();

@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import copy from '../resourceProvider/CloudConsole.js';
 import {subscriptionTenure} from './contributionLabel.js';
 import {ActivityCalendar} from './ActivityCalendar.jsx';
 import {useFilterPopup} from './useFilterPopup.js';
@@ -274,8 +275,8 @@ function ActivityFeed({load,avatar,renewalAccess}) {
 
 const tabs = {
   activity: {section:'history', label:'Activity', icon:'activity'},
-  recap: {section:recapSection, label:'Stream recap', icon:'recap'},
-  year: {section:wrappedSection, label:'Year in review', icon:'star'},
+  recap: {section:recapSection, label:copy.recapTitle, icon:'recap'},
+  year: {section:wrappedSection, label:copy.yearTitle, icon:'star'},
 };
 const tabIds = Object.keys(tabs);
 

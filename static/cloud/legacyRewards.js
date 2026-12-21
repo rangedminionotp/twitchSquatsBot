@@ -90,7 +90,7 @@ export function mountLegacyRewards(request, refresh) {
     savedDraft = null;
     showBindings(false);
     $('legacyBundle').hidden = !rules.bits_bundle_reps;
-    rateEditor.load(base);
+    rateEditor.load(base, snapshot);
     for (const [key,id] of Object.entries(ruleFields)) $(id).value = rules[key];
     for (const toggle of ruleSwitches) toggle.checked = rules[toggle.dataset.ruleSwitch];
     $('triggerMode').value = rules.trigger_mode;
@@ -268,6 +268,8 @@ export function mountLegacyRewards(request, refresh) {
       latest = data;
       if (!base || (base.rules_revision !== data.rules_revision && $('discardRules').hidden && !$('rules').inert)) {
         loadRuleFields(data);
+      } else {
+        rateEditor.updateConnections(data);
       }
       updateRewardAccess(data);
       $('listenerSetup').hidden = !data.events_available || data.event_listener.enabled;
