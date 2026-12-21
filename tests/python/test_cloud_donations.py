@@ -84,6 +84,28 @@ class DonationTests(unittest.TestCase):
         worker.streamlabs({'type':'donation','message':[{'id':'b','amount':'5','currency':'USD'}]})
         self.assertEqual(self.store.profile('11')['owed'],6)
 
+    def test_streamlabs_large_tips_are_uncapped_by_default(self):
+        defaults = self.repo.public('22')['streamlabs']
+        self.assertEqual((defaults['per_tip_limit'], defaults['daily_limit']), (0, 0))
+        self.repo.save('22', 'streamlabs', dict(self.config, unit=defaults['unit'], squats=defaults['squats']))
+        worker = TenantSupport(self.repo, '22', 'streamlabs', *self.repo.read('22', 'streamlabs'))
+        for event_id, expected in [('a', 1000), ('a', 1000), ('b', 2000)]:
+            worker.streamlabs(dict(type='donation', message=[dict(id=event_id, amount='500.00', currency='USD')]))
+            self.assertEqual(self.store.profile('22')['owed'], expected)
+
+    def test_removing_saved_limits_only_changes_future_tips(self):
+        config = dict(self.config, unit='1', squats=2)
+        self.repo.save('11', 'streamlabs', dict(config, per_tip_limit=100, daily_limit=150))
+        self.repo.save('11', 'streamlabs', config)
+        previous, _ = self.repo.read('11', 'streamlabs')
+        self.assertTrue(self.repo.receive('11', 'streamlabs', previous, 'first', '500', 'USD'))
+        self.assertEqual(self.store.profile('11')['owed'], 100)
+        self.repo.save('11', 'streamlabs', dict(config, per_tip_limit=0, daily_limit=0))
+        current, _ = self.repo.read('11', 'streamlabs')
+        self.assertFalse(self.repo.receive('11', 'streamlabs', current, 'first', '500', 'USD'))
+        self.assertTrue(self.repo.receive('11', 'streamlabs', current, 'next', '500', 'USD'))
+        self.assertEqual(self.store.profile('11')['owed'], 1100)
+
     def test_streamlabs_caps_dedup_and_audit(self):
         self.store.save_rules('11', dict(self.store.rules('11'), trigger_mode='both',
             bonuses=[dict(kind='streamlabs', unit='10', reps=5, enabled=True)]))

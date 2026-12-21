@@ -841,7 +841,7 @@ class CloudTests(unittest.TestCase):
         self.assertFalse(repo.public('22')['streamlabs']['token_configured'])
         revision, config = repo.read('11','streamlabs')
         self.assertNotIn(b'PRIVATE',revision)
-        self.assertEqual(config, dict(enabled=False, per_tip_limit=100, unit='2.50', currency='EUR', squats=3,
+        self.assertEqual(config, dict(enabled=False, unit='2.50', currency='EUR', squats=3,
                                       token='PRIVATE-SOCKET', channel=''))
         self.assertEqual(self.store.profile('11')['owed'],20)
         self.assertFalse(repo.receive('11','streamlabs',revision,'paused','5','EUR'))

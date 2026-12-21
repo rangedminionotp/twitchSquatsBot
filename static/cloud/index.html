@@ -371,18 +371,39 @@
     </div>
     <div id="donations"></div>
     <section class="ef-card tip-preview" aria-labelledby="tip-preview-title">
-      <div class="account-row"><h2 class="ef-heading" id="tip-preview-title">Try a tip</h2><span>Local only</span></div>
-      <p id="tip-preview-rate" class="ef-caption"></p>
-      <div class="tip-example">
-        <label><span id="tip-currency">Tip amount</span>
-          <input type="number" id="tip-value" value="5" min="0.01" max="1000000" step="any" required>
-        </label>
-        <output for="tip-value" id="tip-total" class="ef-stat"></output>
+      <div class="account-row">
+        <h2 class="ef-heading" id="tip-preview-title">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4 19a1.4 1.4 0 0 0 1.2 2h13.6a1.4 1.4 0 0 0 1.2-2L14 9V3M7 14h10"/></svg>
+          Tip simulator
+        </h2>
+        <span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-4 0h8"/></svg>Local only</span>
       </div>
-      <p id="tip-breakdown"></p>
-      <p>Assumes a fresh daily allowance. No payment or change to squats owed.</p>
-      <div class="account-controls"><a href="/dashboard/settings/rewards">Edit bonus rules</a>
-        <a href="/streamlabs">Customize alerts in Overlay Studio</a></div>
+      <div class="tip-example">
+        <div>
+          <label for="tip-value">Tip amount</label>
+          <div class="tip-input">
+            <span id="tip-symbol" aria-hidden="true"></span>
+            <input type="number" id="tip-value" value="5.00" min="0.01" max="1000000" step="any" required aria-describedby="tip-currency tip-help">
+            <span id="tip-currency"></span>
+          </div>
+          <div class="tip-presets" role="group" aria-label="Quick tip amounts"></div>
+        </div>
+        <div class="tip-result">
+          <div role="status" aria-atomic="true">
+            <div id="tip-total" class="ef-stat"></div>
+            <div id="tip-breakdown" class="ef-caption"></div>
+          </div>
+          <img src="/assets/lift-ready0.png" alt="" loading="lazy">
+        </div>
+      </div>
+      <div id="tip-help" class="ef-caption">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>
+        <span><span id="tip-preview-rate"></span> No charge or change to squats owed.</span>
+      </div>
+      <div class="account-controls">
+        <a href="/dashboard/settings/rewards"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h18v4H3zM5 12v8h14v-8M12 8v12M12 8C6 9 5 4 8 4c2 0 4 4 4 4s2-4 4-4c3 0 2 5-4 4z"/></svg>Edit bonus rules</a>
+        <a href="/streamlabs"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Customize overlay alerts</a>
+      </div>
     </section>
   </section>
   <section class="account-panel react-console" id="privacy" data-account-panel="privacy" aria-label="{{privacyNav}}" hidden>

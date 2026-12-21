@@ -229,16 +229,48 @@ function providerCard(root, source, request, refresh, preview) {
   };
 }
 
+function setupTipPresets(amount) {
+  const presets = document.querySelector('.tip-presets');
+  for (const value of [1,5,10,25,50]) {
+    const button = control(String(value), () => {
+      amount.value = value.toFixed(2);
+      amount.oninput();
+    });
+    button.value = String(value);
+    presets.append(button);
+  }
+}
+
+function updateTipAmount(amount, currency) {
+  const code = document.getElementById('tip-currency');
+  const presets = document.querySelector('.tip-presets');
+  if (code.textContent !== currency) {
+    code.textContent = currency;
+    // The currency can be incomplete while editing a draft.
+    const symbol = /^[A-Z]{3}$/.test(currency) ? new Intl.NumberFormat('en-US', {
+      style:'currency', currency, currencyDisplay:'narrowSymbol',
+    }).formatToParts(1).find(part => part.type === 'currency')?.value : '';
+    const prefix = symbol && symbol !== currency ? symbol : '';
+    document.getElementById('tip-symbol').textContent = prefix;
+    for (const button of presets.children) button.textContent = prefix + button.value;
+  }
+  for (const button of presets.children) {
+    button.setAttribute('aria-pressed', String(amount.valueAsNumber === Number(button.value)));
+  }
+}
+
 function showTipPreview(amount, rules, {dirty,valid,rate}) {
   const label = document.getElementById('tip-preview-rate');
-  label.textContent = (dirty ? copy.draft : copy.savedRate) + (valid ? ' · ' + copy.summary(rate, true) : '');
+  label.textContent = copy.previewRate(dirty, rate.daily_limit > 0);
   label.dataset.dirty = String(dirty);
-  document.getElementById('tip-currency').textContent = copy.previewAmount(rate.currency);
+  updateTipAmount(amount, rate.currency);
   const ok = valid && amount.validity.valid;
   const active = rules.trigger_mode !== 'points';
   const quote = ok && active && bonusPreview('streamlabs', amount.valueAsNumber, rules, {streamlabs:rate});
   const total = quote ? quote.total : 0;
-  document.getElementById('tip-total').textContent = ok ? '+' + total + (total === 1 ? ' squat' : ' squats') : '';
+  const result = document.getElementById('tip-total');
+  result.replaceChildren();
+  if (ok) result.append(node('strong', '+' + total), ' ' + copy.squatUnit(total));
   document.getElementById('tip-breakdown').textContent = !valid ? copy.invalidRule :
     !ok ? copy.invalidAmount : !active ? copy.pointsOnly : copy.breakdown(quote);
 }
@@ -249,6 +281,7 @@ export function renderDonations(data, request, refresh) {
   const amount = document.getElementById('tip-value');
   amount.oninput = () => showTipPreview(amount, data.rules, cards.get('streamlabs').draft());
   if (!cards) {
+    setupTipPresets(amount);
     const root = document.getElementById('donations');
     warning = node('p', copy.pointsOnly + ' ', 'tip-warning');
     const link = node('a', copy.rulesLink);

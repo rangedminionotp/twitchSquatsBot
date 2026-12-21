@@ -240,12 +240,61 @@ body.account-settings-shell { background:#16151a; }
 #donations form .account-controls { gap:8px; margin-top:8px; }
 #donations .account-controls .ef-caption { flex:1 1 14rem; }
 #donations button:not(:disabled):hover { filter:brightness(1.1); }
-#donation-integrations #tip-preview-rate { font:var(--caption-font); }
+.tip-preview .ef-heading, .tip-preview .account-row > span, .tip-preview a, #tip-help {
+  display:flex; align-items:center; gap:8px;
+}
+#tip-preview-title svg { width:1.375rem; height:1.375rem; color:var(--mint); }
+.tip-preview .account-row > span { background:var(--panel2); border-radius:2rem; gap:6px; }
+.tip-preview svg { width:1rem; height:1rem; }
+.tip-example { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.16fr); gap:var(--gutter); margin:20px 0 16px; }
+#donation-integrations .tip-example label { margin:0 0 6px; color:var(--text); }
+.tip-input {
+  display:flex; align-items:center; background:var(--bg); border:1px solid var(--line);
+  border-radius:var(--radius-control); padding-inline:14px; font-weight:600; color:var(--muted);
+}
+.tip-input:focus-within { border-color:var(--mint); box-shadow:0 0 0 1px var(--mint); }
+.tip-input span { flex:none; white-space:nowrap; }
+#tip-currency { font-size:.8125rem; }
+#donation-integrations #tip-value {
+  background:transparent; margin:0; min-width:0; border:0; outline:none; color:var(--text);
+  font-weight:600; font-variant-numeric:tabular-nums; padding:6px 8px; appearance:textfield;
+}
+#tip-value::-webkit-inner-spin-button { appearance:none; }
+.tip-presets { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin-top:10px; }
+#donation-integrations .tip-presets button {
+  margin:0; padding:4px 0; min-height:34px; border:1px solid var(--line); border-radius:8px;
+  color:var(--text); background:var(--panel2); font:var(--button-font);
+}
+#donation-integrations .tip-presets button:hover { border-color:var(--muted); }
+#donation-integrations .tip-presets button[aria-pressed=true] {
+  background:var(--selected); color:var(--mint); border-color:var(--mint);
+}
+.tip-result {
+  display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px var(--gutter);
+  border-radius:14px; background:linear-gradient(120deg,var(--selected),color-mix(in srgb,var(--selected) 55%,var(--panel)));
+  border:1px solid color-mix(in srgb,var(--mint) 25%,var(--panel));
+}
+.tip-result > div { min-width:0; }
+.tip-result img { width:min(30%,5.5rem); image-rendering:pixelated; }
+#tip-total { font:800 1.25rem/1.2 var(--heading); }
+#tip-total strong { font-size:2.5rem; color:var(--mint); letter-spacing:-.04em; margin-right:3px; }
+#tip-breakdown { color:var(--text); }
+#tip-total:not(:empty) + #tip-breakdown { margin-top:6px; }
+#tip-total:empty + #tip-breakdown { color:var(--warning); }
+#tip-help { align-items:flex-start; }
+#tip-help svg { margin-top:1px; }
 #tip-preview-rate[data-dirty=true] { color:var(--mint); }
-.tip-example { display:flex; align-items:center; flex-wrap:wrap; gap:16px; margin:16px 0; }
-.tip-example label { margin:0; width:12rem; max-width:100%; }
-#tip-total { margin-left:auto; color:var(--mint); overflow-wrap:anywhere; }
-.tip-preview a { display:inline-flex; align-items:center; min-height:44px; }
+#donation-integrations .tip-preview .account-controls { border-top:1px solid var(--line); padding-top:10px; gap:0 32px; }
+.tip-preview a { min-height:44px; font:var(--button-font); color:var(--mint); text-decoration:none; }
+.tip-preview a:hover { text-decoration:underline; }
+@container (max-width:42rem) {
+  .tip-example { grid-template-columns:minmax(0,1fr); gap:16px; }
+  .tip-presets { gap:4px; }
+  #donation-integrations .tip-presets button { min-height:44px; }
+}
+@media (pointer:coarse) {
+  #donation-integrations .tip-presets button { min-height:44px; }
+}
 @container (max-width:32rem) {
   #donations .tip-fields { grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px; }
   #donations form > .tip-fields > label:last-child { grid-column:1 / -1; }
@@ -258,8 +307,9 @@ body.account-settings-shell { background:#16151a; }
   container-type:inline-size;
 }
 :is(#overview, #live-events, #privacy, #donation-integrations) > h1 { margin-bottom:1.25rem; }
-:is(#overview, #live-events, #privacy) svg {
-  width:1.125rem; height:1.125rem; flex:none;
+:is(#overview, #live-events, #privacy) svg { width:1.125rem; height:1.125rem; }
+:is(#overview, #live-events, #privacy, .tip-preview) svg {
+  flex:none;
   stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fill:none;
 }
 :is(#overview, #live-events, #privacy, #reward-rules, #donation-integrations) .account-scene {

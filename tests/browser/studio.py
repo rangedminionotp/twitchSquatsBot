@@ -405,20 +405,39 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     assert tips.title() == 'Exerfries · Donations'
     tips.locator('.console-topbar').wait_for()
     tips.evaluate('document.fonts.ready')
+    assert tips.locator('#tip-value').input_value() == '5.00'
+    assert 'No limits' in tips.locator('.tip-limits summary').inner_text()
+    tips.locator('#tip-value').fill('500')
+    assert tips.locator('#tip-total').inner_text() == '+1000 squats'
+    assert tips.locator('#tip-breakdown').inner_text() == '1000 base + 0 bonus'
+    assert 'daily allowance' not in tips.locator('#tip-preview-rate').inner_text()
     for width in (1440,1024,390,720,1440):
         tips.set_viewport_size(dict(width=width,height=960))
         assert tips.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        assert tips.locator('#tip-currency').evaluate('el=>el.offsetHeight<=parseFloat(getComputedStyle(el).lineHeight)+1')
         if out:
             tips.screenshot(path=out/f'tips-{width}.png',full_page=True)
     rate = tips.locator('#donations form').first
     unit, currency, reps = (rate.locator(f'[name={key}]') for key in ('unit', 'currency', 'squats'))
     total = tips.locator('#tip-total')
+    quick = tips.get_by_role('group', name='Quick tip amounts')
+    for value in (1,5,10,25,50):
+        click(quick, '$'+str(value))
+        assert quick.locator('[aria-pressed=true]').inner_text() == '$'+str(value)
+        assert total.inner_text() == f'+{value*2} squats'
+    tips.locator('#tip-value').fill('3.99')
+    assert not quick.locator('[aria-pressed=true]').count() and total.inner_text() == '+6 squats'
+    click(quick,'$5')
+    assert not rate.get_by_role('button',name='Save changes').is_visible()
     unit.fill('2.50')
     reps.fill('3')
     currency.fill('cad')
     assert total.inner_text() == '+6 squats'
-    assert 'Unsaved changes' in tips.locator('#tip-preview-rate').inner_text()
-    assert tips.locator('#tip-currency').inner_text() == 'Tip amount (CAD)'
+    assert 'unsaved changes' in tips.locator('#tip-preview-rate').inner_text()
+    assert tips.locator('#tip-currency').inner_text() == 'CAD'
+    currency.fill('eur')
+    click(quick,'€5')
+    assert total.inner_text() == '+6 squats' and tips.locator('#tip-symbol').inner_text() == '€'
     reps.fill('1.5')
     assert not total.inner_text() and rate.get_by_role('button',name='Save changes').is_disabled()
     click(rate, 'Discard')
@@ -429,6 +448,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     unit.fill('2.50')
     reps.fill('5')
     rate.locator('summary').click()
+    tips.locator('[name=daily_limit]').fill('15')
+    assert total.inner_text() == '+15 squats' and 'daily allowance' in tips.locator('#tip-preview-rate').inner_text()
+    tips.locator('[name=daily_limit]').fill('0')
+    assert total.inner_text() == '+20 squats'
     tips.locator('[name=per_tip_limit]').fill('18')
     assert total.inner_text() == '+18 squats' and 'Limit applied' in tips.locator('#tip-breakdown').inner_text()
     assert Donations(db).read('11','streamlabs')[1]['squats'] == 2
@@ -440,7 +463,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     tips.reload(wait_until='domcontentloaded')
     total.get_by_text('+10 squats').wait_for()
     assert (unit.input_value(),reps.input_value()) == ('2.50','5')
-    assert 'Saved rate' in tips.locator('#tip-preview-rate').inner_text()
+    assert 'saved rules' in tips.locator('#tip-preview-rate').inner_text()
     tips.locator('#tip-value').fill('7.49')
     assert total.inner_text() == '+10 squats'
     tips.locator('#tip-value').fill('7.50')

@@ -34,8 +34,7 @@ class Donations:
     def _read(self, db, uid, source):
         row=db.execute('SELECT config FROM donation_settings WHERE user_id=? AND source=?',(uid,source)).fetchone()
         if not row:
-            limits = {'per_tip_limit': 100} if source == 'streamlabs' else {}
-            return None, {**limits, 'enabled': False, 'unit': '1', 'squats': DEFAULT_SQUATS_PER_USD,
+            return None, {'enabled': False, 'unit': '1', 'squats': DEFAULT_SQUATS_PER_USD,
                           'currency': 'USD', 'token': '', 'channel': ''}
         return row['config'], self.decode_config(row['config'])
 

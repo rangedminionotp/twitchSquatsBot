@@ -294,10 +294,12 @@ nor reviewing an observation changes the balance, camera sync or Wrapped.
    The [Streamlabs profile](https://dev.streamlabs.com/reference/user) must provide
    a Twitch ID matching the signed-in channel. Missing or different IDs prevent a
    new connection. Authorization and reconnection leave tip crediting paused.
-4. **Edit rule** sets currency and rate. New connections default to 2 squats per
-   whole USD and a 100-squat single-tip limit. Limits include bonuses. Zero means
-   unlimited. The daily allowance uses the daily rep timezone (UTC if unset).
-   **Try a tip** models a fresh day locally. No payments or receipts are created.
+4. Set the currency and rate under **Streamlabs tips**. New channels default to
+   2 squats per whole USD with no per-tip or daily cap. A $500 tip adds 1,000
+   squats before bonuses. Existing channels keep their saved limits. To remove
+   them, set both fields under **Squat limits** to 0 and save. Optional limits
+   include bonuses and use the daily rep timezone (UTC if unset) for daily resets.
+   **Tip simulator** models a fresh day locally. No payments or receipts are created.
 5. Select Paid support or Both in **Reward rules** and optionally add a tip bonus.
    Only **Enable tips** starts listening. **Pause tips** stops new credits.
    Neither setting changes Windows camera sync. No historical backfill or
