@@ -509,6 +509,28 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(rows[3]['quantity'],'5')
         self.assertTrue(all('twitch_id' not in row for row in rows))
 
+    def test_board_activity_retains_twitch_avatars_on_public_and_dashboard_rows(self):
+        self.event(GIFT, 'gift', user_id='55', user_name='Cat', total=5)
+        self.event(CHEER, 'cheer', user_id='55', user_name='Cat', bits=500)
+        self.event(CHEER, 'anon', user_id='22', user_name='hidden', bits=500, is_anonymous=True)
+        self.event(GIFT, 'other', user_id='66', user_name='Other', total=1)
+        link = self.boards.share_link('11', 'create')['path'].split('/')[-1]
+        self.boards.share_link('11', 'enable_activity')
+        avatar = 'https://static-cdn.jtvnw.net/cat.png'
+
+        def avatars(uid, keys):
+            self.assertEqual((uid, keys), ('11', {'55', '66'}))
+            return {'55': avatar, '66': 'https://example.org/other.png'}
+
+        for public in (True, False):
+            with self.subTest(public=public):
+                rows = leaderboard(self.boards, '11', 'activity', 'all', '', 0, avatars=avatars,
+                                   public=public, public_id=link if public else None)['entries']
+                self.assertEqual([r.get('avatar') for r in rows if r['viewer'] == 'Cat'], [avatar, avatar])
+                self.assertTrue(all('avatar' not in r for r in rows if r['viewer'] != 'Cat'))
+                self.assertTrue(any(r['anonymous'] for r in rows))
+                self.assertTrue(all('twitch_id' not in r for r in rows))
+
     def test_legacy_avatars_do_not_change_ranks_or_associate_tips(self):
         receipts = [
             ('manual-leaderboard-resub','Renamed','123',5),

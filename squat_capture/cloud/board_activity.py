@@ -128,8 +128,10 @@ def board_activity(db, uid, zone, today, bounds, search, category, offset):
             continue
         if offset <= total < offset + PAGE_SIZE:
             entry = _workout(row, login) if row['workout'] else _reward(row, name, anonymous, profiles)
-            entries.append(dict(**entry, day=local(row['created']).date().isoformat(),
-                                created=int(row['created']), amount=amount, category=group))
+            # resolve_profiles fills in avatars on these same objects after the query.
+            entry.update(day=local(row['created']).date().isoformat(),
+                         created=int(row['created']), amount=amount, category=group)
+            entries.append(entry)
         total += 1
     trends = _trends(buckets, start.toordinal() if start else None, end.toordinal(), hourly)
     summary = dict(supporters=len(supporters), trends=trends, deducted=deducted,
