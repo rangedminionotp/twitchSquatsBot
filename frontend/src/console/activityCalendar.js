@@ -13,11 +13,23 @@ export function localDay(timeZone, now = new Date()) {
   return channelDayFormatter(timeZone)(now);
 }
 
+export function deviceCalendar() {
+  try {
+    const timezone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (timezone && /^[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)*$/.test(timezone)) {
+      return {timezone,day:localDay(timezone)};
+    }
+  } catch {
+    // Omit the override when the environment doesn't expose an IANA time zone.
+  }
+  return {timezone:undefined,day:undefined};
+}
+
 const monthDay = new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
 const weekday = new Intl.DateTimeFormat('en-US',{weekday:'long',timeZone:'UTC'});
 
 export function activityDayLabel(day,today) {
-  // Both keys already represent channel dates. Compare calendar days across DST changes.
+  // Both keys use the same report calendar. Compare calendar days across DST changes.
   const date = new Date(day);
   const daysAgo = (Date.parse(today)-date.getTime()) / 86400000;
   if (daysAgo===0 || daysAgo===1) {
@@ -34,7 +46,9 @@ export function activityZoneLabel(timeZone) {
   return {short:short.length>6 ? name('shortOffset') : short, full:name('longGeneric')};
 }
 
-export function dateLabel({day,week,month,year}) {
+export function dateLabel({day='',week='',month='',year=null,start='',end=''}) {
+  if (start && end) return new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeZone:'UTC'})
+    .formatRange(new Date(start),new Date(end));
   if (year) return String(year);
   if (week) {
     const monday = new Date(week);

@@ -1,3 +1,10 @@
+/** @typedef {{path?: string, tag?: string, data?: unknown}} Snapshot */
+/**
+ * @param {string} path
+ * @param {unknown} [payload]
+ * @param {string} [csrf]
+ * @param {{credentials?: RequestCredentials, signal?: AbortSignal, redirect?: RequestRedirect,
+ * timeout?: number, snapshot?: Snapshot}} [options] */
 export async function request(path, payload, csrf, {credentials='same-origin', signal, redirect='follow', timeout=6000, snapshot} = {}) {
   // Each mounted reader owns one in-memory response. Never persist bearer URLs,
   // private data or validators, and never attach validators to a mutation.
@@ -59,6 +66,9 @@ function waitForRetry(ms, signal) {
 }
 
 // Only settings reads opt in. Never replay a save whose response may have been lost.
+/**
+ * @param {string} path
+ * @param {{signal?: AbortSignal, onRetry?: () => void, snapshot?: Snapshot}} [options] */
 export async function readSettings(path, {signal, onRetry, snapshot} = {}) {
   const delays = [600, 1800];
   for (let attempt = 0; ; attempt++) {

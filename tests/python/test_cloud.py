@@ -295,6 +295,52 @@ class CloudTests(unittest.TestCase):
                         self.assertEqual(person[metric],expected['squats'])
                         self.assertEqual(board['summary'],dict(supporters=1,squats=expected['squats']))
 
+    def test_public_activity_requires_specific_consent_and_only_shares_safe_fields(self):
+        def share(action, token=self.a):
+            status, raw, _ = self.call('/api/studio/leaderboard/share','POST',token,{'action':action})
+            self.assertEqual(status,200)
+            return json.loads(raw)
+        link = share('create')
+        self.assertFalse(link['activity'])
+        board = '/api'+link['path']
+        url = board+'?metric=activity&period=all'
+        self.assertEqual(self.call(url)[0],403)
+        self.assertEqual(self.call(url+'&search=Hidden',token=self.a)[0],403)
+        self.store.set_owed('11',812)
+        for uid in ('11','22'):
+            self.store.receive_event(uid,'channel.cheer','secret-key',
+                dict(broadcaster_user_id=uid,user_id='937239',user_name='Hidden',bits=500,is_anonymous=uid=='11'))
+        with self.store.connection() as db:
+            self.store.insert_event_receipt(db,'11','streamlabs:private','streamlabs',13,1710000000)
+            self.store.record_support_viewer(db,'11','streamlabs:private','Anonymous')
+            self.store.record_support_quantity(db,'11','streamlabs:private','86.78','USD')
+        private = dict(metric='activity',period='all',category='added',search='',offset=0)
+        self.assertEqual(self.call('/api/studio/leaderboard','POST',self.a,private)[0],200)
+        share('create',self.b)
+        share('enable_activity',self.b)
+        self.assertEqual(self.call(url)[0],403)
+        self.assertTrue(share('enable_activity')['activity'])
+        self.assertTrue(json.loads(self.call(board)[1])['activity_enabled'])
+        status, raw, headers = self.call(url)
+        self.assertEqual(status,200,raw)
+        data = json.loads(raw)
+        self.assertEqual(data['total'],2)
+        self.assertEqual(data['summary']['added'],23)
+        self.assertTrue(all(e['anonymous'] and 'avatar' not in e for e in data['entries']))
+        for field in ('937239','secret-key','Hidden','private','86.78','USD','owed_before','viewer_ref','adjustment'):
+            self.assertNotIn(field,raw.decode())
+        hidden = json.loads(self.call(url+'&search=Hidden')[1])
+        self.assertEqual((hidden['total'],hidden['summary']['added']),(0,0))
+        self.assertEqual(self.call(url+'&category=adjustment')[0],400)
+        self.assertEqual(self.call(url+'&category=added&offset=0&search=')[0],200)
+        share('disable_activity')
+        self.assertEqual(self.call(url,headers={'If-None-Match':dict(headers)['ETag']})[0],403)
+        self.assertEqual(self.call(board)[0],200)
+        share('enable_activity')
+        share('disable')
+        self.assertEqual(self.call(url)[0],404)
+        self.assertFalse(share('create')['activity'])
+
     def test_public_leaderboard_is_opt_in_isolated_and_revocable(self):
         manage = '/api/studio/leaderboard/share'
         def share(action, token=self.a):
@@ -426,6 +472,51 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(row['amount'],5)
         self.assertEqual(self.post_guide('studio/activity',dict(params,year=2027))['entries'],[])
         self.post_guide('studio/activity',dict(params,month='2026-12'),400)
+
+    def test_device_calendar_across_public_private_and_drilldown(self):
+        from urllib.parse import urlencode
+        share = '/api/studio/leaderboard/share'
+        api = '/api' + json.loads(self.call(share,'POST',self.a,{'action':'create'})[1])['path']
+        self.assertEqual(self.call(api+'?metric=activity&timezone=Asia%2FTokyo')[0],403)
+        self.call(share,'POST',self.a,{'action':'enable_activity'})
+        now = datetime.fromisoformat('2027-01-01T01:00:00+00:00')
+        with self.store.connection() as db:
+            db.execute("INSERT OR REPLACE INTO broadcaster_rep_limits VALUES ('11',100,'America/Los_Angeles')")
+            for i,(at,amount) in enumerate([('2026-12-31T14:59:59',10),('2026-12-31T15:00:00',3),
+                                             ('2027-01-01T00:15:00',-2)]):
+                ts = datetime.fromisoformat(at+'+00:00').timestamp()
+                self.store.insert_event_receipt(db,'11',str(i),'channel.cheer',amount,ts)
+                self.store.record_support_viewer(db,'11',str(i),'Cat')
+        with patch('squat_capture.cloud.leaderboard.datetime') as clock:
+            clock.now.side_effect = now.astimezone
+            for zone,day,years,added in [('America/Los_Angeles','2026-12-31',[2026],13),
+                                         ('Asia/Tokyo','2027-01-01',[2027,2026],3)]:
+                for period in ('today','month','year'):
+                    for metric in ('added','forgiven','activity'):
+                        query = dict(metric=metric,period=period,search='Cat',offset=0,timezone=zone,category='all')
+                        private = self.post_guide('studio/leaderboard',query)
+                        public = json.loads(self.call(api+'?'+urlencode(query))[1])
+                        for data in (public,private):
+                            self.assertEqual((data['timezone'],data['years']),(zone,years))
+                            if metric=='activity':
+                                self.assertEqual((data['today'],data['summary']['net']),(day,added-2))
+                                self.assertEqual({r['day'] for r in data['entries']},{day})
+                                self.assertEqual(sum(data['summary']['trends']['added']),added)
+                            else:
+                                self.assertEqual(data['leaders'][0][metric],added if metric=='added' else 2)
+                        if metric=='added' and period=='today':
+                            params = dict(month='',viewer='',viewer_ref=private['leaders'][0]['viewer_ref'],
+                                          filter_by='added',before=None,timezone=zone,**private['dates'])
+                            rows = self.post_guide('studio/activity',params)
+                            self.assertEqual(rows['timezone'],zone)
+                            self.assertEqual(sum(r['amount'] for r in rows['entries']),added)
+        # Missing or newer timezone data falls back without changing the channel setting.
+        for suffix in ('','&timezone=Unknown%2FCity'):
+            data = json.loads(self.call(api+'?metric=activity&period=all'+suffix)[1])
+            self.assertEqual(data['timezone'],'America/Los_Angeles')
+        for bad in ('../UTC','A'*101,'', 'A//B'):
+            self.assertEqual(self.call(api+'?'+urlencode(dict(timezone=bad)))[0],400)
+        self.post_guide('studio/leaderboard',dict(query,timezone=['UTC']),400)
 
     def test_daily_and_weekly_leaderboards_match_activity_across_dst(self):
         # Sunday in Los Angeles, already Monday in UTC. The spring week lasts 167 hours.

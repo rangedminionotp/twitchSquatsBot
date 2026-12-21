@@ -1,10 +1,22 @@
 """Channel-scoped leaderboard reads and share link storage."""
 import secrets
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
 from squat_capture.cloud.ranking import ranking
+from squat_capture.cloud.board_activity import board_activity
+from squat_capture.cloud.calendar_periods import report_zone
 from squat_capture.cloud.receipt_queries import activity_bounds
+
+
+def _years(db, uid, zone, query):
+    # One indexed lookup per year, with the same calendar as the selected report.
+    before = datetime(2101, 1, 1, tzinfo=zone).timestamp()
+    while True:
+        last = db.execute(query, (uid, before)).fetchone()[0]
+        if not last or (year := datetime.fromtimestamp(last, zone).year) < 2000:
+            return
+        yield year
+        before = datetime(year, 1, 1, tzinfo=zone).timestamp()
 
 
 class LeaderboardRepository:
@@ -24,33 +36,47 @@ class LeaderboardRepository:
                            'ON CONFLICT(user_id) DO NOTHING', (uid, secrets.token_urlsafe(24)))
             elif action == 'disable':
                 db.execute('DELETE FROM leaderboard_links WHERE user_id=?', (uid,))
+            elif action in ('enable_activity', 'disable_activity'):
+                db.execute('UPDATE leaderboard_links SET activity_enabled=? WHERE user_id=?',
+                           (action == 'enable_activity', uid))
             elif action != 'status':
                 raise ValueError('Unknown sharing action')
-            row = db.execute('SELECT public_id FROM leaderboard_links WHERE user_id=?', (uid,)).fetchone()
-            return {'path': '/leaderboard/' + row[0] if row else None}
+            row = db.execute('SELECT public_id,activity_enabled FROM leaderboard_links WHERE user_id=?', (uid,)).fetchone()
+            return {'path': '/leaderboard/' + row[0] if row else None, 'activity': bool(row and row[1])}
 
-    def read(self, uid, dates_for, metric, search, offset, public):
+    def read(self, uid, dates_for, metric, search, offset, public, category, public_id, timezone):
         years = set()
         with self.connection() as db:
             db.execute('BEGIN')
+            # Re-check the exact link in the same snapshot, even after resolving its owner.
+            enabled = not public
+            if public and public_id:
+                link = db.execute('SELECT activity_enabled FROM leaderboard_links WHERE user_id=? AND public_id=?',
+                                  (uid, public_id)).fetchone()
+                if not link:
+                    raise PermissionError
+                enabled = bool(link[0])
+            if metric == 'activity' and not enabled:
+                raise PermissionError
             row = db.execute('SELECT timezone FROM broadcaster_rep_limits WHERE user_id=?', (uid,)).fetchone()
-            zone = ZoneInfo((row and row[0]) or 'UTC')
-            dates = dates_for(zone)
-            result, profiles = ranking(db, uid, activity_bounds(zone, **dates), metric, search, offset, public=public,
-                                       include_credits=True)
-            if public:
+            zone = report_zone(timezone, row and row[0])
+            dates, today = dates_for(zone)
+            bounds = activity_bounds(zone, **dates)
+            if metric == 'activity':
+                result, profiles = board_activity(db, uid, zone, today, bounds, search, category, offset)
+            else:
+                result, profiles = ranking(db, uid, bounds, metric, search, offset, public=public, include_credits=True)
+            if public or metric == 'activity':
+                result['activity_enabled'] = enabled
                 # The channel balance is current even on historical or empty boards.
                 result['channel'], result['channel_avatar'], result['owed'] = db.execute(
                     'SELECT login, avatar_url, owed FROM users WHERE id=?', (uid,)).fetchone()
-                for (created,) in db.execute('SELECT created FROM visible_subscription_credits WHERE user_id=?', (uid,)):
-                    years.add(datetime.fromtimestamp(created, zone).year)
-                # Do not use the private Wrapped report (it also includes personal workouts).
-                before = datetime(2101, 1, 1, tzinfo=zone).timestamp()
-                while True:
-                    last = db.execute('SELECT MAX(created) FROM event_receipts WHERE user_id=? '
-                                      'AND created<? AND amount<>0', (uid, before)).fetchone()[0]
-                    if not last or (year := datetime.fromtimestamp(last, zone).year) < 2000:
-                        break
-                    years.add(year)
-                    before = datetime(year, 1, 1, tzinfo=zone).timestamp()
+            result['timezone'] = str(zone)
+            for (created,) in db.execute('SELECT created FROM visible_subscription_credits WHERE user_id=?', (uid,)):
+                years.add(datetime.fromtimestamp(created, zone).year)
+            if enabled:
+                years.update(_years(db, uid, zone, 'SELECT MAX(recorded) FROM broadcaster_rep_log '
+                                                  'WHERE user_id=? AND recorded<? AND reps>0'))
+            years.update(_years(db, uid, zone, 'SELECT MAX(created) FROM event_receipts '
+                                              'WHERE user_id=? AND created<? AND amount<>0'))
         return result, profiles, dates, years

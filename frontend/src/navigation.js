@@ -26,7 +26,7 @@ const legacyPaths = new Map([
   ['/dashboard/history/leaderboard',leaderboardSection], ['/dashboard/streamlabs','integrations'],
 ]);
 
-export function dashboardSection({pathname, hash}) {
+export function dashboardSection({pathname, hash=''}) {
   if ((pathname === '/dashboard' || pathname === cloudLinks.console) && hash) {
     const section = hash.slice(1);
     if (section === legacyBoard) return leaderboardSection;

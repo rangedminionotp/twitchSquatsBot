@@ -55,8 +55,13 @@ def report_receipts(uid, bounds, *, include_credits=True):
     return sql, [*args, *sorted(TWITCH_SOURCES), *bounds]
 
 
-def activity_bounds(zone, year=None, month='', day='', week=''):
-    if year:
+def activity_bounds(zone, year=None, month='', day='', week='', start='', end=''):
+    if start or end:
+        start, end = date.fromisoformat(start), date.fromisoformat(end)
+        if not 0 <= (end - start).days < 365:
+            raise ValueError('Invalid date range')
+        end += timedelta(days=1)
+    elif year:
         start, end = date(year, 1, 1), date(year + 1, 1, 1)
     elif week:
         start = date.fromisoformat(week)

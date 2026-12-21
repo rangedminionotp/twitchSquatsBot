@@ -60,8 +60,12 @@ class ActivityHistory:
         self.queries = queries
         self.avatars = avatars
 
-    def page(self, uid, month, viewer, filter_by, before, day='', viewer_ref='', calendar_year=None, year=None, offset=0, week=''):
+    def page(self, uid, month, viewer, filter_by, before, day='', viewer_ref='', calendar_year=None, year=None,
+             offset=0, week='', start='', end='', timezone=None):
         if (not isinstance(viewer, str) or len(viewer) > 100 or
+                not isinstance(start, str) or not isinstance(end, str) or
+                ((start or end) and (year or calendar_year or month or day or week or
+                    not all(re.fullmatch(r'20[0-9]{2}-[0-9]{2}-[0-9]{2}', d) for d in (start,end)))) or
                 not isinstance(week, str) or (week and (day or month or year or calendar_year or
                     not re.fullmatch(r'20[0-9]{2}-[0-9]{2}-[0-9]{2}', week))) or
                 type(offset) is not int or not 0 <= offset <= 2**53-1 or
@@ -82,7 +86,7 @@ class ActivityHistory:
             offset = before[1]
         report = self.queries.timeline(uid, year=year, month=month, day=day, week=week,
             viewer=viewer, viewer_ref=viewer_ref, filter_by=filter_by, calendar_year=calendar_year,
-            before=before, offset=offset)
+            before=before, offset=offset, start=start, end=end, timezone=timezone)
         if calendar_year:
             return report
         page = report['page']

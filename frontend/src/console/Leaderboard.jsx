@@ -1,6 +1,7 @@
 import {publicRanking} from '../../../static/cloud/api.js';
 import {useCallback, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import {ShareLeaderboard} from './ShareLeaderboard.jsx';
+import {BoardActivity} from './BoardActivity.jsx';
 import {useFilterPopup} from './useFilterPopup.js';
 import {useReportRevision} from './useReportRevision.js';
 import {SupporterAvatar} from './SupporterAvatar.jsx';
@@ -10,6 +11,7 @@ import {measureRanking, moveRanking} from './rankingMotion.js';
 import {Icon} from './HistoryIcon.jsx';
 import {signedCount} from './wrappedReport.js';
 import {contributionLabel} from './contributionLabel.js';
+import {deviceCalendar} from './activityCalendar.js';
 
 import {activityQuery, rankingFilters, rankingQuery} from './historyQuery.js';
 import {Pagination, usePageTarget} from './Pagination.jsx';
@@ -22,11 +24,12 @@ function Crown() {
 }
 
 const periods = [
-  ['today','Today','sun'], ['week','This week','week'], ['month','This month','month'],
-  ['year','This year','flag'], ['all','All time','infinity'],
+  ['today','Today','sun'], ['week','This week','week'], ['last7','Last 7 days','calendar'],
+  ['month','This month','month'], ['last30','Last 30 days','calendar'],
+  ['year','This year','flag'], ['last365','Last 365 days','calendar'], ['all','All time','infinity'],
 ];
 
-function PeriodPicker({period, years=[], onChange}) {
+function PeriodPicker({period, years=[], timezone, onChange}) {
   const id = useId();
   const {open,setOpen,picker,trigger,close} = useFilterPopup();
   const [,label,icon] = periods.find(([key])=>key===period) ?? [period,String(period),'calendar'];
@@ -61,10 +64,12 @@ function PeriodPicker({period, years=[], onChange}) {
   return <div ref={picker} className="ranking-period" onKeyDown={navigate}
     onBlur={event=>{if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);}}>
     <button type="button" ref={trigger} className="period-trigger" aria-label={'Leaderboard period, '+label}
+      title={timezone}
       aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? id : undefined} onClick={()=>setOpen(!open)}>
       <Icon name={icon}/>{label}<Icon name="down"/>
     </button>
     {open && <div id={id} role="listbox" aria-label="Leaderboard period" className="period-options">
+      {timezone && <div className="period-zone" role="presentation">{timezone.replaceAll('_',' ')}</div>}
       {periods.map(([key,text,symbol])=>option(key,text,symbol))}
       {available.length>0 && <div role="group" aria-label="By year">
         <div className="event-group-title" aria-hidden="true">By year</div>
@@ -74,14 +79,14 @@ function PeriodPicker({period, years=[], onChange}) {
   </div>;
 }
 
-export function DashboardLeaderboard({navigate, load, loadHistory, share, supportRevision}) {
-  const updateKey = useReportRevision(supportRevision);
-  function viewActivity(person, dates, metric) {
-    navigate('history', {fromLeaderboard:true}, activityQuery({
+export function DashboardLeaderboard({navigate, load, share, supportRevision, activityRevision}) {
+  function viewActivity(person, dates, metric, timezone) {
+    navigate('history', {fromLeaderboard:true,boardTimezone:timezone}, activityQuery({
       viewer:person.viewer, viewerRef:person.viewer_ref, dates, filter:[metric],
     }));
   }
-  return <Leaderboard load={load} loadHistory={loadHistory} share={share} updateKey={updateKey}
+  return <Leaderboard load={load} share={share}
+    supportRevision={supportRevision} activityRevision={activityRevision}
     onBack={history.state?.fromReview ? backToSource : undefined} onViewer={viewActivity}/>;
 }
 
@@ -106,6 +111,7 @@ function RankingRow({person,metric,gain,onView,onDiscover}) {
   const feeders = metric==='forgiven';
   const details = !onView && person.breakdown?.length > 0;
   const Entry = onView || details ? 'button' : 'div';
+  /** @type {import('react').ButtonHTMLAttributes<HTMLButtonElement>} */
   const action = onView ? {type:'button',onClick:()=>onView(person),title:'View activity for '+person.viewer}
     : details ? {type:'button','aria-expanded':open,'aria-controls':id,
       onClick:()=>{
@@ -136,10 +142,36 @@ function RankingRow({person,metric,gain,onView,onDiscover}) {
   </li>;
 }
 
-export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false,updateKey}) {
-  const [years,setYears] = useState(()=>shared ? [] : history.state?.years);
+function useDeviceCalendar() {
+  const [calendar,setCalendar] = useState(deviceCalendar);
+  useEffect(()=>{
+    function check() {
+      if (document.hidden) return;
+      const next = deviceCalendar();
+      setCalendar(old=>old.timezone===next.timezone && old.day===next.day ? old : next);
+    }
+    // No network request unless the local day or device time zone changes.
+    const timer = setInterval(check,60000);
+    window.addEventListener('focus',check);
+    document.addEventListener('visibilitychange',check);
+    return ()=>{
+      clearInterval(timer);
+      window.removeEventListener('focus',check);
+      document.removeEventListener('visibilitychange',check);
+    };
+  },[]);
+  return calendar;
+}
+
+export function Leaderboard({load,onViewer=null,onBack=null,share=null,shared=false,
+                             supportRevision=null,activityRevision=null}) {
+  const calendar = useDeviceCalendar();
+  const [years,setYears] = useState([]);
   const [filters,setFilters] = useState(()=>rankingFilters(location.search));
   const {period,metric,search,offset} = filters;
+  const activity = metric==='activity';
+  const updateKey = useReportRevision(activity ? activityRevision : supportRevision);
+  const [canActivity,setCanActivity] = useState(!shared);
   const [page,setPage] = useState(null);
   const [error,setError] = useState(false);
   const [channel,setChannel] = useState(null);
@@ -159,16 +191,6 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
   const {list,requestPage} = usePageTarget(page);
   const feeders = metric==='forgiven';
 
-  // A direct link has no originating Wrapped report to supply the year list.
-  useEffect(()=>{
-    if (shared || years) return;
-    let active = true;
-    loadHistory(new Date().getFullYear()).then(report=>{
-      if (active) setYears(report.years);
-    }).catch(()=>{if (active) setYears([]);});
-    return ()=>{active=false;};
-  },[loadHistory,years,shared]);
-
   useEffect(()=>{
     const controller = new AbortController();
     const lastRead = {};
@@ -177,27 +199,42 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
       if (busy || (shared && document.hidden)) return;
       busy = true;
       try {
-        const data = await load(filters,controller.signal,lastRead);
+        const request = calendar.timezone ? {...filters,timezone:calendar.timezone} : filters;
+        const data = await load(request,controller.signal,lastRead);
         if (controller.signal.aborted) return;
-        if (offset && !data.leaders.length) {
+        if (offset && !(activity ? data.entries : data.leaders).length) {
           change({offset:0},true);
           return;
         }
-        if (shared) {
+        setYears(data.years);
+        if (shared || activity) {
           // Expanded rows may have changed the layout since the previous poll.
           if (previous.current) {
             for (const item of previous.current.entries.values()) item.top = item.row.offsetTop;
           }
-          setYears(data.years);
           setChannel({login:data.channel, avatar:data.channel_avatar, twitch:true, owed:data.owed});
-          timer = setTimeout(refresh,6000);
+          if (shared) {
+            setCanActivity(data.activity_enabled===true);
+            timer = setTimeout(refresh,6000);
+          }
         }
         received = true;
         setError(false);
         // A resumed tab needs fresh row measurements even after a 304.
-        setPage(shared && !previous.current ? {...data} : data);
+        if (activity) {
+          // Keep the reader's position when newly arrived events shift page boundaries.
+          setPage(old=>offset && old && old.timezone===data.timezone && old.today===data.today &&
+            old.entries[0]?.key!==data.entries[0]?.key
+            ? {...data,entries:old.entries,pending:true} : data);
+        } else setPage(shared && !previous.current ? {...data} : data);
       } catch (failure) {
         if (controller.signal.aborted) return;
+        if (shared && activity && failure.status===403) {
+          setCanActivity(false);
+          setYears([]);
+          change({metric:'added'},true);
+          return;
+        }
         if (shared && failure.status===404) {
           document.removeEventListener('visibilitychange',resume);
           setPage(null);
@@ -223,10 +260,10 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
       clearTimeout(timer);
       document.removeEventListener('visibilitychange',resume);
     };
-  },[load,filters,shared,updateKey]);
+  },[load,filters,shared,updateKey,calendar]);
 
   useLayoutEffect(()=>{
-    if (!shared) return;
+    if (!shared || activity) return;
     const current = page && !document.hidden ? measureRanking(list.current,page,metric) : null;
     const delta = current && previous.current && moveRanking(previous.current,current,feeders);
     previous.current = current;
@@ -245,6 +282,8 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
   function change(patch,replace=false) {
     previous.current = null;
     const next = {...filters,offset:0,...patch};
+    if (next.metric!=='activity' || next.category==='all') delete next.category;
+    if ('category' in patch && next.category===filters.category) return;
     restore.current = null;
     updateQuery(rankingQuery(next),{typing:'search' in patch,replace});
     setPage(null);
@@ -253,29 +292,34 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
   }
   function view(person) {
     history.replaceState({...history.state,rankingScroll:window.scrollY},'');
-    onViewer(person,page.dates,metric);
+    onViewer(person,page.dates,metric,page.timezone);
   }
 
-  const periodPicker = <PeriodPicker period={period} years={years} onChange={period=>change({period})}/>;
+  const periodPicker = <PeriodPicker period={period} years={years} timezone={page?.timezone ?? calendar.timezone}
+    onChange={period=>change({period})}/>;
   const searchBox = <label><Icon name="search"/>
     <input className="control" type="search" placeholder="Find a viewer" aria-label="Search supporters"
       value={search} maxLength={100} onBlur={endSearchEdit} onChange={e=>change({search:e.target.value})}/>
   </label>;
   const tabs = <div className="ranking-metrics" role="group" aria-label="Leaderboard type">
-    <button type="button" aria-pressed={!feeders} onClick={()=>feeders && change({metric:'added'})}>
+    <button type="button" aria-pressed={metric==='added'} onClick={()=>metric!=='added' && change({metric:'added'})}>
       <Icon name="sets"/>Top Challengers
     </button>
     <button type="button" aria-pressed={feeders} onClick={()=>!feeders && change({metric:'forgiven'})}>
       <Icon name="fries"/>Top Feeders
     </button>
+    {canActivity && <button type="button" aria-pressed={activity} onClick={()=>!activity && change({metric:'activity'})}>
+      <Icon name="activity"/>Activity
+    </button>}
   </div>;
   if (shared && error===404) return <p role="alert">This leaderboard link is no longer available.</p>;
   return <main className="workspace history-page leaderboard" data-metric={metric}>
     {onBack && <button type="button" className="history-back" onClick={onBack}>
       <Icon name="down"/>Back to Year in review
     </button>}
-    {shared ? <>
-      <PublicRankingBanner channel={channel} summary={page?.summary} metric={metric}/>
+    {shared || activity ? <>
+      <PublicRankingBanner channel={channel} summary={page?.summary} metric={metric}
+        action={!shared && <ShareLeaderboard manage={share} period={period} metric={metric}/>}/>
       <div className="public-toolbar">{tabs}<div className="ranking-filters">{searchBox}{periodPicker}</div></div>
     </> : <>
     <div className="ranking-title">
@@ -287,10 +331,13 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
     </div>
     {tabs}
     </>}
-    {shared && page?.leaders.some(person=>person.breakdown?.length>0) &&
+    {shared && page?.leaders?.some(person=>person.breakdown?.length>0) &&
       <div className="ranking-hint" aria-hidden={!showHint}>
         <p>Select a supporter to see their contribution breakdown.</p>
       </div>}
+    {activity ? <BoardActivity page={page} filters={filters} list={list} error={error}
+      onCategory={category=>change({category})} retry={()=>change({offset},true)}
+      onPage={offset=>{requestPage();change({offset});}}/> :
     <section className="ranking-panel" ref={list} tabIndex={-1} aria-label={feeders ? 'Top Feeders' : 'Top Challengers'}>
       {!shared && <div className="ranking-filters">
         {searchBox}
@@ -317,6 +364,6 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
       </p>}
       {page && <Pagination total={page.total} offset={offset} unit="supporters"
         onChange={offset=>{requestPage();change({offset});}}/>}
-    </section>
+    </section>}
   </main>;
 }

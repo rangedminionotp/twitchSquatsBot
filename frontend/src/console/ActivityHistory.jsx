@@ -199,8 +199,10 @@ function ActivityFeed({load,avatar,renewalAccess,updateKey}) {
   const [error,setError] = useState(false);
   const [revision,setRevision] = useState(0);
   const [timezone,setTimezone] = useState();
+  const boardZone = history.state?.boardTimezone;
   const filters = useMemo(()=>({viewer:viewerRef ? '' : viewer, viewer_ref:viewerRef,
-    filter_by:filter.length>1 ? filter : filter[0] || 'all'}),[viewer,viewerRef,filter]);
+    ...(boardZone ? {timezone:boardZone} : {}),
+    filter_by:filter.length>1 ? filter : filter[0] || 'all'}),[viewer,viewerRef,filter,boardZone]);
   const loadDays = useCallback(year=>load({...filters,month:'',before:null,calendar_year:year}),[load,filters,updateKey]);
   useEffect(() => {
     const controller = new AbortController();
@@ -239,7 +241,7 @@ function ActivityFeed({load,avatar,renewalAccess,updateKey}) {
     search.current.focus({preventScroll:true});
     search.current.scrollIntoView({block:'nearest'});
   }
-  const filtered = Boolean(viewer || dates.day || dates.week || dates.month || dates.year || filter.length);
+  const filtered = Boolean(viewer || dates.day || dates.week || dates.month || dates.year || dates.start || filter.length);
   const setsOnly = filter.length===1 && filter[0]==='sets';
   return <div className="activity-feed" ref={list} tabIndex={-1} role="region" aria-label="Activity events">
     <div className="event-filters">
@@ -287,7 +289,7 @@ export function HistoryPage({page,navigate,login,avatar,loadHistory,loadActivity
   }
   function onLeaderboard(report) {
     rememberReview();
-    navigate(leaderboardSection,{fromReview:true,years:report.years},
+    navigate(leaderboardSection,{fromReview:true},
       rankingQuery({period:report.year,metric:'added'}));
   }
   function viewActivity(dates, person, metric) {

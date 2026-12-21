@@ -224,6 +224,77 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual([(r['number'],r['status'],r['reps'],r['target']) for r in page['entries']],
                          [(4,'active',1,15),(3,'stopped',6,10),(2,'completed',10,10),(1,'completed',10,10)])
 
+    def test_board_activity_totals_filtering_ties_and_real_reps(self):
+        def board(search='', category='all', offset=0):
+            return leaderboard(self.boards, '11', 'activity', 'all', search, offset, category=category)
+        sets = Challenges(self.store)
+        for i in range(11):
+            run = sets.start('11','start'+str(i),10)['id']
+            lease = sets.claim('11',run,'cam')['lease']
+            for count in ([1,1,10] if i < 10 else [1,1]):
+                sets.progress('11',run,lease,count)
+        self.store.set_owed('11', 789)
+        with self.store.connection() as db:
+            for i in range(43):
+                key = 'event-'+str(i)
+                self.store.insert_event_receipt(db,'11',key,GIFT,15,1713333333)
+                self.store.record_support_quantity(db,'11',key,5)
+                self.store.record_support_viewer(db,'11',key,'Cat')
+            self.store.insert_event_receipt(db,'11','feed',REDEMPTION,-24,1713333333)
+            self.store.record_support_viewer(db,'11','feed','Friend')
+        first, second, third = [board(offset=i) for i in (0,25,50)]
+        stats = first['summary']
+        self.assertEqual([stats[k] for k in ('added','completed','forgiven','net','deducted')],[645,101,24,520,0])
+        self.assertEqual(sum(stats['trends']['net']),520)
+        self.assertEqual(first['owed'],789)
+        self.assertEqual(second['summary'],stats)
+        self.assertEqual([len(p['entries']) for p in (first,second,third)],[25,25,5])
+        self.assertEqual(len({r['key'] for p in (first,second,third) for r in p['entries']}),55)
+        completed = board(category='completed')
+        self.assertEqual(completed['summary'],stats)
+        self.assertEqual([r['amount'] for r in completed['entries']],[-1]+[-10]*10)
+        self.assertFalse(completed['entries'][0]['complete'])
+        self.assertTrue(completed['entries'][1]['complete'])
+        self.assertEqual(board('@cAt')['summary']['net'],645)
+        self.assertEqual(board('cat', 'forgiven')['total'],0)
+        self.assertEqual(board('cat')['entries'][0]['quantity'],5)
+        self.assertEqual(board('channel')['summary']['net'],-101)
+
+    def test_board_activity_original_quantity_duplicate_receipts_and_unknown_sources(self):
+        for _ in range(2):
+            self.event(GIFT,'same',total=5,user_name='Cat',user_id='123')
+        self.store.save_rules('11',dict(self.rules,gift_reps=25,bonuses=[]))
+        with self.store.connection() as db:
+            self.store.insert_event_receipt(db,'11','new','future-kind',8,1700000000)
+            self.store.insert_event_receipt(db,'11','redeem',REDEMPTION,-2,1700000001)
+            self.store.record_support_quantity(db,'11','redeem',5)
+        report = leaderboard(self.boards,'11','activity','all','',0)
+        self.assertEqual([(r['kind'],r['quantity'],r['amount']) for r in report['entries']],
+                         [('gift',5,18),('fries',5,-2),('other',1,8)])
+
+    def test_board_activity_rolling_days_include_dst_and_preserve_history_filter(self):
+        from unittest.mock import patch
+        from zoneinfo import ZoneInfo
+        zone = ZoneInfo('America/Los_Angeles')
+        now = datetime(2026,3,10,12,tzinfo=zone)
+        start = datetime(2026,3,4,tzinfo=zone).timestamp()
+        end = datetime(2026,3,11,tzinfo=zone).timestamp()
+        self.assertEqual(end-start,167*3600)
+        Challenges(self.store).daily.save('11',100,str(zone))
+        with self.store.connection() as db:
+            for i, ts in enumerate([start-1,start,end-1,end]):
+                self.store.insert_event_receipt(db,'11',str(i),GIFT,1,ts)
+                self.store.record_support_viewer(db,'11',str(i),'Cat')
+        with patch('squat_capture.cloud.leaderboard.datetime') as clock:
+            clock.now.return_value = now
+            for metric in ['activity','added']:
+                result = leaderboard(self.boards,'11',metric,'last7','',0)
+                if metric == 'activity':
+                    self.assertEqual(result['total'],2)
+                    self.assertEqual(result['summary']['trends']['added'],[1,0,0,0,0,0,1])
+                else:
+                    self.assertEqual(len(self.read(**result['dates'])['entries']),2)
+
     def test_midnight_set_matches_heatmap_across_years(self):
         now = datetime.fromisoformat('2027-01-01T07:59:58+00:00').timestamp()
         sets = Challenges(self.store, lambda: now)
@@ -233,7 +304,11 @@ class ActivityTests(unittest.TestCase):
         sets.progress('11',run,lease,4)
         now += 3
         sets.progress('11',run,lease,10)
+        full = leaderboard(self.boards,'11','activity','all','',0)
+        self.assertEqual([row['amount'] for row in full['entries']],[-10])
         for day, reps in [('2026-12-31',4),('2027-01-01',6)]:
+            part, = leaderboard(self.boards,'11','activity',int(day[:4]),'',0)['entries']
+            self.assertEqual((part['amount'],part['partial']),(-reps,True))
             page = self.read(day=day)
             row, = page['entries']
             self.assertTrue(row['split'])
@@ -715,6 +790,11 @@ class ActivityTests(unittest.TestCase):
                 self.store.record_support_viewer(db,'11',str(i),'Alice')
         rows = self.read(day='2026-03-08', viewer='@ali')['entries']
         self.assertEqual([r['source'] for r in rows], [CHEER,GIFT])
+        from unittest.mock import patch
+        with patch('squat_capture.cloud.leaderboard.datetime') as clock:
+            clock.now.return_value = datetime.fromisoformat('2026-03-08T16:00:00-07:00')
+            today = leaderboard(self.boards,'11','activity','today','',0)
+        self.assertEqual(today['summary']['trends']['added'], [5]+[0]*10+[5])
         self.assertEqual(len(self.read(day='2026-03-08',filter_by='gifts')['entries']),1)
         self.assertEqual(len(self.read(filter_by='gifts')['entries']),3)
         self.assertEqual(self.read(filter_by='points')['entries'],[])

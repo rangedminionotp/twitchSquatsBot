@@ -1,9 +1,9 @@
 """SQLite timeline, workout grouping and reconciliation under one read snapshot."""
 import time
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
 from squat_capture.cloud import activity_audit
+from squat_capture.cloud.calendar_periods import report_zone
 from squat_capture.cloud.events import GIFT, CHEER, REDEMPTION
 from squat_capture.cloud.ranking import ranking
 from squat_capture.cloud.receipt_identity import PAGE_SIZE, contribution_reference
@@ -77,7 +77,7 @@ def _reconcile(db, uid, bounds, sql, args):
         added += credits
     completed = db.execute("SELECT COALESCE(SUM(reps),0) FROM broadcaster_rep_log WHERE user_id=?" +
                            (' AND recorded>=? AND recorded<?' if bounds else ''), (uid, *bounds)).fetchone()[0]
-    activity['completed'] = db.execute("SELECT COALESCE(SUM(reps),0) FROM (" + _set_query(bounds) + ")",
+    activity['completed'] = db.execute("SELECT COALESCE(SUM(reps),0) FROM (" + set_query(bounds) + ")",
                                        (uid, *bounds, uid)).fetchone()[0]
     activity['matches'] = (added, forgiven, completed) == (activity['added'],activity['forgiven'],activity['completed'])
     for metric in ('added', 'forgiven'):
@@ -92,7 +92,7 @@ def _reconcile(db, uid, bounds, sql, args):
     return activity
 
 
-def _set_query(bounds):
+def set_query(bounds):
     # Each accepted rep belongs to its channel-local day, including sets spanning midnight.
     # Apply the cursor *after* grouping so a set cannot reappear with a partial count.
     sql = """
@@ -121,7 +121,7 @@ def _activity_page(db, uid, sql, args, bounds, include_sets, before, offset):
     timeline = 'SELECT created, 0 AS is_set, receipt_row AS sort_id FROM receipts'
     sources = 'WITH receipts AS (' + sql + ')'
     if include_sets:
-        sources += ', workouts AS (' + _set_query(bounds) + ')'
+        sources += ', workouts AS (' + set_query(bounds) + ')'
         args.extend((uid, *bounds, uid))
         timeline += ' UNION ALL SELECT created, 1, first_log FROM workouts'
     sources += ', timeline AS (' + timeline + ')'
@@ -150,16 +150,17 @@ class ActivityQueries:
     def __init__(self, connection):
         self.connection = connection
 
-    def timeline(self, uid, *, year, month, day, week, viewer, viewer_ref, filter_by, calendar_year, before, offset):
+    def timeline(self, uid, *, year, month, day, week, viewer, viewer_ref, filter_by, calendar_year, before, offset,
+                 start='', end='', timezone=None):
         conditions, kinds, include_sets = _activity_filter(filter_by)
         include_sets = include_sets and not (viewer.strip() or viewer_ref)
         with self.connection() as db:
             db.execute('BEGIN')
             zone = db.execute('SELECT timezone FROM broadcaster_rep_limits WHERE user_id=?', (uid,)).fetchone()
-            zone = ZoneInfo((zone and zone[0]) or 'UTC')
+            zone = report_zone(timezone, zone and zone[0])
             db.create_function('activity_day', 1,
                                lambda ts: datetime.fromtimestamp(ts, zone).date().isoformat(), deterministic=True)
-            bounds = activity_bounds(zone, calendar_year or year, month, day, week)
+            bounds = activity_bounds(zone, calendar_year or year, month, day, week, start, end)
             sql, args = _timeline(uid, bounds, conditions, kinds)
             query = viewer.strip().lstrip('@')
             if query:
@@ -171,7 +172,7 @@ class ActivityQueries:
                 sql += ' WHERE activity_viewer(kind,name,twitch_id)=?'
                 args.append(viewer_ref)
             if calendar_year:
-                # Use the same channel-local dates and filters as the list, without pagination or avatars.
+                # Use the same local dates and filters as the list, without pagination or avatars.
                 dates = 'SELECT DISTINCT activity_day(created) FROM (' + sql + ')'
                 if include_sets:
                     dates += """ UNION SELECT activity_day(recorded) FROM broadcaster_rep_log

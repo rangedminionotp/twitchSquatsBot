@@ -78,10 +78,11 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     avatars = getattr(twitch_data, 'viewer_avatars', None)
     actions.command('/api/studio/history', partial(year_in_review, store.connection, avatars=avatars), fields=('year',))
     actions.command('/api/studio/leaderboard', partial(leaderboard, boards, avatars=avatars),
-                    fields=('metric', 'period', 'search', 'offset'))
+                    accepts=lambda payload: payload.keys() - {'category', 'timezone'} == {'metric', 'period', 'search', 'offset'})
     actions.command('/api/studio/leaderboard/share', boards.share_link, fields=('action',))
     actions.command('/api/studio/activity', ActivityHistory(ActivityQueries(store.connection), avatars).page,
-                    accepts=lambda payload: payload.keys() - {'day', 'week', 'viewer_ref', 'calendar_year', 'year', 'offset'} ==
+                    accepts=lambda payload: payload.keys() - {'day', 'week', 'viewer_ref', 'calendar_year', 'year', 'offset',
+                                                              'start', 'end', 'timezone'} ==
                     {'month', 'viewer', 'filter_by', 'before'})
     registration = Registration(settings, store)
     actions.command('/api/registration', registration.update, fields=('enabled',),

@@ -20,8 +20,8 @@ def leaderboard_reader(boards, avatars):
         if not ranking_reads.allow(uid, 600):
             return handler.reply(429, {'error': 'Please try again in a minute.'})
         try:
-            args = parse_qs(parsed.query, keep_blank_values=True, max_num_fields=4)
-            if args.keys() - {'period','metric','search','offset'} or any(len(v)!=1 for v in args.values()):
+            args = parse_qs(parsed.query, keep_blank_values=True, max_num_fields=6)
+            if args.keys() - {'period','metric','search','offset','category','timezone'} or any(len(v)!=1 for v in args.values()):
                 raise ValueError
             filters = {key: values[0] for key, values in args.items()}
             period = filters.get('period', 'year')
@@ -32,7 +32,10 @@ def leaderboard_reader(boards, avatars):
                 raise ValueError
             data = leaderboard(boards, uid, filters.get('metric','added'), period,
                                filters.get('search',''), int(offset), public=True,
-                               avatars=avatars)
+                               avatars=avatars, public_id=match[2], category=filters.get('category','all'),
+                               timezone=filters.get('timezone'))
+        except PermissionError:
+            return handler.reply(403, {'error':'Activity is not shared.'})
         except ValueError:
             return handler.reply(400, {'error':'Invalid leaderboard filter'})
         handler.reply(200, data, snapshot=True)

@@ -101,6 +101,8 @@ def install(db):
             user_id TEXT PRIMARY KEY REFERENCES users(id), stream_id TEXT,
             state TEXT NOT NULL, checked REAL NOT NULL);
     ''')
+    if 'activity_enabled' not in {row['name'] for row in db.execute('PRAGMA table_info(leaderboard_links)')}:
+        db.execute('ALTER TABLE leaderboard_links ADD COLUMN activity_enabled INTEGER NOT NULL DEFAULT 0')
     if 'ended' not in {row['name'] for row in db.execute('PRAGMA table_info(stream_sessions)')}:
         db.execute('ALTER TABLE stream_sessions ADD COLUMN ended REAL')
     overlay_columns = {row['name'] for row in db.execute('PRAGMA table_info(overlays)')}

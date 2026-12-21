@@ -8,14 +8,14 @@ from squat_capture.cloud.supporter_details import KINDS
 ORDER = ('gift', 'sub', 'bits', 'points', 'fries', 'tip', 'other')
 
 
-def _category(row):
+def contribution_kind(row):
     if row['kind'] == REDEMPTION:
         return 'fries' if row['amount'] < 0 else 'points'
     kind = KINDS.get(row['kind'], 'other')
     return {'resub': 'sub', 'donation': 'tip'}.get(kind, kind)
 
 
-def _quantity(kind, row, facts):
+def contribution_quantity(kind, row, facts):
     # Subscriptions, redemptions and tips count once per settled event. Never
     # publish a tip's currency or monetary value. Gift and Bits totals can vary.
     if kind not in ('gift', 'bits'):
@@ -56,10 +56,10 @@ def _legacy_bonus(explanation, quantity, amount):
 
 
 def add_contribution(groups, row):
-    kind = _category(row)
+    kind = contribution_kind(row)
     amount = abs(row['amount'])
     facts = json.loads(row['facts']) if row['facts'] else {}
-    quantity = _quantity(kind, row, facts)
+    quantity = contribution_quantity(kind, row, facts)
     bonus = facts.get('bonus')
     if bonus is None and kind in ('gift', 'bits'):
         bonus = _legacy_bonus(row['explanation'], quantity, amount)

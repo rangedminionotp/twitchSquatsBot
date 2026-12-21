@@ -93,6 +93,8 @@ export function CloudConsole() {
       }
     }
   }
+  const activityRevision = [snapshot.user.support_revision,snapshot.user.owed,snapshot.user.lifetime,
+    snapshot.challenge?.id,snapshot.challenge?.status,snapshot.challenge?.target,snapshot.daily_reps?.timezone].join(':');
   return <div className="shell react-console" data-focus={focused}>
     {!isOfflinePreview() && <Suspense fallback={null}>
       <StreamComplete key={accountId} account={accountId} login={snapshot.user.login}
@@ -124,13 +126,13 @@ export function CloudConsole() {
     </Activity>
     <Suspense fallback={<p role="status">{copy.loadingStatus}</p>}>
     {inHistory && <HistoryPage key={accountId+':'+entry} login={snapshot.user.login} avatar={snapshot.user.avatar_url}
-      activityRevision={[snapshot.user.support_revision,snapshot.user.owed,snapshot.user.lifetime,
-        snapshot.challenge?.id,snapshot.challenge?.status,snapshot.challenge?.target,snapshot.daily_reps?.timezone].join(':')}
+      activityRevision={activityRevision}
       page={page} navigate={navigate} renewalAccess={{csrf:snapshot.csrf,authorized:snapshot.badges_authorized}}
       loadActivity={loadActivity} loadHistory={loadHistory} loadRecap={loadRecap} stream={snapshot.stream}/>}
     {page === leaderboardSection && <DashboardLeaderboard key={accountId+':'+entry} navigate={navigate}
+      activityRevision={activityRevision}
       supportRevision={[snapshot.user.support_revision,snapshot.daily_reps?.timezone].join(':')}
-      load={loadLeaderboard} loadHistory={loadHistory} share={shareLeaderboard}/>}
+      load={loadLeaderboard} share={shareLeaderboard}/>}
     {page === 'integrations' && <StreamlabsSetup loadRewards={loadRewards} key={accountId} snapshot={snapshot} busy={busy} mutate={mutate} error={error}/>}
     </Suspense>
   </div>;

@@ -4,7 +4,7 @@ import {RankingCat} from './RankingCat.jsx';
 import {SupporterAvatar} from './SupporterAvatar.jsx';
 import {Icon} from './HistoryIcon.jsx';
 
-export function PublicRankingBanner({channel, summary, metric}) {
+export function PublicRankingBanner({channel, summary, metric, action}) {
   const canvas = useRef(null);
   const feeders = metric==='forgiven';
   useLayoutEffect(()=>mountLeaderboardSky(canvas.current,feeders),[feeders]);
@@ -14,14 +14,14 @@ export function PublicRankingBanner({channel, summary, metric}) {
       <SupporterAvatar person={channel}/>
       <span className="ranking-handle" title={'@'+channel.login}>@{channel.login}</span>
     </>}</div>
-    <h1>Leaderboard</h1>
+    <div className="banner-heading"><h1>Leaderboard</h1>{action}</div>
     <div className="ranking-summary">
       <span><b>{summary?.supporters.toLocaleString('en-US') ?? '—'}</b> {summary?.supporters===1?'supporter':'supporters'}</span>
-      <span><b>{summary?.squats.toLocaleString('en-US') ?? '—'}</b> {summary?.squats===1?'squat':'squats'} {metric}</span>
+      {metric!=='activity' && <span><b>{summary?.squats.toLocaleString('en-US') ?? '—'}</b> {summary?.squats===1?'squat':'squats'} {metric}</span>}
       <span className="ranking-owed" aria-live="polite" aria-atomic="true">
         <Icon name="sets"/><b>{channel?.owed?.toLocaleString('en-US') ?? '—'}</b> currently owed
       </span>
     </div>
-    <RankingCat pose={metric}/>
+    <RankingCat pose={feeders ? 'forgiven' : 'added'}/>
   </header>;
 }
