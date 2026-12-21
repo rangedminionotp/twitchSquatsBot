@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {Copy,ArrowUp,ArrowDown,Trash2,Plus} from 'lucide-react';
-import {catalog} from './catalog.js';
+import {catalog,limits} from './catalog.js';
 import {Fields,TextField} from './Fields.jsx';
 import {duplicate,metricUses,layerName,move,uid,without} from './document.js';
 
@@ -24,7 +24,7 @@ export function Metrics({doc,patch,samples,setSamples}) {
       </section>;
     })}
     <TextField label="New metric" value={name} onChange={setName}/>
-    <button type="button" disabled={!name.trim()||doc.slots.length>=32}
+    <button type="button" disabled={!name.trim()||doc.slots.length>=limits.slots}
       onClick={()=>{patch({slots:[...doc.slots,{id:uid(),kind:'metric',label:name.trim()}]});setName('');}}>
       <Plus size={15}/>Add metric</button>
   </details>;
@@ -41,7 +41,7 @@ export function LayerEditor({doc,item,patch,replace,select,samples,setSamples}) 
         <button type="button" aria-label="Move up" disabled={!index} onClick={()=>patch({layers:move(doc.layers,item.id,index-1)})}><ArrowUp size={16}/></button>
         <button type="button" aria-label="Move down" disabled={index===doc.layers.length-1}
           onClick={()=>patch({layers:move(doc.layers,item.id,index+1)})}><ArrowDown size={16}/></button>
-        <button type="button" aria-label="Duplicate layer" disabled={doc.layers.length>=32} onClick={clone}><Copy size={16}/></button>
+        <button type="button" aria-label="Duplicate layer" disabled={doc.layers.length>=limits.layers} onClick={clone}><Copy size={16}/></button>
         <button type="button" aria-label="Delete layer" onClick={()=>{patch({layers:without(doc.layers,item.id)});select('');}}><Trash2 size={16}/></button>
       </div>
     </div>

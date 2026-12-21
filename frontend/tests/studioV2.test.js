@@ -1,11 +1,50 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {catalog,availableTriggers,fieldsFor,presets,sources,defaults,assets} from '../src/studio/catalog.js';
+import {previewReward} from '../src/studio/previewReward.js';
+import {catalog,limits,availableTriggers,fieldsFor,presets,sources,defaults,assets} from '../src/studio/catalog.js';
 import {addRule,classicLayers,customizeEvent,duplicate,layer,metricUses,migrate,move,portable,preset,tier,without} from '../src/studio/document.js';
 import {validateDocument,importDesign,validateProps} from '../src/studio/validation.js';
 import {createPlayer,match,simulation,signalInbox} from '../src/studio/playback.js';
 import {designHistory,sameDesign,startDesign} from '../src/console/overlayDesign.js';
 import {alertMedia,clipDuration,subscriptionInbox} from '../src/overlay/daydream.js';
+
+test('the navigator and importer enforce shared slot, rule and tier boundaries',()=>{
+  const slots=Array.from({length:limits.slots},(_,i)=>({id:'slot'+i,label:'Test',kind:'metric'}));
+  const doc={...preset('blank').template,slots};
+  validateDocument(doc);
+  const choices=availableTriggers(doc).map(([key])=>key);
+  assert.ok(choices.includes('gift'));
+  assert.ok(!choices.includes('points'));
+  assert.throws(()=>validateDocument(addRule(doc,'points')));
+  let full=preset('blank').template;
+  for(let i=0;i<limits.rules;i++) full=addRule(full,'points');
+  validateDocument(full);
+  assert.deepEqual(availableTriggers(full),[]);
+  assert.throws(()=>validateDocument(addRule(full,'bits')));
+  const gift=addRule(doc,'gift');
+  gift.rules[0].tiers=[tier(limits.tierMaximum,['choco-rush'],0)];
+  validateDocument(gift);
+  gift.rules[0].tiers[0].min++;
+  assert.throws(()=>validateDocument(gift));
+});
+
+test('preview quantities and tip sources follow the registry without modifying saved settings',()=>{
+  const registry=structuredClone(catalog);
+  registry.triggers.raindrop={...registry.triggers.donation,tipProvider:'demo'};
+  const doc=addRule(preset('blank').template,'raindrop',undefined,registry);
+  const signal=simulation(doc.rules[0],10.75,registry);
+  assert.ok(match(doc.rules,signal,registry));
+  assert.equal(match(doc.rules,signal),null);
+  const snapshot={rules:{trigger_mode:'both',sub_reps:5,bonuses:[{kind:'demo',enabled:true,unit:'10',reps:5}]},
+    donations:{demo:{currency:'EUR',unit:'1',squats:2,per_tip_limit:24,daily_limit:23,enabled:false}}};
+  const saved=structuredClone(snapshot);
+  assert.deepEqual(previewReward(signal,snapshot,registry),{currency:'EUR',added:23});
+  assert.deepEqual(previewReward({type:'sub',quantity:1},snapshot),{added:5});
+  assert.deepEqual(previewReward({type:'set',quantity:1},snapshot),{added:0});
+  assert.deepEqual(snapshot,saved);
+  snapshot.rules.trigger_mode='points';
+  assert.deepEqual(previewReward(signal,snapshot,registry),{currency:'EUR',added:0});
+});
 
 test('Streamlabs uses paid amounts for tiers and actual capped squats in the caption',()=>{
   const doc=addRule(preset('sunset').template,'donation');

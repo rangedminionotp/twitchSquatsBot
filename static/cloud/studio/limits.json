@@ -1,0 +1,9 @@
+{
+  "layers": 32,
+  "slots": 32,
+  "rules": 24,
+  "tiers": 16,
+  "tierMinimum": 1,
+  "tierMaximum": 10000000,
+  "nameLength": 48
+}

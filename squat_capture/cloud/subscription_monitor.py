@@ -6,7 +6,7 @@ import time
 from urllib.error import HTTPError
 
 from squat_capture.cloud.subscription_audit import GRACE, INTERVAL, save_snapshot
-from squat_capture.cloud.subscription_rules import SUBSCRIPTION, RESUBSCRIPTION
+from squat_capture.cloud.subscription_rules import SUBSCRIPTION, RESUBSCRIPTION, SUBSCRIPTION_TIERS
 from squat_capture.cloud.subscriptions import SCOPES, desired
 from squat_capture.cloud.twitch_data import RewardError
 
@@ -57,7 +57,7 @@ def _scan(twitch, uid, stopping, size):
                 raise ListError('identity')
             if viewer in members:
                 raise ListError('duplicate')
-            if row['tier'] not in ('1000', '2000', '3000'):
+            if row['tier'] not in SUBSCRIPTION_TIERS:
                 raise ListError('tier')
             if type(row['is_gift']) is not bool or type(trial) is not bool:
                 raise ListError('flags')

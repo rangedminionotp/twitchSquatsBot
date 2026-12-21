@@ -1,4 +1,8 @@
+import json
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from threading import Event
 import time
 import unittest
 from pathlib import Path
@@ -9,7 +13,8 @@ except ImportError:
     Fernet=None
 if Fernet:
     from squat_capture.cloud.store import Store
-    from squat_capture.cloud.donations import Donations, DonationWorkers, TenantSupport
+    from squat_capture.cloud.donations import Donations
+    from squat_capture.cloud.donation_workers import DonationWorkers, TenantSupport
 
 
 @unittest.skipUnless(Fernet,'Install cloud requirements')
@@ -105,6 +110,30 @@ class DonationTests(unittest.TestCase):
             emit('d')
         self.assertEqual(self.store.profile('11')['owed'], 48)
 
+    def test_concurrent_tips_split_the_daily_allowance_once(self):
+        self.store.save_rules('11', dict(self.store.rules('11'), trigger_mode='both',
+            bonuses=[dict(kind='streamlabs', unit='0.3', reps=3, enabled=True)]))
+        self.repo.save('11', 'streamlabs', dict(self.config, unit='0.1', squats=2,
+                                                per_tip_limit=8, daily_limit=9))
+        revision, _ = self.repo.read('11', 'streamlabs')
+
+        def receive(event):
+            return self.repo.receive('11', 'streamlabs', revision, event, '0.30', 'USD')
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            self.assertEqual(sum(pool.map(receive, ['a', 'a', 'b', 'c'])), 3)
+        with self.store.connection() as db:
+            rows = db.execute('SELECT amount, facts, owed_after-owed_before AS delta FROM event_receipts '
+                              'JOIN activity_ledger USING(user_id,event_key) ORDER BY seq').fetchall()
+        self.assertEqual([row['amount'] for row in rows], [8, 1, 0])
+        for row, split in zip(rows, [(6, 2), (1, 0), (0, 0)]):
+            facts = json.loads(row['facts'])
+            self.assertEqual((facts['base'], facts['bonus']), split)
+            self.assertEqual(facts['uncapped'], 9)
+            self.assertEqual(sum(split), row['delta'])
+            self.assertNotIn(self.config['token'], row['facts'])
+        self.assertEqual(self.store.profile('11')['owed'], 9)
+
     def test_manager_reuses_and_stops_workers(self):
         manager=DonationWorkers(self.repo)
         with patch.object(TenantSupport,'start') as start,patch.object(TenantSupport,'close') as close:
@@ -112,6 +141,101 @@ class DonationTests(unittest.TestCase):
             self.repo.save('11','streamlabs',{**self.config,'enabled':False})
             manager.tick();close.assert_called_once()
             self.assertEqual(manager.workers,{})
+
+    def test_worker_failure_is_isolated_redacted_and_retried(self):
+        self.repo.save('22', 'streamlabs', self.config)
+        manager = DonationWorkers(self.repo)
+        self.addCleanup(manager.stop)
+        original = self.repo.decode_config
+
+        def decode(revision):
+            if revision == self.revision:
+                raise RuntimeError(self.config['token'])
+            return original(revision)
+
+        with patch.object(TenantSupport, 'start') as start:
+            with patch.object(self.repo, 'decode_config', side_effect=decode), self.assertLogs(level='WARNING') as log:
+                manager.tick()
+                manager.tick()
+            self.assertEqual(len(log.output), 1)
+            self.assertNotIn(self.config['token'], str(log.output))
+            self.assertTrue(manager.status('11')['streamlabs'].startswith('Disconnected'))
+            self.assertIn(('22', 'streamlabs'), manager.workers)
+            manager.tick()
+            self.assertEqual(start.call_count, 2)
+            self.assertFalse(manager.failed)
+            self.assertIn(('11', 'streamlabs'), manager.workers)
+            with self.store.connection() as db:
+                db.execute("UPDATE users SET has_credentials=0 WHERE id='11'")
+            self.assertFalse(self.repo.receive('11', 'streamlabs', self.revision, 'stale', '5', 'USD'))
+            manager.tick()
+            self.assertNotIn(('11', 'streamlabs'), manager.workers)
+            self.assertIn(('22', 'streamlabs'), manager.workers)
+
+    def test_refresh_batches_reads_and_decodes_only_changed_revisions(self):
+        self.repo.save('22', 'streamlabs', dict(self.config, enabled=False))
+        manager = DonationWorkers(self.repo)
+        self.addCleanup(manager.stop)
+        connection = self.store.connection
+        selects = []
+
+        @contextmanager
+        def measured():
+            with connection() as db:
+                db.set_trace_callback(lambda sql: selects.append(1) if sql.startswith('SELECT') else None)
+                yield db
+
+        with patch.object(TenantSupport, 'start') as start, patch.object(TenantSupport, 'close') as close, \
+                patch.object(self.repo, 'decode_config', wraps=self.repo.decode_config) as decode:
+            with patch.object(self.store, 'connection', measured):
+                manager.tick()
+                self.assertEqual(decode.call_count, 2)
+                decode.reset_mock()
+                manager.tick()
+                self.assertEqual(len(selects), 2)
+                decode.assert_not_called()
+            self.repo.save('11', 'streamlabs', dict(self.config, token='replacement'))
+            decode.reset_mock()
+            manager.tick()
+            decode.assert_called_once()
+            close.assert_called_once()
+            self.assertEqual(start.call_count, 2)
+            self.assertFalse(self.repo.receive('11', 'streamlabs', self.revision, 'old', '5', 'USD'))
+
+    def test_status_does_not_wait_for_snapshot_and_failed_reads_preserve_workers(self):
+        manager = DonationWorkers(self.repo)
+        self.addCleanup(manager.stop)
+        with patch.object(TenantSupport, 'start'):
+            manager.tick()
+        active = manager.workers[('11', 'streamlabs')]
+        entered, release = Event(), Event()
+
+        def delayed():
+            entered.set()
+            release.wait(5)
+            raise RuntimeError('offline')
+
+        with patch.object(self.repo, 'worker_revisions', side_effect=delayed), ThreadPoolExecutor(2) as pool:
+            refresh = pool.submit(manager.tick)
+            try:
+                self.assertTrue(entered.wait(2))
+                self.assertIn('streamlabs', pool.submit(manager.status, '11').result(timeout=2))
+            finally:
+                release.set()
+            with self.assertRaises(RuntimeError):
+                refresh.result()
+        self.assertIs(manager.workers[('11', 'streamlabs')], active)
+
+    def test_failed_worker_start_is_not_cached(self):
+        manager = DonationWorkers(self.repo)
+        self.addCleanup(manager.stop)
+        with patch.object(TenantSupport, 'start', side_effect=[RuntimeError(), None]) as start:
+            with self.assertLogs(level='WARNING'):
+                manager.tick()
+            self.assertNotIn(('11', 'streamlabs'), manager.workers)
+            manager.tick()
+            self.assertEqual(start.call_count, 2)
+            self.assertIn(('11', 'streamlabs'), manager.workers)
 
     def test_invalid_inputs(self):
         for values in ({'daily_limit':True},{'per_tip_limit':-1},{'unit':'NaN'},{'unit':'0'},{'squats':True},{'currency':'dollars'},{'enabled':'true'}):

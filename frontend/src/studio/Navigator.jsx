@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {CircleDollarSign,Hash,Cat,Gauge,ChartColumn,Trophy,Type,Calendar,Video,Star,Gift,Gem,Ticket,Dumbbell,Palette,
   Plus,Eye,EyeOff,GripVertical,ChevronDown,Layers,Radio} from 'lucide-react';
-import {availableTriggers,catalog,themes} from './catalog.js';
+import {availableTriggers,catalog,limits,themes} from './catalog.js';
 import {layerName,ruleName,layer,move,customizeEvent} from './document.js';
 
 const icons={CircleDollarSign,Hash,Cat,Gauge,ChartColumn,Trophy,Type,Calendar,Video,Star,Gift,Gem,Ticket,Dumbbell};
@@ -11,18 +11,21 @@ export function Glyph({definition}) {
 }
 function Section({title,choices,add,disabled,children}) {
   const [open,setOpen]=useState(false);
+  const unavailable=disabled||!choices.length;
+  const expanded=open&&!unavailable;
   return <section>
     <div className="st-inline"><h3>{title}</h3>
-      <button type="button" aria-expanded={open} aria-label={'Add '+title.toLowerCase()} disabled={!choices.length||disabled}
+      <button type="button" aria-expanded={expanded} aria-label={'Add '+title.toLowerCase()} disabled={unavailable}
         onClick={()=>setOpen(!open)}><Plus size={17}/></button>
     </div>
-    {open&&<div className="st-add">{choices.map(([key,def])=><button type="button" key={key}
+    {expanded&&<div className="st-add">{choices.map(([key,def])=><button type="button" key={key}
       onClick={()=>{add(key);setOpen(false);}}><Glyph definition={def}/>{def.title}</button>)}</div>}
     {children}
   </section>;
 }
 export function Navigator({theme,doc,patch,replace,select,selected,openLibrary,editRule,change,openDefaults}) {
   const [drag,setDrag]=useState(null);
+  const triggers=availableTriggers(doc);
   return <aside className="st-nav st-panel">
     <section>
       <span className="ef-caption">Template</span>
@@ -36,7 +39,7 @@ export function Navigator({theme,doc,patch,replace,select,selected,openLibrary,e
           <i key={i} style={{backgroundColor:color}}/>)}</span>
       </button>
     </section>
-    <Section title="Layers" choices={Object.entries(catalog.layers)} disabled={doc.layers.length>=32}
+    <Section title="Layers" choices={Object.entries(catalog.layers)} disabled={doc.layers.length>=limits.layers}
       add={key=>{const item=layer(key);patch({layers:[...doc.layers,item]});select(item.id);}}>
       {doc.layers.map((item,index)=><div key={item.id} draggable className="st-row" data-hidden={!item.visible}
         onDragStart={()=>setDrag(item.id)} onDragEnd={()=>setDrag(null)} onDragOver={e=>e.preventDefault()}
@@ -50,14 +53,14 @@ export function Navigator({theme,doc,patch,replace,select,selected,openLibrary,e
       </div>)}
       {!doc.layers.length&&<small>Add a layer to begin.</small>}
     </Section>
-    <Section title="Event rules" choices={availableTriggers(doc)} disabled={doc.rules.length>=24}
+    <Section title="Event rules" choices={triggers}
       add={key=>{const next=customizeEvent(theme,key);change({template:next});editRule(next.rules.at(-1));}}>
       {doc.rules.map(r=><button key={r.id} data-icon={catalog.triggers[r.trigger.type].icon} className="st-item" type="button" aria-pressed={selected===r.id}
         onClick={()=>editRule(r)}>
         <Glyph definition={catalog.triggers[r.trigger.type]}/><span>{ruleName(r,doc)}</span>
         {!r.enabled?<small>Off</small>:r.tiers.length>1?<small>{r.tiers.length} tiers</small>:null}
       </button>)}
-      {doc.inheritAlerts&&availableTriggers(doc).filter(([,d])=>d.legacy).map(([key,d])=>
+      {doc.inheritAlerts&&triggers.filter(([,d])=>d.legacy).map(([key,d])=>
         <button key={key} type="button" className="st-item" onClick={()=>{const next=customizeEvent(theme,key);
           change({template:next});editRule(next.rules.at(-1));}}>
           <Glyph definition={d}/><span>Customize {d.title.toLowerCase()}</span>

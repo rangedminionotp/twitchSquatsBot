@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {Trash2,Play,Plus,RefreshCw} from 'lucide-react';
 import {Fields,TextField} from './Fields.jsx';
-import {catalog} from './catalog.js';
+import {catalog,limits,validTierMinimum} from './catalog.js';
 import {sorted,update,without,tier,action,ruleName} from './document.js';
 
 function RewardLink({slot,doc,bindings,change,loadRewards}) {
@@ -59,7 +59,7 @@ export function TierEditor({rule,selected,select,patch}) {
   const trigger=catalog.triggers[rule.trigger.type];
   if(!trigger.unit) return null;
   const n=Number(draft?.value);
-  const valid=Number.isSafeInteger(n)&&n>0&&n<=10000000&&!rule.tiers.some(t=>t.id!==draft?.id&&t.min===n);
+  const valid=validTierMinimum(n)&&!rule.tiers.some(t=>t.id!==draft?.id&&t.min===n);
   function save() {
     if(!valid)return;
     if(draft.id && draft.id!==selected.id) {setDraft(null);return;}
@@ -69,7 +69,7 @@ export function TierEditor({rule,selected,select,patch}) {
   }
   return <>
     <div className="st-inline">Minimum {trigger.unit}
-      <button type="button" disabled={rule.tiers.length>=16} onClick={()=>setDraft({value:''})}><Plus size={14}/>Add tier</button>
+      <button type="button" disabled={rule.tiers.length>=limits.tiers} onClick={()=>setDraft({value:''})}><Plus size={14}/>Add tier</button>
     </div>
     <div className="st-choice">
       {sorted(rule.tiers).map(t=><button key={t.id} type="button" aria-pressed={t.id===selected.id}
@@ -77,7 +77,7 @@ export function TierEditor({rule,selected,select,patch}) {
       <button type="button" onClick={()=>setDraft({id:selected.id,value:selected.min})}>Edit tier</button>
     </div>
     {draft && <div className="st-choice">
-      <input autoFocus type="number" min="1" max="10000000" className="control" aria-label="Minimum quantity"
+      <input autoFocus type="number" min={limits.tierMinimum} max={limits.tierMaximum} className="control" aria-label="Minimum quantity"
         value={draft.value} onChange={e=>setDraft({...draft,value:e.target.value})}
         onKeyDown={e=>{if(e.key==='Enter')save();}}/>
       <button type="button" disabled={!valid} onClick={save}>{draft.id?'Update':'Add'}</button>
@@ -108,7 +108,7 @@ export function RuleEditor({theme,change,rule,selected,select,test,remove,loadRe
     <label className="st-inline"><strong>{ruleName(rule,doc)}</strong>
       <input type="checkbox" role="switch" aria-label="Enable rule" checked={rule.enabled} onChange={e=>patch({enabled:e.target.checked})}/></label>
     <div className="st-inline">Trigger <span>{trigger.title}</span></div>
-    {rule.trigger.type==='donation'&&<p className="ef-caption">Tiers use whole amounts in your
+    {trigger.tipProvider&&<p className="ef-caption">Tiers use whole amounts in your
       {' '}<a href="/dashboard/settings/donations">tip currency</a>. Only credited tips play an alert.</p>}
     {slot&&<RewardLink {...{slot,doc,change,loadRewards}} bindings={theme.bindings}/>}
     <Fields definition={trigger} slots={doc.slots} values={rule.trigger.props}

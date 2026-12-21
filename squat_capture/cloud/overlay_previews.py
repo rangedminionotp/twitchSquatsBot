@@ -4,8 +4,9 @@ import secrets
 import time
 from threading import Lock
 
-from squat_capture.cloud.debt_rules import DebtEvent, donation_change, event_change
+from squat_capture.cloud.debt_rules import DebtEvent, event_change, settle_tip
 from squat_capture.cloud.overlay_design import GIFT_TIERS, SET_CLIPS, SUB_CLIPS
+from squat_capture.cloud.studio_schema import TRIGGERS
 from squat_capture.cloud.token_hash import digest
 
 GIFT_PREVIEWS = {'stretcher': 5, **GIFT_TIERS}
@@ -59,16 +60,18 @@ class OverlayPreviews:
         quantity = tier['min']
         preview = dict(id=secrets.token_urlsafe(12), rule=rule_id, tier=tier_id, clip=clip,
                        kind=kind, quantity=quantity, viewer='Preview')
-        if kind == 'donation' and self.rewards:
+        definition = TRIGGERS[kind]
+        provider = definition.get('tipProvider')
+        reward = definition.get('rewardKey')
+        if provider and self.rewards:
             snapshot = self.rewards(uid)
-            tip = snapshot['donations']['streamlabs']
+            tip = snapshot['donations'][provider]
             rules = snapshot['rules']
-            quote = donation_change(Decimal(str(quantity)), tip['currency'], dict(tip, enabled=True),
-                                    rules['trigger_mode'], source='streamlabs', bonuses=rules['bonuses'])
-            added = quote[0] if quote else 0
-            preview.update(currency=tip['currency'], added=min(added, tip.get('daily_limit') or added))
-        if kind in ('sub', 'gift', 'bits'):
-            event = DebtEvent('subscription' if kind == 'sub' else kind, quantity=quantity)
+            quote = settle_tip(Decimal(str(quantity)), tip['currency'], dict(tip, enabled=True),
+                               rules['trigger_mode'], source=provider, bonuses=rules['bonuses'])
+            preview.update(currency=tip['currency'], added=quote.amount if quote else 0)
+        elif reward:
+            event = DebtEvent('subscription' if reward == 'sub' else reward, quantity=quantity)
             preview['added'] = event_change(event, self.rules(uid), owed=0).amount
         return self._send(uid, key, preview)
 

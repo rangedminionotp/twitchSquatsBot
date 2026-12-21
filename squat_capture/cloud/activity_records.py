@@ -1,11 +1,10 @@
 """Translate accepted events into immutable activity details."""
-from decimal import Decimal
 
 from squat_capture.cloud import activity_audit
 from squat_capture.cloud.activity_labels import LABELS
-from squat_capture.cloud.bonus_rules import bonus_amount
 from squat_capture.cloud.debt_rules import active_rates, paid_support_enabled
 from squat_capture.cloud.events import REDEMPTION
+from squat_capture.cloud.subscription_rules import SUBSCRIPTION_TIERS
 
 
 def _save(db, uid, key, viewer, label, explanation, twitch_id=None, reward_kind=None):
@@ -35,33 +34,26 @@ def _support_rule(rules, kind, unit, reps, delta, paid, currency=''):
     return ' · '.join(parts)
 
 
-def _facts(rules, kind, quantity, delta, unit, rate):
+def _facts(rules, kind, quantity, base, bonus, unit, rate):
     # Store only the rate for this event. Never serialize a provider config or payload.
     bonuses = [dict(unit=b['unit'], reps=b['reps']) for b in rules.get('bonuses', ())
                if b['enabled'] and b['kind'] == kind]
-    extra = bonus_amount(rules.get('bonuses', ()), kind, quantity) if delta > 0 else 0
     rule = dict(unit=unit, reps=rate, bonuses=bonuses, mode=rules['trigger_mode'])
     if kind == 'bits' and (bundle := active_rates(rules)['bits_bundle']):
         size = rules['bits_bundle_unit']
         rule['bundle'] = dict(unit=size, reps=bundle)
-        # A legacy 1000 → 30 tier includes the 2 × 10 base when it is active.
-        if rate and delta > 0:
-            extra += (quantity // size) * max(0, bundle - size // unit * rate)
     if kind in ('fries', 'reward'):
         rule['daily_limit'] = rules['reward_daily_limit']
-    return dict(quantity=str(quantity), rule=rule, base=delta-extra, bonus=extra)
+    return dict(quantity=str(quantity), rule=rule, base=base, bonus=bonus)
 
 
-def record_tip(db, uid, key, viewer, amount, currency, config, source, rules, delta, paid):
-    reps = config['squats'] if config.get('rate_enabled', True) else 0
-    rule = _support_rule(rules, source, config['unit'], reps, delta, paid, ' ' + currency)
-    facts = _facts(rules, source, amount, delta, config['unit'], reps)
-    if paid and (config.get('per_tip_limit') or config.get('daily_limit')):
-        base = int(amount // Decimal(config['unit'])) * reps
-        gross = base + bonus_amount(rules.get('bonuses', ()), source, amount)
-        if gross > delta:
-            facts.update(base=min(base, delta), bonus=max(0, delta - base), uncapped=gross)
-            rule = rule.removeprefix('Below threshold · ') + f' · Tip limit applied ({gross} → {delta})'
+def record_tip(db, uid, key, viewer, amount, currency, source, rules, settlement, *, unit, reps):
+    delta = settlement.amount
+    rule = _support_rule(rules, source, unit, reps, delta, settlement.paid, ' ' + currency)
+    facts = _facts(rules, source, amount, settlement.base, settlement.bonus, unit, reps)
+    if settlement.per_tip_capped or settlement.daily_capped:
+        facts['uncapped'] = settlement.gross
+        rule = rule.removeprefix('Below threshold · ') + f' · Tip limit applied ({settlement.gross} → {delta})'
     _save(db, uid, key, viewer, f'{LABELS[source]} · {amount} {currency}', rule)
     activity_audit.event(db, uid, key, dict(facts, currency=currency))
 
@@ -124,11 +116,12 @@ def record_twitch(db, uid, notice, rules=None, change=None, reason=None, *, pair
     quantity = event.quantity if kind in ('bits', 'gift') else 1
     facts = dict(quantity=str(quantity))
     if kind and rules:
-        facts = _facts(rules, kind, quantity, change.amount, rules[kind + '_unit'], active_rates(rules)[kind])
+        facts = _facts(rules, kind, quantity, change.amount - change.bonus, change.bonus,
+                       rules[kind + '_unit'], active_rates(rules)[kind])
     facts['occurred'] = notice.redeemed_at if event.kind == 'reward' else notice.notified_at
     # Distinguish a genuine zero (e.g. a batched sub) from a gift or a second notice.
     if event.kind == 'subscription' and not event.is_gift and not paired:
         facts['subscription_alert'] = True
-    if notice.subscription_tier in ('1000','2000','3000'):
+    if notice.subscription_tier in SUBSCRIPTION_TIERS:
         facts['tier'] = notice.subscription_tier
     activity_audit.event(db, uid, notice.key, facts)

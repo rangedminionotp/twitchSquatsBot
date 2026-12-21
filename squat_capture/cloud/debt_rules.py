@@ -45,6 +45,7 @@ class DebtChange:
     queue_target: int = 0
     fries: bool = False
     points_order: bool = False
+    bonus: int = 0
 
 
 def batch_kind(event, change):
@@ -99,37 +100,70 @@ def event_change(event, rules, owed):
             return DebtChange(amount=target, points_order=True)
         return DebtChange()
 
+    bonus = 0
     if event.kind == 'subscription':
         # Twitch sends a separate gift event for subscriptions paid by a gifter.
         amount = 0 if event.is_gift else rates['sub']
     elif event.kind == 'gift':
         amount = (event.quantity // rules.get('gift_unit', 1)) * rates['gift']
-        amount += bonus_amount(rules.get('bonuses', ()), 'gift', event.quantity)
+        bonus = bonus_amount(rules.get('bonuses', ()), 'gift', event.quantity)
+        amount += bonus
     elif event.kind == 'bits':
         amount = cheer_amount(event.quantity, rules, rates)
-        amount += bonus_amount(rules.get('bonuses', ()), 'bits', event.quantity)
+        bonus = bonus_amount(rules.get('bonuses', ()), 'bits', event.quantity)
+        amount += bonus
+        # The legacy bundle already includes its premium. Expose that part once.
+        if rates['bits'] and rates['bits_bundle']:
+            size = rules['bits_bundle_unit']
+            premium = rates['bits_bundle'] - size // rules['bits_unit'] * rates['bits']
+            bonus += (event.quantity // size) * max(0, premium)
     else:
         raise ValueError('Unsupported event')
     if not paid_support_enabled(mode):
         return DebtChange()
     if amount > MAX_OWED:
         raise ValueError('Event exceeds counter limit')
-    return DebtChange(amount=amount)
+    return DebtChange(amount=amount, bonus=bonus)
+
+
+@dataclass(frozen=True)
+class TipSettlement:
+    """Final, credential-free allocation. Limits consume base before bonus."""
+    paid: bool
+    base: int
+    bonus: int
+    gross: int
+    per_tip_capped: bool = False
+    daily_capped: bool = False
+
+    @property
+    def amount(self):
+        return self.base + self.bonus
+
+
+def settle_tip(amount, currency, config, mode, *, source=None, bonuses=(), daily_used=0):
+    """Quote a new tip using the broadcaster's already credited total for this day."""
+    if not config['enabled'] or currency != config['currency']:
+        return None
+    if not paid_support_enabled(mode):
+        return TipSettlement(False, 0, 0, 0)
+    base = int(amount // Decimal(config['unit'])) * config['squats'] if config.get('rate_enabled', True) else 0
+    gross = base + bonus_amount(bonuses, source, amount)
+    per_tip = min(gross, config.get('per_tip_limit') or gross)
+    # Preserve the event ceiling before applying the remaining daily allowance.
+    if per_tip > MAX_OWED:
+        return None
+    daily = config.get('daily_limit')
+    credited = min(per_tip, max(0, daily - daily_used)) if daily else per_tip
+    credited_base = min(base, credited)
+    return TipSettlement(True, credited_base, credited - credited_base, gross,
+                         per_tip_capped=per_tip < gross, daily_capped=credited < per_tip)
 
 
 def donation_change(amount, currency, config, mode, *, source=None, bonuses=()):
-    """Return no receipt for ineligible donations, or a delta plus handling status."""
-    if not config['enabled'] or currency != config['currency']:
-        return None
-    paid = paid_support_enabled(mode)
-    delta = 0
-    if paid:
-        if config.get('rate_enabled', True):
-            delta = int(amount // Decimal(config['unit'])) * config['squats']
-        delta += bonus_amount(bonuses, source, amount)
-        if config.get('per_tip_limit'):
-            delta = min(delta, config['per_tip_limit'])
-    return (delta, paid) if delta <= MAX_OWED else None
+    """Compatibility for callers requesting only the per-tip delta and paid state."""
+    quote = settle_tip(amount, currency, {**config, 'daily_limit': 0}, mode, source=source, bonuses=bonuses)
+    return (quote.amount, quote.paid) if quote else None
 
 
 def validated_rules(values, saved):

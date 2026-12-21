@@ -1,9 +1,9 @@
 import {useRef,useState} from 'react';
 import {Play,Volume2,VolumeX} from 'lucide-react';
-import {fieldsFor,optionsFor,posterPath,sources} from './catalog.js';
+import {limits,fieldsFor,optionsFor,posterPath,sources} from './catalog.js';
 import {validText} from './validation.js';
 
-export function TextField({label,value,onChange,maxLength=48,required=false}) {
+export function TextField({label,value,onChange,maxLength=limits.nameLength,required=false}) {
   const [invalid,setInvalid]=useState(null);
   return <label className="st-field">{label}
     <input className="control" value={invalid??value} maxLength={maxLength} aria-invalid={invalid!==null}

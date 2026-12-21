@@ -22,7 +22,8 @@ from squat_capture.cloud.subscriptions import EventSubAPI, SubscriptionService
 from squat_capture.cloud.subscription_monitor import SubscriptionMonitor
 from squat_capture.cloud.challenges import Challenges
 from squat_capture.cloud.twitch_data import TwitchData
-from squat_capture.cloud.donations import Donations, DonationWorkers
+from squat_capture.cloud.donations import Donations
+from squat_capture.cloud.donation_workers import DonationWorkers
 from squat_capture.cloud.streamlabs_oauth import StreamlabsConnection
 from squat_capture.cloud.http_safety import BoundedHTTPServer
 from squat_capture.cloud.community import Community

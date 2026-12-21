@@ -1,16 +1,13 @@
-"""Per-tenant donation connectors, reusing the local provider transport only."""
+"""Per-channel donation settings and atomic receipt storage."""
 import json
-import threading
 import time
 from decimal import InvalidOperation
 
-from squat_capture.cloud.debt_rules import donation_change
+from squat_capture.cloud.debt_rules import settle_tip
 from squat_capture.cloud.rep_rules import local_day_bounds
 from squat_capture.cloud.activity_records import record_tip
 from squat_capture.cloud.bonus_rules import PROVIDERS, validate_tip_unit
 from squat_capture.squat_rates import DEFAULT_SQUATS_PER_USD, number
-from squat_capture.support_events import SupportService, SUPPORT_DEFAULTS
-
 
 
 class Donations:
@@ -18,6 +15,16 @@ class Donations:
         self.store=store
         with store.connection() as db:
             db.execute('CREATE TABLE IF NOT EXISTS donation_settings(user_id TEXT NOT NULL REFERENCES users(id),source TEXT NOT NULL,config BLOB NOT NULL,PRIMARY KEY(user_id,source))')
+
+    def worker_revisions(self):
+        """One snapshot of configured connections. The encrypted blob is the revision."""
+        with self.store.connection() as db:
+            rows = db.execute('SELECT d.user_id, d.source, d.config FROM donation_settings d '
+                              'JOIN users u ON u.id=d.user_id WHERE u.has_credentials=1')
+            return {(uid, source): blob for uid, source, blob in rows if source in PROVIDERS}
+
+    def decode_config(self, revision):
+        return json.loads(self.store.cipher.decrypt(revision))
 
     def read(self, uid, source):
         if source not in PROVIDERS:raise ValueError('Unknown donation provider')
@@ -30,7 +37,7 @@ class Donations:
             limits = {'per_tip_limit': 100} if source == 'streamlabs' else {}
             return None, {**limits, 'enabled': False, 'unit': '1', 'squats': DEFAULT_SQUATS_PER_USD,
                           'currency': 'USD', 'token': '', 'channel': ''}
-        return row['config'],json.loads(self.store.cipher.decrypt(row['config']))
+        return row['config'], self.decode_config(row['config'])
 
     def _write(self, db, uid, source, config):
         encrypted = self.store.cipher.encrypt(json.dumps(config).encode())
@@ -136,29 +143,25 @@ class Donations:
             return False
         with self.store.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
-            row=db.execute('SELECT config FROM donation_settings WHERE user_id=? AND source=?',(uid,source)).fetchone()
-            if not row or row['config']!=revision:return False  # stale worker cannot add after reconfiguration
-            config=json.loads(self.store.cipher.decrypt(row['config']))
+            row = db.execute('SELECT d.config FROM donation_settings d JOIN users u ON u.id=d.user_id '
+                             'WHERE d.user_id=? AND d.source=? AND u.has_credentials=1', (uid, source)).fetchone()
+            if not row or row['config'] != revision:
+                return False  # Recheck inside the transaction, even between worker refreshes.
+            config = self.decode_config(row['config'])
             rules=self.store.read_rules(db, uid)
-            change = donation_change(amount, currency, config, rules['trigger_mode'],
-                                     source=source, bonuses=rules['bonuses'])
-            if change is None:
-                return False
-            delta, paid = change
             now = time.time()
-            # Read and credit under the same lock, including concurrent deliveries.
-            if delta and config.get('daily_limit'):
-                zone = db.execute('SELECT timezone FROM broadcaster_rep_limits WHERE user_id=?', (uid,)).fetchone()
-                start, end = local_day_bounds(now, zone[0] if zone else None)
-                used = db.execute('SELECT COALESCE(SUM(amount),0) FROM event_receipts '
-                                  'WHERE user_id=? AND kind=? AND created>=? AND created<? AND amount>0',
-                                  (uid, source, start, end)).fetchone()[0]
-                delta = min(delta, max(0, config['daily_limit'] - used))
+            used = self._daily_total(db, uid, source, now) if config.get('daily_limit') else 0
+            settlement = settle_tip(amount, currency, config, rules['trigger_mode'],
+                                    source=source, bonuses=rules['bonuses'], daily_used=used)
+            if settlement is None:
+                return False
+            delta = settlement.amount
             event_key = source + ':' + str(event_id).strip()
             if not self.store.insert_event_receipt(db, uid, event_key, source, delta, now):
                 return False
-            record_tip(db, uid, event_key, viewer, amount, currency, config, source, rules, delta, paid)
-            if not paid:
+            record_tip(db, uid, event_key, viewer, amount, currency, source, rules, settlement,
+                       unit=config['unit'], reps=config['squats'] if config.get('rate_enabled', True) else 0)
+            if not settlement.paid:
                 return False
             self.store.apply_owed_delta(db, uid, delta)
             if delta > 0:
@@ -166,58 +169,11 @@ class Donations:
                 self.store.record_support_quantity(db, uid, event_key, amount, currency)
             return True
 
-
-class TenantSupport(SupportService):
-    def __init__(self, repository, uid, source, revision, values):
-        config=dict(SUPPORT_DEFAULTS)
-        for key,value in values.items():config[source+'_'+key]=('1' if value else '0') if key=='enabled' else str(value)
-        super().__init__(config,None,lambda *_:None)
-        self.repository,self.uid,self.source,self.revision=repository,uid,source,revision
-
-    def add(self, source, event_id, amount=1, currency=None, *, viewer=None):
-        if source==self.source:
-            self.repository.receive(self.uid,source,self.revision,event_id,amount,currency,viewer=viewer)
-
-    def close(self):
-        with self._lock:
-            for _,stop in self._workers.values():stop.set()
-
-
-class DonationWorkers:
-    def __init__(self, repository):
-        self.repository=repository;self.workers={};self.stopping=threading.Event();self.thread=None
-        self.lock=threading.RLock()
-
-    def tick(self):
-        wanted=set()
-        with self.lock:
-            for uid in self.repository.store.credential_users():
-                for source in PROVIDERS:
-                    revision,config=self.repository.read(uid,source)
-                    key=(uid,source);previous=self.workers.get(key)
-                    if not config['enabled']:
-                        continue
-                    wanted.add(key)
-                    if previous and previous.revision==revision:continue
-                    if previous:previous.close()
-                    worker=TenantSupport(self.repository,uid,source,revision,config)
-                    self.workers[key]=worker;worker.start()
-            for key in set(self.workers)-wanted:self.workers.pop(key).close()
-
-    def status(self, uid):
-        with self.lock:
-            return {source:self.workers[(uid,source)].status[source] if (uid,source) in self.workers else 'Disabled / awaiting sync' for source in PROVIDERS}
-
-    def start(self):
-        def run():
-            while not self.stopping.is_set():
-                try:self.tick()
-                except Exception:pass  # never log provider credentials/URLs
-                self.stopping.wait(15)
-        self.thread=threading.Thread(target=run,daemon=True,name='cloud-donations');self.thread.start()
-
-    def stop(self):
-        self.stopping.set()
-        if self.thread:self.thread.join(timeout=2)
-        with self.lock:
-            for worker in self.workers.values():worker.close()
+    @staticmethod
+    def _daily_total(db, uid, source, now):
+        """Read under the receipt write lock so concurrent tips share one allowance."""
+        zone = db.execute('SELECT timezone FROM broadcaster_rep_limits WHERE user_id=?', (uid,)).fetchone()
+        start, end = local_day_bounds(now, zone[0] if zone else None)
+        return db.execute('SELECT COALESCE(SUM(amount),0) FROM event_receipts '
+                          'WHERE user_id=? AND kind=? AND created>=? AND created<? AND amount>0',
+                          (uid, source, start, end)).fetchone()[0]

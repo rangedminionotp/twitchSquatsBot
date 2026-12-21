@@ -10,6 +10,7 @@ def catalog(name):
     return json.loads((ROOT / 'studio' / (name + '.json')).read_text(encoding='utf-8'))
 
 
+LIMITS = catalog('limits')
 ASSETS = catalog('assets')
 THEMES = catalog('themes')
 LAYERS = catalog('layers')
@@ -83,7 +84,7 @@ def properties(definition, props, sources):
 def validate_document(doc):
     exact(doc, 'schemaVersion id name classic inheritAlerts slots layers rules')
     require(type(doc['schemaVersion']) is int and doc['schemaVersion'] == 2)
-    require(text(doc['name'], 48) and doc['name'].strip())
+    require(text(doc['name'], LIMITS['nameLength']) and doc['name'].strip())
     require(type(doc['classic']) is bool and type(doc['inheritAlerts']) is bool)
     ids = {identifier(doc['id'])}
 
@@ -94,19 +95,19 @@ def validate_document(doc):
         return key
 
     slots = {}
-    for slot in items(doc['slots'], 32):
+    for slot in items(doc['slots'], LIMITS['slots']):
         exact(slot, 'id kind label')
-        require(slot['kind'] in ('metric', 'reward') and text(slot['label'], 48) and slot['label'].strip())
+        require(slot['kind'] in ('metric', 'reward') and text(slot['label'], LIMITS['nameLength']) and slot['label'].strip())
         require(identifier(slot['id']) not in METRICS)
         slots[register(slot)] = slot['kind']
     sources = {'animations': AVAILABLE, 'metrics': set(METRICS) | {k for k, v in slots.items() if v == 'metric'}}
-    for layer in items(doc['layers'], 32):
+    for layer in items(doc['layers'], LIMITS['layers']):
         exact(layer, 'id type visible props')
         register(layer)
         require(type(layer['visible']) is bool and identifier(layer['type']) in LAYERS)
         properties(LAYERS[layer['type']], layer['props'], sources)
     keys = set()
-    for rule in items(doc['rules'], 24):
+    for rule in items(doc['rules'], LIMITS['rules']):
         exact(rule, 'id enabled trigger tiers')
         register(rule)
         require(type(rule['enabled']) is bool)
@@ -124,11 +125,12 @@ def validate_document(doc):
         require((kind, slot) not in keys)
         keys.add((kind, slot))
         seen = set()
-        for tier in items(rule['tiers'], 16, 1):
+        for tier in items(rule['tiers'], LIMITS['tiers'], 1):
             exact(tier, 'id min exact action')
             register(tier)
             minimum = tier['min']
-            require(type(minimum) is int and 1 <= minimum <= 10000000 and minimum not in seen)
+            require(type(minimum) is int and LIMITS['tierMinimum'] <= minimum <= LIMITS['tierMaximum']
+                    and minimum not in seen)
             require(type(tier['exact']) is bool and (definition['unit'] or (minimum == 1 and not tier['exact'])))
             seen.add(minimum)
             action = tier['action']

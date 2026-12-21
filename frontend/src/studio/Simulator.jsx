@@ -1,12 +1,12 @@
 import {Monitor,Play} from 'lucide-react';
-import {catalog} from './catalog.js';
+import {catalog,limits} from './catalog.js';
 import {ruleName} from './document.js';
 import {match,simulation} from './playback.js';
 import {Glyph} from './Navigator.jsx';
 
 export function Simulator({doc,rule,quantity,setQuantity,choose,test,children}) {
   const def=rule&&catalog.triggers[rule.trigger.type];
-  const hit=rule&&match(doc.rules,simulation(rule,quantity));
+  const hit=rule&&(!def.unit||quantity<=limits.tierMaximum)&&match(doc.rules,simulation(rule,quantity));
   return <section className="st-panel st-simulator">
     <div className="st-inline"><h3><Play size={16}/>Test events</h3><small><Monitor size={14}/>Local only</small></div>
     <div className="st-choice">
@@ -15,8 +15,8 @@ export function Simulator({doc,rule,quantity,setQuantity,choose,test,children}) 
       </button>)}
     </div>
     {rule&&<div className="st-inline">
-      {def.unit&&<label>{rule.trigger.type==='donation'?'Tip amount':'Quantity'} <input type="number" className="control"
-        step={rule.trigger.type==='donation'?'0.01':'1'} min="1" max="10000000" value={quantity}
+      {def.unit&&<label>{def.inputLabel??'Quantity'} <input type="number" className="control"
+        step={def.decimal?'0.01':'1'} min={limits.tierMinimum} max={limits.tierMaximum} value={quantity}
         onChange={e=>setQuantity(e.target.value===''?'':e.target.valueAsNumber)}/></label>}
       <small aria-live="polite">{hit?(def.unit?hit.tier.min+(hit.tier.exact?' exact':'+')+' · ':'')+
         catalog.actions[hit.tier.action.type].title:rule.enabled?'No matching tier':'Rule disabled'}</small>

@@ -85,6 +85,28 @@ class CloudEventTests(unittest.TestCase):
                 self.deliver('channel.channel_points_custom_reward_redemption.add', event, mid=retry+str(i))
             self.assertEqual(self.store.profile('11')['owed'], expected)
 
+    def test_capped_redemption_does_not_advance_a_batch_and_failure_rolls_back(self):
+        from squat_capture.cloud.events import REDEMPTION
+        self.store.save_rules('11', dict(self.rules, trigger_mode='both', reward_unit=2, reward_daily_limit=1))
+
+        def redeem(key, viewer):
+            payload = dict(self.redemption(), id=key, user_id=viewer, redeemed_at=self.now.isoformat())
+            return self.store.receive_event('11', REDEMPTION, key, payload)
+
+        self.assertTrue(redeem('first', '55'))
+        self.assertTrue(redeem('blocked', '55'))
+        self.store.set_owed('11', 1000000000)
+        with self.assertRaisesRegex(ValueError, 'Counter limit'):
+            redeem('second', '56')
+        with self.store.connection() as db:
+            self.assertEqual(db.execute('SELECT progress FROM reward_batches').fetchone()[0], 1)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM point_redemption_usage').fetchone()[0], 1)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM event_receipts').fetchone()[0], 2)
+        self.store.set_owed('11', 0)
+        self.assertTrue(redeem('second', '56'))
+        self.assertFalse(redeem('second', '56'))
+        self.assertEqual(self.store.profile('11')['owed'], 10)
+
     def test_new_cloud_accounts_use_stream_support_schedule(self):
         rules = self.store.rules('22')
         self.assertEqual({key:rules[key] for key in ('sub_reps','gift_reps','bits_unit','bits_reps',

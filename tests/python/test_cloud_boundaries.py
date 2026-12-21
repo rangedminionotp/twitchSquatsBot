@@ -27,7 +27,8 @@ class CloudBoundaries(unittest.TestCase):
                 self.assertNotIn('squat_capture.cloud.store', set(dependencies(name)))
 
     def test_domain_and_reward_commands_are_storage_independent(self):
-        for name in ('reward_rates', 'bonus_rules', 'debt_rules', 'activity', 'receipt_identity', 'leaderboard', 'read_routes'):
+        for name in ('reward_rates', 'bonus_rules', 'debt_rules', 'event_settlement', 'subscription_rules',
+                     'activity', 'receipt_identity', 'leaderboard', 'read_routes'):
             with self.subTest(module=name):
                 for module in dependencies(name):
                     self.assertNotIn(module.split('.')[-1], {
@@ -39,6 +40,15 @@ class CloudBoundaries(unittest.TestCase):
                 for node in ast.walk(tree):
                     if isinstance(node, ast.Attribute):
                         self.assertNotIn(node.attr, {'execute', 'executemany', 'executescript', 'cipher'})
+
+    def test_workers_and_history_do_not_calculate_rewards(self):
+        self.assertNotIn('squat_capture.cloud.bonus_rules', set(dependencies('activity_records')))
+        self.assertNotIn('squat_capture.support_events', set(dependencies('donations')))
+        self.assertNotIn('squat_capture.cloud.debt_rules', set(dependencies('donation_workers')))
+        tree = ast.parse((CLOUD / 'donation_workers.py').read_text(encoding='utf-8'))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute):
+                self.assertNotIn(node.attr, {'execute', 'executemany', 'cipher', 'store'})
 
     def test_activity_and_leaderboard_only_share_lower_level_modules(self):
         for name in ('activity', 'leaderboard', 'activity_records', 'receipt_queries', 'ranking', 'year_in_review', 'activity_queries'):

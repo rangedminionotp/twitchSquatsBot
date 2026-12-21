@@ -1,4 +1,4 @@
-import {catalog,metrics,defaults,sources,optionsFor,themes} from './catalog.js';
+import {catalog,limits,validTierMinimum,metrics,defaults,sources,optionsFor,themes} from './catalog.js';
 import {editorTheme} from '../console/overlayDesign.js';
 import {allSubClips,allGiftClips} from '../overlay/daydream.js';
 import {allSetClips} from '../overlay/setFX.js';
@@ -27,7 +27,7 @@ export function validateProps(def,props,options) {
 export function validateDocument(input,registry=catalog) {
   const doc=structuredClone(input);
   exact(doc,'schemaVersion id name classic inheritAlerts slots layers rules');
-  check(doc.schemaVersion===2 && validText(doc.name,48)&&doc.name.trim()&&
+  check(doc.schemaVersion===2 && validText(doc.name,limits.nameLength)&&doc.name.trim()&&
     typeof doc.classic==='boolean'&&typeof doc.inheritAlerts==='boolean');
   const ids=new Set(['__proto__','constructor','prototype']);
   function register({id}) {
@@ -35,9 +35,9 @@ export function validateDocument(input,registry=catalog) {
   }
   register(doc);
   const slots=new Map();
-  for(const s of list(doc.slots,32)) {
+  for(const s of list(doc.slots,limits.slots)) {
     exact(s,'id kind label');register(s);
-    check(!Object.hasOwn(metrics,s.id)&&['metric','reward'].includes(s.kind)&&validText(s.label,48)&&s.label.trim());
+    check(!Object.hasOwn(metrics,s.id)&&['metric','reward'].includes(s.kind)&&validText(s.label,limits.nameLength)&&s.label.trim());
     slots.set(s.id,s.kind);
   }
   const options=sources(doc.slots);
@@ -46,11 +46,11 @@ export function validateDocument(input,registry=catalog) {
     check(typeof item.type==='string'&&Object.hasOwn(defs,item.type));
     item.props=validateProps(defs[item.type],item.props,options);
   }
-  for(const item of list(doc.layers,32)) {
+  for(const item of list(doc.layers,limits.layers)) {
     exact(item,'id visible type props');check(typeof item.visible==='boolean');instance(item,registry.layers);
   }
   const keys=new Set(),linked=new Set();
-  for(const r of list(doc.rules,24)) {
+  for(const r of list(doc.rules,limits.rules)) {
     exact(r,'id enabled trigger tiers');register(r);check(typeof r.enabled==='boolean');
     exact(r.trigger,'type slotId props');
     const {type,slotId}=r.trigger;
@@ -62,9 +62,9 @@ export function validateDocument(input,registry=catalog) {
     const key=type+'/'+slotId;
     check(!keys.has(key));keys.add(key);
     const seen=new Set();
-    for(const t of list(r.tiers,16,1)) {
+    for(const t of list(r.tiers,limits.tiers,1)) {
       exact(t,'id min exact action');register(t);
-      check(Number.isSafeInteger(t.min)&&t.min>=1&&t.min<=10000000&&!seen.has(t.min)&&
+      check(validTierMinimum(t.min)&&!seen.has(t.min)&&
         typeof t.exact==='boolean'&&(def.unit||(t.min===1&&!t.exact)),'Check tier quantities.');
       seen.add(t.min);
       exact(t.action,'id type props');instance(t.action,registry.actions);

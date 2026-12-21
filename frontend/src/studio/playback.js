@@ -1,11 +1,11 @@
 // @ts-check
 import {makeShuffle} from '../overlay/daydream.js';
-import {catalog} from './catalog.js';
+import {catalog,limits} from './catalog.js';
 
 /** @param {import('./catalog.js').Rule[]} rules @param {import('./catalog.js').Signal} event */
-export function match(rules,event) {
-  if (!Number.isFinite(event.quantity) || event.quantity < 1 ||
-      (event.type !== 'donation' && !Number.isSafeInteger(event.quantity))) return null;
+export function match(rules,event,registry=catalog) {
+  if (!Number.isFinite(event.quantity) || event.quantity < limits.tierMinimum ||
+      (!registry.triggers[event.type]?.decimal && !Number.isSafeInteger(event.quantity))) return null;
   const rule=rules.find(r=>r.enabled && r.trigger.type===event.type &&
     (r.trigger.slotId??null)===(event.slotId??null));
   if(!rule) return null;

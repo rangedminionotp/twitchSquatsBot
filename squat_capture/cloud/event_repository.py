@@ -3,12 +3,13 @@ import time
 
 from squat_capture.cloud import activity_audit
 from squat_capture.cloud.activity_records import record_twitch
-from squat_capture.cloud.debt_rules import DebtChange, advance_batch, batch_kind, event_change
+from squat_capture.cloud.debt_rules import DebtChange, event_change
+from squat_capture.cloud.event_settlement import plan_settlement, settle_event
 from squat_capture.cloud.events import debt_notification
 from squat_capture.cloud.rep_rules import local_day_bounds
 from squat_capture.cloud.reward_repository import read_rules
 from squat_capture.cloud.studio_publication import reaction_received, record_redemption
-from squat_capture.cloud.subscription_rules import SUBSCRIPTION_PAIR_WINDOW_SECONDS, counterpart_kind
+from squat_capture.cloud.subscription_rules import SUBSCRIPTION_PAIR_WINDOW_SECONDS
 from squat_capture.squat_rates import MAX_OWED
 
 
@@ -69,108 +70,127 @@ class EventRepository:
             return True
 
     def record_debt_notification(self, uid, notification):
-        """Commit a receipt and any owed balance, queue, or alert changes."""
+        """Commit all effects together. Any error rolls back the receipt too."""
         with self.connection(notify_uid=uid) as db:
             db.execute('BEGIN IMMEDIATE')
-            user = db.execute('SELECT owed FROM users WHERE id=?', (uid,)).fetchone()
-            if not user:
-                raise ValueError('Unknown broadcaster')
-            auth = db.execute('SELECT state FROM auth_health WHERE user_id=?',(uid,)).fetchone()
-            if auth and auth['state'] == 'reconnect_required':
-                raise ValueError('Broadcaster authorization revoked')
+            owed = self._authorized_balance(db, uid)
             rules = read_rules(db, uid)
-            change = event_change(notification.event, rules, user['owed'])
-            if notification.event.kind == 'reward':
-                key = notification.key
-                if reaction_received(db, uid, key) or db.execute(
-                        'SELECT 1 FROM event_receipts WHERE user_id=? AND event_key=?', (uid, key)).fetchone():
-                    return False
-                reward = notification.event.reward_id
-                kind = self.interactions.bound_kind(db, uid, reward)
-                # Classify before daily caps and batching. A zero settlement can still be an exercise.
-                presentation_only = not kind and change == DebtChange()
-                routed = record_redemption(db, uid, key, reward, presentation_only=presentation_only)
-                if routed and presentation_only:
-                    return True
-                if kind:
-                    self.insert_event_receipt(db, uid, key, notification.receipt_kind, 0, time.time())
-                    self.interactions.enqueue(db, uid, kind, notification.queue_viewer)
-                    record_twitch(db, uid, notification, reason='Queued as a separate challenge')
-                    return True
-            reason = None
+            change = event_change(notification.event, rules, owed)
             now = time.time()
-            budgeted = change.fries or change.points_order or change.queue_target > 0
-            limit = rules['reward_daily_limit']
-            viewer_id, redeemed_at = notification.viewer_id, notification.redeemed_at
-            has_identity = isinstance(viewer_id, str) and viewer_id.isdecimal() and redeemed_at is not None
-            if budgeted and limit:
-                if not has_identity:
-                    raise ValueError('Missing redemption viewer ID or timestamp')
-                if self.point_redemptions_for_day(db, uid, viewer_id, redeemed_at) >= limit:
-                    change = DebtChange()
-                    reason = f'Viewer daily limit reached ({limit})'
-                    budgeted = False
-            opposite = counterpart_kind(notification.receipt_kind) if change.amount > 0 else None
-            subscriber = notification.support_viewer_id
-            tier = notification.subscription_tier
+            if notification.event.kind == 'reward':
+                handled = self._route_redemption(db, uid, notification, change, now)
+                if handled is not None:
+                    return handled
+
+            plan = plan_settlement(notification, change, rules)
             notice_at = notification.notified_at if notification.notified_at is not None else now
-            matchable = opposite and isinstance(subscriber, str) and subscriber.isdecimal() and tier in ('1000', '2000', '3000')
-            pair = None
-            if matchable:
-                window = SUBSCRIPTION_PAIR_WINDOW_SECONDS
-                pair = db.execute('''SELECT event_key FROM subscription_notices
-                    WHERE user_id=? AND viewer_id=? AND tier=? AND kind=? AND paired=0
-                    AND notified_at BETWEEN ? AND ? ORDER BY ABS(notified_at-?),event_key LIMIT 1''',
-                                  (uid, subscriber, tier, opposite, notice_at-window, notice_at+window, notice_at)).fetchone()
-                if pair:
-                    change = DebtChange()
-                    reason = 'Already counted with the matching subscription notification'
-            batch = batch_kind(notification.event, change)
-            if batch and rules[batch + '_unit'] > 1:
-                progress = db.execute('SELECT progress FROM reward_batches WHERE user_id=? AND kind=?',
-                                      (uid, batch)).fetchone()
-                count, change = advance_batch(change, progress[0] if progress else 0, rules[batch + '_unit'])
-                if count:
-                    reason = f"Waiting for more events · {count} / {rules[batch + '_unit']}"
-            else:
-                batch = None
-            if not self.insert_event_receipt(db, uid, notification.key, notification.receipt_kind, change.amount, now):
+            pair = self._match_subscription(db, uid, notification, plan.counterpart, notice_at)
+            result = self._settle(db, uid, notification, plan, pair)
+            if not self.insert_event_receipt(db, uid, notification.key, notification.receipt_kind,
+                                             result.change.amount, now):
                 return False
-            record_twitch(db, uid, notification, rules, change, reason, paired=pair is not None)
-            if batch:
-                db.execute('INSERT INTO reward_batches VALUES(?,?,?) ON CONFLICT(user_id,kind) '
-                           'DO UPDATE SET progress=excluded.progress', (uid, batch, count))
-            if matchable:
-                db.execute('INSERT INTO subscription_notices VALUES(?,?,?,?,?,?,?)',
-                           (uid, notification.key, notification.receipt_kind, subscriber, tier, notice_at, int(pair is not None)))
-                if pair:
-                    db.execute('UPDATE subscription_notices SET paired=1 WHERE user_id=? AND event_key=?',
-                               (uid, pair['event_key']))
-            if notification.subscription_months is not None:
-                # The first notification owns the contribution, even if the message came second.
-                credited_key = pair['event_key'] if pair else notification.key
-                db.execute('''INSERT INTO subscription_tenure(user_id,event_key,months) VALUES(?,?,?)
-                              ON CONFLICT(user_id,event_key) DO UPDATE SET months=MAX(months,excluded.months)''',
-                           (uid, credited_key, notification.subscription_months))
-            if change.points_order:
-                self.record_support_viewer(db, uid, notification.key, notification.queue_viewer, notification.viewer_id)
-            elif notification.event.kind != 'reward' and change.amount > 0:
-                self.record_support_viewer(db, uid, notification.key, notification.support_viewer, notification.support_viewer_id)
-                if notification.event.kind in ('gift', 'bits'):
-                    self.record_support_quantity(db, uid, notification.key, notification.event.quantity)
-            if budgeted and has_identity:
-                db.execute('INSERT INTO point_redemption_usage VALUES(?,?,?)', (uid, viewer_id, redeemed_at))
-            self.apply_owed_delta(db, uid, change.amount)
-            if change.fries:
-                db.execute(
-                    'INSERT INTO fries_alerts VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET '
-                    'event_key=excluded.event_key,viewer=excluded.viewer,removed=excluded.removed,created=excluded.created',
-                    (uid, notification.key, notification.fries_viewer, -change.amount, now),
-                )
-            if change.queue_target:
-                db.execute('INSERT INTO challenges(user_id,event_key,viewer,target) VALUES(?,?,?,?)',
-                           (uid, notification.key, notification.queue_viewer, change.queue_target))
+            record_twitch(db, uid, notification, rules, result.change, result.reason, paired=pair is not None)
+            self._save_progress(db, uid, notification, plan, result)
+            self._save_subscription(db, uid, notification, plan.counterpart, notice_at, pair)
+            self._save_contribution(db, uid, notification, result.change)
+            self.apply_owed_delta(db, uid, result.change.amount)
+            self._save_challenge(db, uid, notification, result.change, now)
             return True
+
+    @staticmethod
+    def _authorized_balance(db, uid):
+        row = db.execute('SELECT u.owed, a.state FROM users u LEFT JOIN auth_health a ON u.id=a.user_id '
+                         'WHERE u.id=?', (uid,)).fetchone()
+        if not row:
+            raise ValueError('Unknown broadcaster')
+        if row['state'] == 'reconnect_required':
+            raise ValueError('Broadcaster authorization revoked')
+        return row['owed']
+
+    def _route_redemption(self, db, uid, notice, change, now):
+        """Return False for a replay, True if fully handled, None for normal settlement."""
+        key = notice.key
+        if reaction_received(db, uid, key) or db.execute(
+                'SELECT 1 FROM event_receipts WHERE user_id=? AND event_key=?', (uid, key)).fetchone():
+            return False
+        reward = notice.event.reward_id
+        kind = self.interactions.bound_kind(db, uid, reward)
+        # Classify before daily caps and batching. A zero settlement can still be an exercise.
+        presentation_only = not kind and change == DebtChange()
+        routed = record_redemption(db, uid, key, reward, presentation_only=presentation_only)
+        if routed and presentation_only:
+            return True
+        if not kind:
+            return None
+        self.insert_event_receipt(db, uid, key, notice.receipt_kind, 0, now)
+        self.interactions.enqueue(db, uid, kind, notice.queue_viewer)
+        record_twitch(db, uid, notice, reason='Queued as a separate challenge')
+        return True
+
+    def _settle(self, db, uid, notice, plan, pair):
+        used = 0
+        if plan.daily_limit:
+            used = self.point_redemptions_for_day(db, uid, notice.viewer_id, notice.redeemed_at)
+        progress = 0
+        if plan.batch:
+            row = db.execute('SELECT progress FROM reward_batches WHERE user_id=? AND kind=?',
+                             (uid, plan.batch)).fetchone()
+            progress = row[0] if row else 0
+        return settle_event(plan, used=used, paired=pair is not None, progress=progress)
+
+    @staticmethod
+    def _save_progress(db, uid, notice, plan, result):
+        if result.progress is not None:
+            db.execute('INSERT INTO reward_batches VALUES(?,?,?) ON CONFLICT(user_id,kind) '
+                       'DO UPDATE SET progress=excluded.progress', (uid, plan.batch, result.progress))
+        if result.record_usage:
+            db.execute('INSERT INTO point_redemption_usage VALUES(?,?,?)', (uid, notice.viewer_id, notice.redeemed_at))
+
+    @staticmethod
+    def _match_subscription(db, uid, notice, opposite, at):
+        if not opposite:
+            return None
+        window = SUBSCRIPTION_PAIR_WINDOW_SECONDS
+        row = db.execute('''SELECT event_key FROM subscription_notices
+            WHERE user_id=? AND viewer_id=? AND tier=? AND kind=? AND paired=0
+            AND notified_at BETWEEN ? AND ? ORDER BY ABS(notified_at-?),event_key LIMIT 1''',
+                         (uid, notice.support_viewer_id, notice.subscription_tier, opposite,
+                          at-window, at+window, at)).fetchone()
+        return row['event_key'] if row else None
+
+    @staticmethod
+    def _save_subscription(db, uid, notice, opposite, at, pair):
+        if opposite:
+            db.execute('INSERT INTO subscription_notices VALUES(?,?,?,?,?,?,?)',
+                       (uid, notice.key, notice.receipt_kind, notice.support_viewer_id,
+                        notice.subscription_tier, at, int(pair is not None)))
+            if pair is not None:
+                db.execute('UPDATE subscription_notices SET paired=1 WHERE user_id=? AND event_key=?', (uid, pair))
+        if notice.subscription_months is not None:
+            # The first notification owns the contribution even when the message came second.
+            db.execute('''INSERT INTO subscription_tenure(user_id,event_key,months) VALUES(?,?,?)
+                          ON CONFLICT(user_id,event_key) DO UPDATE SET months=MAX(months,excluded.months)''',
+                       (uid, pair or notice.key, notice.subscription_months))
+
+    def _save_contribution(self, db, uid, notice, change):
+        if change.points_order:
+            self.record_support_viewer(db, uid, notice.key, notice.queue_viewer, notice.viewer_id)
+        elif notice.event.kind != 'reward' and change.amount > 0:
+            self.record_support_viewer(db, uid, notice.key, notice.support_viewer, notice.support_viewer_id)
+            if notice.event.kind in ('gift', 'bits'):
+                self.record_support_quantity(db, uid, notice.key, notice.event.quantity)
+
+    @staticmethod
+    def _save_challenge(db, uid, notice, change, now):
+        if change.fries:
+            db.execute(
+                'INSERT INTO fries_alerts VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET '
+                'event_key=excluded.event_key,viewer=excluded.viewer,removed=excluded.removed,created=excluded.created',
+                (uid, notice.key, notice.fries_viewer, -change.amount, now),
+            )
+        if change.queue_target:
+            db.execute('INSERT INTO challenges(user_id,event_key,viewer,target) VALUES(?,?,?,?)',
+                       (uid, notice.key, notice.queue_viewer, change.queue_target))
 
     @staticmethod
     def point_redemptions_for_day(db, uid, viewer_id, redeemed_at):

@@ -797,7 +797,8 @@ class CloudTests(unittest.TestCase):
 
     @patch('squat_capture.cloud.streamlabs_oauth.requests')
     def test_streamlabs_link_tips_and_disconnect(self, api):
-        from squat_capture.cloud.donations import Donations, TenantSupport
+        from squat_capture.cloud.donations import Donations
+        from squat_capture.cloud.donation_workers import TenantSupport
         self.configure_streamlabs()
         repo = Donations(self.store)
         self.store.set_owed('11', 20)

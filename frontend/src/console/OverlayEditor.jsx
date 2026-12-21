@@ -18,7 +18,7 @@ import {TextField} from '../studio/Fields.jsx';
 import {classicLayers,migrate,portable,preset,update,without,sorted} from '../studio/document.js';
 import {createPlayer,simulation} from '../studio/playback.js';
 import {validateDocument} from '../studio/validation.js';
-import {bonusPreview} from '../../../static/cloud/rewardMath.mjs';
+import {previewReward} from '../studio/previewReward.js';
 
 const layouts = {horizontal:['Horizontal',Columns2],vertical:['Vertical',Rows2],compact:['Compact',Minimize2]};
 const cats = {classic:['Classic',mascot.resting],lift:['Lifter',mascot.lift.ready],radio:['Radio',mascot.radio.still],none:['None']};
@@ -180,15 +180,12 @@ export function OverlayEditor({snapshot,busy,mutate,url,legacy,loadRewards}) {
   function test(item,n,override) {
     const signal=simulation(item,n);
     const id=signal.id;
-    const tip=signal.type==='donation' && snapshot.donations?.streamlabs;
-    if(tip) signal.currency=tip.currency;
-    const delta=snapshot.rules.trigger_mode==='points'||(!tip&&!['sub','gift','bits'].includes(signal.type))?0:
-      bonusPreview(tip?'streamlabs':signal.type,n,{bonuses:[],...snapshot.rules},tip?{streamlabs:tip}:{}).total;
+    const quote=previewReward(signal,snapshot);
     const draft=override?{...doc,rules:[{...item,enabled:true,tiers:[{id:'audition',min:1,action:override}]}]}:doc;
-    const effect=play(draft,{...signal,added:delta});
+    const effect=play(draft,{...signal,...quote});
     if(override && effect) effect.effect.min=n;
     if(!effect)return;
-    setTrial({id,effect,kind:signal.type,quantity:n,label:signal.viewer,delta,
+    setTrial({id,effect,kind:signal.type,quantity:n,label:signal.viewer,delta:quote.added,
       onFinish:()=>setTrial(t=>t?.id===id?null:t)});
     return true;
   }

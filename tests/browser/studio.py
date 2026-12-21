@@ -10,7 +10,8 @@ from playwright.sync_api import sync_playwright
 from squat_capture.cloud import server
 from squat_capture import control_panel
 from squat_capture.cloud.store import Store
-from squat_capture.cloud.donations import Donations, TenantSupport
+from squat_capture.cloud.donations import Donations
+from squat_capture.cloud.donation_workers import TenantSupport
 from squat_capture.cloud.studio_schema import ASSETS
 from cryptography.fernet import Fernet
 from unittest.mock import Mock

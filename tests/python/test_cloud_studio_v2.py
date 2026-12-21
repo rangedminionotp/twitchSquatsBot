@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from copy import deepcopy
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from cryptography.fernet import Fernet
 
@@ -13,11 +13,13 @@ from squat_capture.cloud.leaderboard import leaderboard
 from squat_capture.cloud.leaderboard_repository import LeaderboardRepository
 from squat_capture.cloud.events import CHEER, GIFT, REDEMPTION
 from squat_capture.cloud.overlay_design import DEFAULT_THEME
+from squat_capture.cloud.overlay_previews import OverlayPreviews
+from squat_capture.cloud.token_hash import digest
 from squat_capture.cloud.overlay_studio import OverlayStudio, ProAccess
 from squat_capture.cloud.rep_rules import ChallengeConflict
 from squat_capture.cloud.store import Store
 from squat_capture.cloud.studio_publication import Publications
-from squat_capture.cloud.studio_schema import ACTIONS, AVAILABLE, ASSETS, validate_document
+from squat_capture.cloud.studio_schema import ACTIONS, AVAILABLE, ASSETS, LIMITS, validate_document
 from squat_capture.cloud.subscriptions import has_points
 
 
@@ -34,6 +36,38 @@ def template():
         slots=[dict(id=k, kind='reward', label='Coffee') for k in ['a', 'b']],
         rules=[rule('drink-a', 'points', 'a'), rule('drink-b', 'points', 'b'),
                rule('cheers', 'bits'), rule('gifts', 'gift')]))
+
+
+class StudioContractTests(unittest.TestCase):
+    def test_capacity_boundaries(self):
+        doc = template()['template']
+        doc['name'] = 'x' * LIMITS['nameLength']
+        doc['slots'] = [dict(id=f'slot{i}', kind='reward' if i < LIMITS['rules'] else 'metric',
+                             label='Test') for i in range(LIMITS['slots'])]
+        doc['rules'] = [rule(f'event{i}', 'points', f'slot{i}') for i in range(LIMITS['rules'])]
+        validate_document(doc)
+        doc['rules'].append(rule('extra', 'bits'))
+        with self.assertRaises(ValueError):
+            validate_document(doc)
+        doc['rules'].pop()
+        doc['slots'].append(dict(id='extra', kind='metric', label='Test'))
+        with self.assertRaises(ValueError):
+            validate_document(doc)
+
+    def test_saved_preview_uses_the_configured_tip_currency_bonus_and_caps(self):
+        tip = dict(currency='EUR', unit='1', squats=2, enabled=False, per_tip_limit=24, daily_limit=23)
+        rules = dict(trigger_mode='both', bonuses=[dict(kind='streamlabs', enabled=True, unit='10', reps=5)])
+        rewards = dict(rules=rules, donations=dict(streamlabs=tip))
+        before = deepcopy(rewards)
+        previews = OverlayPreviews(lambda _: digest('local'), rules=None, rewards=lambda _: rewards)
+        studio = Mock()
+        event = rule('tip', 'donation')
+        event['tiers'][0]['min'] = 10
+        studio.public.return_value = dict(revision='v', theme=dict(template=dict(rules=[event])))
+        previews.saved_rule(studio, '1', 'v', 'tip', 'tip-min', 'choco-rush')
+        signal = previews.current('local')
+        self.assertEqual((signal['currency'], signal['quantity'], signal['added']), ('EUR', 10, 23))
+        self.assertEqual(rewards, before)
 
 
 class StudioTests(unittest.TestCase):
