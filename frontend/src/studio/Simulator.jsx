@@ -1,6 +1,6 @@
 import copy from '../resourceProvider/CloudConsole.js';
 import {Monitor,Play} from 'lucide-react';
-import {catalog,limits} from './catalog.js';
+import {assets,catalog,limits} from './catalog.js';
 import {ruleName} from './document.js';
 import {match,simulation} from './playback.js';
 import {Glyph} from './Navigator.jsx';
@@ -8,6 +8,9 @@ import {Glyph} from './Navigator.jsx';
 export function Simulator({doc,rule,quantity,setQuantity,choose,test,trial,children}) {
   const def=rule&&catalog.triggers[rule.trigger.type];
   const hit=rule&&(!def.unit||quantity<=limits.tierMaximum)&&match(doc.rules,simulation(rule,quantity));
+  const action=hit?.tier.action;
+  const clip=def?.tipProvider && action?.type==='clip' && action.props.picks.length===1
+    ? assets[action.props.picks[0]] : null;
   return <section className="st-panel st-simulator">
     <div className="st-inline"><h3><Play size={16}/>{copy.localTrials}</h3><small><Monitor size={14}/>Local only</small></div>
     <div className="st-choice">
@@ -20,7 +23,7 @@ export function Simulator({doc,rule,quantity,setQuantity,choose,test,trial,child
         step={def.decimal?'0.01':'1'} min={limits.tierMinimum} max={limits.tierMaximum} value={quantity}
         onChange={e=>setQuantity(e.target.value===''?'':e.target.valueAsNumber)}/></label>}
       <small aria-live="polite">{hit?(def.unit?hit.tier.min+(hit.tier.exact?' exact':'+')+' · ':'')+
-        catalog.actions[hit.tier.action.type].title:rule.enabled?'No matching tier':'Rule disabled'}</small>
+        (clip?.title??catalog.actions[action.type].title):rule.enabled?'No matching tier':'Rule disabled'}</small>
       <button className="btn btn-secondary" type="button" disabled={!hit} onClick={()=>test(rule,quantity)}><Play size={15}/>Run test</button>
     </div>}
     {doc.rules.length?<details><summary>Quick reactions</summary>{children}</details>:children}

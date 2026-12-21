@@ -477,6 +477,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     tips.get_by_text('Rule saved.',exact=True).wait_for()
     assert repo.public('11')['streamlabs']['enabled']
     assert db.profile('11')['owed']==before
+    tips.locator('#tip-value').fill('50')
+    assert total.inner_text()=='+18 squats' and 'Limit applied' in tips.locator('#tip-breakdown').inner_text()
     tips.locator('[data-account-nav="reward-rules"]').click()
     assert tips.locator('#streamlabsUnit').input_value() == '2.50'
     assert tips.locator('#streamlabsReps').input_value() == '4'
@@ -492,6 +494,12 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     click(sim,'Run test')
     video(page,'lift-off')
     assert '+16' in page.locator('.dream-caption').inner_text()
+    # The original tip selects the animation even when the credited count is capped.
+    sim.get_by_label('Tip amount').fill('50')
+    sim.get_by_text('50+ · Golden Kitten',exact=True).wait_for()
+    click(sim,'Run test')
+    video(page,'golden-kitten')
+    assert '+18 squats' in page.locator('.dream-caption').inner_text()
     apply()
     for reader in readers:
         reader.wait_for_function("()=>document.querySelector('.cloud-debt')")
@@ -504,6 +512,12 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         caption=reader.locator('.dream-caption').inner_text()
         assert all(s in caption for s in ['LocalTip','10.75 USD','+16']),caption
     assert db.profile('11')['owed']==before+16
+    worker.streamlabs(dict(type='donation',message=[dict(id='two',name='LocalGold',amount='50',currency='USD')]))
+    for reader in readers:
+        video(reader,'golden-kitten')
+        caption=reader.locator('.dream-caption').inner_text()
+        assert all(s in caption for s in ['LocalGold','50 USD','+18 squats']),caption
+    assert db.profile('11')['owed']==before+16+18
     print('Donations settings, cap, local preview, deduplication and two overlay readers passed')
     assert not errors,errors
     for tab in context.pages:
