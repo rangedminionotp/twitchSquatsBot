@@ -410,18 +410,45 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         assert tips.evaluate('document.documentElement.scrollWidth<=innerWidth')
         if out:
             tips.screenshot(path=out/f'tips-{width}.png',full_page=True)
+    rate = tips.locator('#donations form').first
+    unit, currency, reps = (rate.locator(f'[name={key}]') for key in ('unit', 'currency', 'squats'))
+    total = tips.locator('#tip-total')
+    unit.fill('2.50')
+    reps.fill('3')
+    currency.fill('cad')
+    assert total.inner_text() == '+6 squats'
+    assert 'Unsaved changes' in tips.locator('#tip-preview-rate').inner_text()
+    assert tips.locator('#tip-currency').inner_text() == 'Tip amount (CAD)'
+    reps.fill('1.5')
+    assert not total.inner_text() and rate.get_by_role('button',name='Save changes').is_disabled()
+    click(rate, 'Discard')
+    assert (unit.input_value(),currency.input_value(),reps.input_value()) == ('1','USD','2')
+    assert total.inner_text() == '+10 squats'
     tips.locator('#tip-value').fill('10.75')
-    assert tips.locator('#tip-total').inner_text()=='+20 squats'
-    click(tips,'Edit rule')
+    assert total.inner_text()=='+20 squats'
+    unit.fill('2.50')
+    reps.fill('5')
+    rate.locator('summary').click()
     tips.locator('[name=per_tip_limit]').fill('18')
-    with tips.expect_response('**/api/donations') as response:
-        click(tips,'Save changes')
+    assert total.inner_text() == '+18 squats' and 'Limit applied' in tips.locator('#tip-breakdown').inner_text()
+    assert Donations(db).read('11','streamlabs')[1]['squats'] == 2
+    with tips.expect_response('**/api/me') as refreshed, tips.expect_response('**/api/donations') as response:
+        click(rate,'Save changes')
     assert response.value.ok
-    tips.locator('#tip-total').get_by_text('+18 squats').wait_for()
+    refreshed.value.finished()
+    tips.get_by_text('Rule saved.',exact=True).wait_for()
+    tips.reload(wait_until='domcontentloaded')
+    total.get_by_text('+10 squats').wait_for()
+    assert (unit.input_value(),reps.input_value()) == ('2.50','5')
+    assert 'Saved rate' in tips.locator('#tip-preview-rate').inner_text()
+    tips.locator('#tip-value').fill('7.49')
+    assert total.inner_text() == '+10 squats'
+    tips.locator('#tip-value').fill('7.50')
+    assert total.inner_text() == '+15 squats'
     assert db.profile('11')['owed']==before
     # Link a fake credential inside this temporary Store. No donation workers run here.
     repo=Donations(db)
-    repo.save('11','streamlabs',dict(enabled=False,unit='1',squats=2,currency='USD',token='local',
+    repo.save('11','streamlabs',dict(enabled=False,unit='2.50',squats=5,currency='USD',token='local',
                                       channel='',clear_token=False))
     tips.reload(wait_until='domcontentloaded')
     tips.locator('[data-account-nav="reward-rules"]').click()
@@ -440,17 +467,31 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     click(tips,'Enable tips')
     tips.get_by_text('Tips enabled.',exact=True).wait_for()
     assert repo.public('11')['streamlabs']['enabled']
-    tips.goto(origin+'/dashboard/settings/rewards', wait_until='domcontentloaded')
+    reps.fill('4')
+    if out:
+        tips.locator('#donation-integrations').screenshot(path=out/'tip-draft.png')
+    with tips.expect_response('**/api/me') as refreshed, tips.expect_response('**/api/donations') as response:
+        click(rate,'Save changes')
+    assert response.value.ok
+    refreshed.value.finished()
+    tips.get_by_text('Rule saved.',exact=True).wait_for()
+    assert repo.public('11')['streamlabs']['enabled']
+    assert db.profile('11')['owed']==before
+    tips.locator('[data-account-nav="reward-rules"]').click()
+    assert tips.locator('#streamlabsUnit').input_value() == '2.50'
+    assert tips.locator('#streamlabsReps').input_value() == '4'
     tips.locator('#previewKind').select_option('streamlabs')
     tips.locator('#previewQuantity').fill('10.75')
-    assert tips.locator('#previewTotal').inner_text()=='+18 squats'
+    assert tips.locator('#previewTotal').inner_text()=='+16 squats'
     tips.close()
+    page.reload(wait_until='domcontentloaded')
+    page.locator('.studio-grid').wait_for()
     click(nav,'Add event rules')
     click(nav.locator('.st-add'),'Streamlabs donations')
     sim.get_by_label('Tip amount').fill('10.75')
     click(sim,'Run test')
     video(page,'lift-off')
-    assert '+18' in page.locator('.dream-caption').inner_text()
+    assert '+16' in page.locator('.dream-caption').inner_text()
     apply()
     for reader in readers:
         reader.wait_for_function("()=>document.querySelector('.cloud-debt')")
@@ -461,8 +502,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     for reader in readers:
         video(reader,'lift-off')
         caption=reader.locator('.dream-caption').inner_text()
-        assert all(s in caption for s in ['LocalTip','10.75 USD','+18']),caption
-    assert db.profile('11')['owed']==before+18
+        assert all(s in caption for s in ['LocalTip','10.75 USD','+16']),caption
+    assert db.profile('11')['owed']==before+16
     print('Donations settings, cap, local preview, deduplication and two overlay readers passed')
     assert not errors,errors
     for tab in context.pages:

@@ -24,7 +24,42 @@ function field(parent, name, label, value, options = {}) {
   return input;
 }
 
-function providerCard(root, source, request, refresh) {
+function rateFields(form, config, inline) {
+  const fields = node('div', '', 'tip-fields');
+  const unit = field(fields, 'unit', inline ? copy.every : copy.amountLabel, config.unit,
+    {type:'number', min:'0.01', max:'1000000', step:'any', inputMode:'decimal'});
+  const currency = field(fields, 'currency', copy.currencyLabel, config.currency,
+    {maxLength:3, pattern:'[a-zA-Z]{3}', spellcheck:false});
+  const reps = field(fields, 'squats', inline ? copy.add : copy.countLabel, config.squats,
+    {type:'number', min:'1', max:'100000', step:'1', inputMode:'numeric'});
+  form.append(fields, node('p', inline ? copy.rateHelp : copy.ruleHelp, 'account-muted'));
+  const limits = {};
+  if (inline) {
+    const details = node('details', '', 'tip-limits');
+    const summary = node('summary', copy.limitTitle);
+    const hint = node('span');
+    summary.append(hint);
+    const row = node('div', '', 'tip-fields');
+    for (const [name,label] of [['per_tip_limit',copy.perTip], ['daily_limit',copy.perDay]]) {
+      limits[name] = field(row, name, label, config[name], {type:'number', min:'0', max:'100000', step:'1'});
+    }
+    const showLimits = () => {
+      hint.textContent = row.querySelector(':invalid') ? '' :
+        copy.limitSummary(limits.per_tip_limit.valueAsNumber, limits.daily_limit.valueAsNumber);
+    };
+    showLimits();
+    row.oninput = showLimits;
+    details.append(summary, row, node('p', copy.limitHelp, 'account-muted'));
+    form.append(details);
+  }
+  unit.oninput = () => unit.setCustomValidity(unit.value.length > 20 ? copy.unitLength : '');
+  return () => ({
+    unit:unit.value, currency:currency.value.toUpperCase(), squats:reps.valueAsNumber,
+    ...Object.fromEntries(Object.entries(limits).map(([k,input]) => [k,input.valueAsNumber])),
+  });
+}
+
+function providerCard(root, source, request, refresh, preview) {
   const isLabs = source === 'streamlabs';
   const card = node(isLabs ? 'div' : 'details', '', 'account-block ef-card');
   const header = node(isLabs ? 'div' : 'summary', isLabs ? '' : copy.elementsTitle, isLabs ? 'account-row' : '');
@@ -38,7 +73,7 @@ function providerCard(root, source, request, refresh) {
   const note = node('p', '', 'tip-note');
   const result = node('p', '', 'tip-note');
   result.setAttribute('role','status');
-  card.append(header, rule, actions, form, note, result);
+  card.append(header, rule, form, actions, note, result);
   root.append(card);
 
   let config, available, status, busy = false;
@@ -63,30 +98,16 @@ function providerCard(root, source, request, refresh) {
     actions.hidden = false;
   }
 
-  let currentRevision;
+  let currentRevision, dirty = false, readRate;
   function edit() {
     const editRevision = currentRevision;
     const setup = !isLabs && !config.token_configured;
     form.replaceChildren();
-    result.textContent = '';
-    actions.hidden = true;
+    if (!isLabs) result.textContent = '';
+    dirty = false;
+    actions.hidden = !isLabs || !actions.childElementCount;
     form.hidden = false;
-    const fields = node('div', '', 'tip-fields');
-    const unit = field(fields, 'unit', copy.amountLabel, config.unit,
-      {type:'number', min:'0.01', max:'1000000', step:'any'});
-    const currency = field(fields, 'currency', copy.currencyLabel, config.currency,
-      {maxLength:3, pattern:'[a-zA-Z]{3}'});
-    const reps = field(fields, 'squats', copy.countLabel, config.squats,
-      {type:'number', min:'1', max:'100000', step:'1'});
-    form.append(fields, node('p', copy.ruleHelp, 'account-muted'));
-    const limits = {};
-    if (isLabs) {
-      const row = node('div', '', 'tip-fields');
-      for (const [name,label] of [['per_tip_limit','Squats per tip'], ['daily_limit','Squats per day']]) {
-        limits[name] = field(row, name, label, config[name], {type:'number', min:'0', max:'100000', step:'1'});
-      }
-      form.append(row, node('p', 'Limits include bonuses. Enter 0 for no limit.', 'account-muted'));
-    }
+    readRate = rateFields(form, config, isLabs);
     let channel, token;
     if (setup) {
       form.append(node('p', copy.elementsHelp, 'account-muted'));
@@ -95,16 +116,38 @@ function providerCard(root, source, request, refresh) {
     }
     const save = node('button', setup ? copy.setup : copy.save);
     save.type = 'submit';
-    form.append(save, control(copy.cancel, () => {
+    const controls = node('div', '', 'account-controls');
+    controls.append(save, control(isLabs ? copy.discard : copy.cancel, () => {
+      if (isLabs) {
+        result.textContent = '';
+        edit();
+        preview();
+        form.elements.unit.focus();
+        return;
+      }
       closeEditor();
       if (setup) card.open = false;
     }, 'tip-secondary'));
+    form.append(controls);
+    if (isLabs) {
+      controls.append(node('span', copy.draftHelp, 'ef-caption'));
+      controls.hidden = true;
+      form.oninput = () => {
+        const values = readRate();
+        dirty = Object.entries(values).some(([key,value]) => value !== config[key]);
+        result.textContent = '';
+        controls.hidden = !dirty;
+        actions.hidden = dirty || !actions.childElementCount;
+        save.disabled = !!form.querySelector(':invalid');
+        preview();
+      };
+    }
     form.onsubmit = event => {
       event.preventDefault();
+      if (isLabs && !dirty) return;
       submit('/api/donations', {source, rules_revision:editRevision, settings:{
-        unit:unit.value, currency:currency.value.trim().toUpperCase(), squats:Number(reps.value),
+        ...readRate(),
         token:token?.value.trim() || '', channel:channel?.value.trim() ?? config.channel,
-        ...Object.fromEntries(Object.entries(limits).map(([k,input]) => [k,Number(input.value)])),
         clear_token:false, enabled:setup || config.enabled,
       }}, copy.saved);
     };
@@ -114,30 +157,32 @@ function providerCard(root, source, request, refresh) {
     if (busy) return;
     busy = true;
     result.textContent = '';
-    const buttons = card.querySelectorAll('button');
-    for (const button of buttons) button.disabled = true;
+    card.inert = true;
     try {
       const data = await request(path, body);
       if (data.url) {
         location.assign(data.url);
         return;
       }
-      closeEditor();
+      if (isLabs) dirty = false;
+      else closeEditor();
       card.dispatchEvent(new CustomEvent('ratesChanged', {bubbles:true, detail:data.donations}));
       const next = data.donations[source];
       if (!isLabs && !next.token_configured) card.open = false;
-      update(next, '', available, data.rules_revision);
+      update(next, '', available, data.rules_revision, true);
+      if (isLabs) preview();
       result.textContent = message;
       void refresh();
     } catch (error) {
       result.textContent = error.code === 'rules_conflict' ? error.message : message ? copy.failed : copy.connectFailed;
     } finally {
       busy = false;
-      for (const button of buttons) button.disabled = false;
+      card.inert = false;
     }
   }
 
-  function update(value, worker, canConnect, revision) {
+  function update(value, worker, canConnect, revision, saved = false) {
+    const changed = currentRevision !== revision;
     currentRevision = revision;
     const linked = value.token_configured;
     const enabled = value.enabled && linked;
@@ -145,20 +190,15 @@ function providerCard(root, source, request, refresh) {
     const live = connection === 'connected';
     const retrying = connection === 'retrying';
     const label = copy[connection];
-    if (status === label && available === canConnect && JSON.stringify(value) === JSON.stringify(config)) return;
-    if (config && linked !== config.token_configured) closeEditor();
+    if (!saved && !changed && status === label && available === canConnect && JSON.stringify(value) === JSON.stringify(config)) return;
+    if (!isLabs && config && linked !== config.token_configured) closeEditor();
     config = value;
     available = canConnect;
     status = label;
     state.textContent = label;
     state.dataset.live = String(live);
     rule.textContent = copy.summary(value, linked);
-    if (isLabs) {
-      const limits = [];
-      if (value.per_tip_limit) limits.push(value.per_tip_limit + ' max per tip');
-      if (value.daily_limit) limits.push(value.daily_limit + ' max per day');
-      if (limits.length) rule.textContent += ' · ' + limits.join(' · ');
-    }
+    rule.hidden = isLabs && value.rate_enabled !== false;
     actions.replaceChildren();
     note.textContent = isLabs && !linked ? (available ? copy.description : copy.unavailable) :
       !isLabs ? copy.duplicateNote : '';
@@ -174,33 +214,40 @@ function providerCard(root, source, request, refresh) {
           enabled:!enabled, token:'', clear_token:false}}, enabled ? 'Tips paused.' : 'Tips enabled.');
       }));
     }
-    actions.append(control(linked || isLabs ? copy.edit : copy.setup, edit, 'account-text-button'));
+    if (!isLabs) actions.append(control(linked ? copy.edit : copy.setup, edit, 'account-text-button'));
     if (linked) actions.append(control(copy.disconnect, () => {
       if (confirm(copy.confirmDisconnect)) submit('/api/donations/disconnect', {source}, copy.removed);
     }, 'tip-secondary'));
-    actions.hidden = !form.hidden || !actions.childElementCount;
+    actions.hidden = (isLabs ? dirty : !form.hidden) || !actions.childElementCount;
+    if (isLabs && !dirty && (form.hidden || changed || saved)) edit();
   }
-  return (value, worker, canConnect, revision) => {
-    if (!busy) update(value, worker, canConnect, revision);
+  return {
+    update(value, worker, canConnect, revision) {
+      if (!busy) update(value, worker, canConnect, revision);
+    },
+    draft: () => ({dirty, valid:!form.querySelector(':invalid'), rate:{...config,...readRate()}}),
   };
+}
+
+function showTipPreview(amount, rules, {dirty,valid,rate}) {
+  const label = document.getElementById('tip-preview-rate');
+  label.textContent = (dirty ? copy.draft : copy.savedRate) + (valid ? ' · ' + copy.summary(rate, true) : '');
+  label.dataset.dirty = String(dirty);
+  document.getElementById('tip-currency').textContent = copy.previewAmount(rate.currency);
+  const ok = valid && amount.validity.valid;
+  const active = rules.trigger_mode !== 'points';
+  const quote = ok && active && bonusPreview('streamlabs', amount.valueAsNumber, rules, {streamlabs:rate});
+  const total = quote ? quote.total : 0;
+  document.getElementById('tip-total').textContent = ok ? '+' + total + (total === 1 ? ' squat' : ' squats') : '';
+  document.getElementById('tip-breakdown').textContent = !valid ? copy.invalidRule :
+    !ok ? copy.invalidAmount : !active ? copy.pointsOnly : copy.breakdown(quote);
 }
 
 let cards, warning;
 export function renderDonations(data, request, refresh) {
-  const tip = data.donations.streamlabs;
   document.getElementById('tip-channel').textContent = '@' + data.user.login;
-  document.getElementById('tip-currency').textContent = 'Tip amount (' + tip.currency + ')';
   const amount = document.getElementById('tip-value');
-  amount.oninput = () => {
-    const ok = amount.validity.valid;
-    const active = data.rules.trigger_mode !== 'points';
-    const quote = ok && active && bonusPreview('streamlabs', amount.valueAsNumber, data.rules, data.donations);
-    const total = quote ? quote.total : 0;
-    document.getElementById('tip-total').textContent = ok ? '+' + total + (total === 1 ? ' squat' : ' squats') : '';
-    document.getElementById('tip-breakdown').textContent = !ok ? 'Enter a positive amount up to 1,000,000.' :
-      !active ? copy.pointsOnly : quote.base + ' base + ' + quote.bonus + ' bonus' + (quote.capped ? ' · Limit applied' : '');
-  };
-  amount.oninput();
+  amount.oninput = () => showTipPreview(amount, data.rules, cards.get('streamlabs').draft());
   if (!cards) {
     const root = document.getElementById('donations');
     warning = node('p', copy.pointsOnly + ' ', 'tip-warning');
@@ -210,10 +257,11 @@ export function renderDonations(data, request, refresh) {
     root.append(warning);
     const sources = ['streamlabs'];
     if (data.donations.streamelements?.token_configured) sources.push('streamelements');
-    cards = new Map(sources.map(source => [source, providerCard(root, source, request, refresh)]));
+    cards = new Map(sources.map(source => [source, providerCard(root, source, request, refresh, () => amount.oninput())]));
   }
   warning.hidden = data.rules.trigger_mode !== 'points';
-  for (const [source, update] of cards) {
-    update(data.donations[source], data.donation_status[source], data.streamlabs_connect_available, data.rules_revision);
+  for (const [source, card] of cards) {
+    card.update(data.donations[source], data.donation_status[source], data.streamlabs_connect_available, data.rules_revision);
   }
+  amount.oninput();
 }

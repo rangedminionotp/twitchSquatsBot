@@ -372,6 +372,7 @@
     <div id="donations"></div>
     <section class="ef-card tip-preview" aria-labelledby="tip-preview-title">
       <div class="account-row"><h2 class="ef-heading" id="tip-preview-title">Try a tip</h2><span>Local only</span></div>
+      <p id="tip-preview-rate" class="ef-caption"></p>
       <div class="tip-example">
         <label><span id="tip-currency">Tip amount</span>
           <input type="number" id="tip-value" value="5" min="0.01" max="1000000" step="any" required>
@@ -379,7 +380,7 @@
         <output for="tip-value" id="tip-total" class="ef-stat"></output>
       </div>
       <p id="tip-breakdown"></p>
-      <p>Uses saved rules and a fresh daily allowance. No payment or change to squats owed.</p>
+      <p>Assumes a fresh daily allowance. No payment or change to squats owed.</p>
       <div class="account-controls"><a href="/dashboard/settings/rewards">Edit bonus rules</a>
         <a href="/streamlabs">Customize alerts in Overlay Studio</a></div>
     </section>
