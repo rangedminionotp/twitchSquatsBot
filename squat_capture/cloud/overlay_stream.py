@@ -2,6 +2,7 @@
 import json
 import time
 
+from squat_capture.cloud.overlay_signals import ALERT_WINDOW_SECONDS
 from squat_capture.cloud.transfer import send_event, start_events
 
 
@@ -59,5 +60,5 @@ class OverlayReader:
             delay = 5
             for key in ('fries', 'support'):
                 if key in public:
-                    delay = min(delay, max(0.05, public[key]['created'] + 6 - time.time()))
+                    delay = min(delay, max(0.05, public[key]['created'] + ALERT_WINDOW_SECONDS - time.time()))
             changed.wait(delay)

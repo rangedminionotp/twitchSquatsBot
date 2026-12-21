@@ -34,15 +34,17 @@ Remaining React work includes local capture and popup pages and the cloud dashbo
 
 The account shell mounts the React editor in the settings panel. It stays
 mounted across sidebar navigation and shares a snapshot with the top bar.
-The feature lives under `src/features/rewardRules`. Keep conversion and
-serialization in `data.js`, server interaction in hooks, and rendering in JSX.
+The feature lives under `src/features/rewardRules`. Keep preview field helpers in
+`data.js`, server interaction in hooks, and rendering in JSX.
 The quick editor pins its own revision on the first change. The full editor
 keeps its original draft until save or discard. Both use `static/cloud/api.js`
 and the same versioned backend commands. The public leaderboard omits credentials.
 
 Without a React build, Python selects the compatibility adapter in
 `static/cloud/legacyRewards.js`. Only this adapter activates the legacy form
-template. Both editors use the shared math in `static/cloud/rewardMath.mjs`.
+template. Both editors use `static/cloud/rewardDraft.mjs` for draft conversion,
+inactive fields, bonus preservation, binding checks and versioned save payloads.
+They share the math in `static/cloud/rewardMath.mjs`.
 Keep shared copy in the cloud resource provider. Feature styles for rules,
 activity, leaderboard and Wrapped are loaded by their respective HTML pages.
 

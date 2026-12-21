@@ -1,5 +1,11 @@
 # Overlay Studio v2
 
+## Runtime boundaries
+
+- `OverlayEditor` coordinates selection and controls. `useStudioPreview` owns local samples, temporary effects and shuffle history. It has no network writer. Manual sends use the saved revision through `AnimationSender`.
+- `useStudioPublication` manages drafts, undo and saving. `publication.js` pins the source revision and builds the validated payload. Channel bindings travel separately from the portable theme.
+- `overlay_signals.py` reads recent events in the repository snapshot. Real signals expire after six seconds. Manual previews use an independent eight-second monotonic timer. Repeated reads keep the same event IDs for deduplication.
+
 ## Audit before implementation
 
 Compared production 0ba7f5d3 to the offline reference, START-HERE and supplied refactoring brief. The subsequent Complete archive supplied Implementation v1.0. Use channel-local bindings, independent saved copies, revision checks and explicit Save & apply. Keep exact matches for legacy gifts and threshold matching for new presets. The sample localStorage state, names and media loader are not integration contracts. Baseline Node 139 passed. Cloud unittest 239 run, one skipped.
@@ -117,6 +123,9 @@ At this revision 152 Node tests passed. The cloud run executed 244 tests with on
 - `frontend/src/studio/Navigator.jsx`
 - `frontend/src/studio/playback.js`
 - `frontend/src/studio/previewReward.js`
+- `frontend/src/studio/useStudioPreview.js`
+- `frontend/src/studio/useStudioPublication.js`
+- `frontend/src/studio/publication.js`
 - `frontend/src/studio/RuleEditor.jsx`
 - `frontend/src/studio/Simulator.jsx`
 - `frontend/src/studio/validation.js`
@@ -128,6 +137,7 @@ At this revision 152 Node tests passed. The cloud run executed 244 tests with on
 - `squat_capture/cloud/overlay_design.py`
 - `squat_capture/cloud/overlay_previews.py`
 - `squat_capture/cloud/overlay_repository.py`
+- `squat_capture/cloud/overlay_signals.py`
 - `squat_capture/cloud/overlay_studio.py`
 - `squat_capture/cloud/read_routes.py`
 - `squat_capture/cloud/server.py`

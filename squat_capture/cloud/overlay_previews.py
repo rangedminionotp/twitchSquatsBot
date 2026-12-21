@@ -9,6 +9,8 @@ from squat_capture.cloud.overlay_design import GIFT_TIERS, SET_CLIPS, SUB_CLIPS
 from squat_capture.cloud.studio_schema import TRIGGERS
 from squat_capture.cloud.token_hash import digest
 
+# Manual sends use a monotonic lifetime, independent of receipt timestamps.
+PREVIEW_LIFETIME_SECONDS = 8
 GIFT_PREVIEWS = {'stretcher': 5, **GIFT_TIERS}
 
 
@@ -79,7 +81,7 @@ class OverlayPreviews:
         with self.lock:
             now = self.clock()
             self.pending = {key: item for key, item in self.pending.items() if item[0] > now}
-            self.pending[key] = (now + 8, preview)
+            self.pending[key] = (now + PREVIEW_LIFETIME_SECONDS, preview)
         if self.notify:
             self.notify(uid)
         return {'queued': True}

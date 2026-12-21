@@ -21,19 +21,25 @@
 
 本机临时 SQLite 样本包含 100 个有凭据的频道，20 份打赏配置，其中 10 份启用。替换真实网络连接后，在每轮检查期间统计 SELECT 和解密调用次数。旧版每轮有 200 次配置查询，另需查询频道列表。新版首轮 1 次查询、20 次解密，后续无变化时每轮 1 次查询、0 次解密。该对比只衡量配置刷新，不代表线上吞吐量。
 
+## P2 处理结果
+
+- **云端读取**。[服务入口](../squat_capture/cloud/server.py) 组装账号快照、公开榜单和 Overlay 读取器。[路由](../squat_capture/cloud/read_routes.py) 先检查会话、角色及来源，再请求[私有快照](../squat_capture/cloud/account_snapshot.py)。[公开榜单](../squat_capture/cloud/public_board_routes.py) 独立检查分享链接、限流和筛选项。[静态资源](../squat_capture/cloud/asset_routes.py) 只处理白名单、文件类型和版本标识，压缩、缓存及流量保护仍由 transfer 负责。Windows 下载保留账号权限检查。
+- **动画信号**。[只读查询](../squat_capture/cloud/overlay_signals.py) 在原事务中按来源读取奖励兑换、打赏、Bits、完成组、薯条、最新支持和订阅。沿用原顺序、历史门槛、脱敏 ID 和空字段省略规则。实时读取与 SSE 过期检查共用 6 秒窗口，手动试播独立保留 8 秒。未改变历史记录、触发门槛、结算和模板版本。
+- **Studio**。[本地试听](../frontend/src/studio/useStudioPreview.js) 自己持有播放器和模拟样本，旧动画结束不会清空新试听。[发布](../frontend/src/studio/useStudioPublication.js) 管理草稿、撤销、冲突和失败状态，[发布数据](../frontend/src/studio/publication.js) 只包含可移植主题、独立的频道绑定和草稿基准版本。手动发送继续使用已保存设置。
+- **奖励规则**。[共享草稿模块](../static/cloud/rewardDraft.mjs) 统一旧 Bits 档位、隐藏奖励、未启用来源、授权提示、预设和提交字段。两个入口仍按原页面决定展示哪些打赏来源。无前端构建时依然需要旧版表单，保留 DOM 适配和控件，移除重复的读写逻辑与无调用的刷新函数。[浏览器测试](../tests/browser/reward_editors.py) 比较同一临时频道的两份请求，模拟读取中断及保存失败，验证只有用户再次提交才会重发保存。
+
+本机 Chrome 使用相同的临时频道配置，禁用缓存，进入 /streamlabs 后等待工作区加载，汇总首次完成的响应正文。基线 9d167a1c 为 447,205 字节，本次为 447,377 字节，增加 172 字节。控制台与 Overlay 的 SSE 首包分别为 76 和 231 字节，空闲心跳分别为 9 和 21 字节，前后相同。数据不含 HTTP 头及传输层开销，不能用于推算 Render 账单。
+
 ## 建议的后续顺序
 
 | 优先级 | 位置和现状 | 下一步与验收条件 |
 | --- | --- | --- |
-| P2 | [read_routes.dispatch](../squat_capture/cloud/read_routes.py) 混合静态资源白名单、账号、榜单和 Overlay 路由。[overlay_repository._overlay_snapshot](../squat_capture/cloud/overlay_repository.py) 同时做查询和多类动画信号转换。 | 先拆静态资源映射，再按来源提取只读信号转换。保留权限检查顺序、私有响应缓存策略、流量保护、旧 URL 和 SSE 去重。比较冷启动与空闲流量。 |
-| P2 | [OverlayEditor](../frontend/src/console/OverlayEditor.jsx) 同时协调草稿、播放、撤销和发布。旧版 [rewardRules.js](../static/cloud/rewardRules.js) 与 [React 编辑器](../frontend/src/features/rewardRules/) 并存。 | 先抽取试听状态和发布操作。对照两种入口的读写字段、隐藏奖励及失败重试，确认所有调用方迁移后再清理旧代码。 |
 | P3 | [本地监听服务](../squat_capture/twitch_eventsub_listener.py) 同时负责 HTTP 和挑战协调。[云端 Store](../squat_capture/cloud/store.py) 已主要负责转发。 | 修改本地功能时逐步抽离路由，保留启动命令和历史配置。云端优先拆具体事务，避免仅为缩短文件移除兼容入口。 |
 
 ## 哪些值还需要收口
 
 - **跨端校验**。打赏单位范围 0.01 到 1,000,000、次数上限 100,000 分散在 [表单](../static/cloud/donations.js)、[规则编辑器](../frontend/src/features/rewardRules/data.js)、[奖励校验](../squat_capture/cloud/bonus_rules.py) 和打赏存储。优先补同一组合法与非法输入用例，区分 0 表示不限额和 0 为非法倍率。服务端必须独立校验。
 - **兼容枚举**。[importDesign](../frontend/src/studio/validation.js) 与 [overlay_design.py](../squat_capture/cloud/overlay_design.py) 分别维护字体、布局和旧版动画枚举。集中前先测试旧模板导入、非法字段拒绝和往返保存。
-- **时间窗口**。真实信号查询回看 6 秒，手动试播留存 8 秒。分别命名并测试断线重连与过期边界。两者语义不同，不能直接合并成一个值。
 - **环境和身份**。在前后端源码、脚本和部署目录检索指定主播名、预览账号与开发端口，未发现这些账号或端口写入运行逻辑。正式域名出现在 [离线说明](../frontend/src/console/CompletedSetup.jsx) 和 [Windows 同步客户端](../scripts/streamlabs_counter/sync.py)。前者可移除域名文案，后者携带配对凭据，应保留受信任的目标地址及禁止重定向策略。
 - **保留领域约束**。模板起始值归 [seeds.json](../static/cloud/studio/seeds.json)，只用于新实例。欠单上限、访问白名单和导入限制仍由服务端强制执行。用户设置不得覆盖这些边界。
 

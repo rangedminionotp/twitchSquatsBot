@@ -30,6 +30,9 @@ from squat_capture.cloud.community import Community
 from squat_capture.cloud.http_handler import build_handler
 from squat_capture.cloud.actions import ActionRegistry
 from squat_capture.cloud.core_actions import action_error, register_core_actions
+from squat_capture.cloud.account_snapshot import account_reader
+from squat_capture.cloud.public_board_routes import leaderboard_reader
+from squat_capture.cloud.overlay_stream import OverlayReader
 from squat_capture.cloud.read_routes import read_routes
 from squat_capture.cloud.registration import Registration, RegistrationDenied
 from squat_capture.cloud.settings import Settings
@@ -100,9 +103,13 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     register_core_actions(actions, settings, store, challenges, rewards, community)
     for register in features:
         register(actions, store.credit_owed_once)
-    reads = read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
-                        community, challenges, rewards, lambda: REACT_ENTRY, camera_feed, overlay_previews, registration,
-                        streamlabs, desktop, boards, studio)
+    account = account_reader(settings, store, rewards, challenges, studio, registration,
+                             camera_feed, desktop, streamlabs, donation_workers)
+    reads = read_routes(settings, store, oauth, token_service, twitch_data, community, challenges,
+                        lambda: REACT_ENTRY, registration, streamlabs, account=account,
+                        shared_board=leaderboard_reader(boards, avatars),
+                        overlays=OverlayReader(store, overlay_previews, access=studio.access),
+                        beta_enabled=studio.beta_enabled)
     return build_handler(settings, store.session, reads, actions,
                          partial(handle_event, store, settings.eventsub_secret), action_error, camera_feed, desktop,
                          traffic=traffic or BandwidthGuard(settings.database, settings.bandwidth_guard))

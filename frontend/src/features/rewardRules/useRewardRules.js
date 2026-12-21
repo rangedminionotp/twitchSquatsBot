@@ -1,6 +1,6 @@
 import {useEffect, useMemo, useState} from 'react';
 import {readSettings} from '../../../../static/cloud/api.js';
-import {accessFor, bindings, buildDraft, same, savePayload} from './data.js';
+import {accessFor, buildDraft, invalidBundle, missingBinding, rewardError, same, savePayload} from './data.js';
 import {copy, showDonations} from './resources.js';
 
 export function useTwitchRewards(snapshot, panel) {
@@ -27,7 +27,7 @@ export function useTwitchRewards(snapshot, panel) {
     readSettings('/api/rewards', {signal}).then(({rewards}) => {
       if (!signal.aborted) setResult({rewards, status:rewards.length ? '' : 'empty'});
     }).catch(error => {
-      if (!signal.aborted) setResult({rewards:[], status:error.status === 401 ? 'reconnect' : error.code || 'unavailable'});
+      if (!signal.aborted) setResult({rewards:[], status:rewardError(error)});
     });
     return () => controller.abort();
   }, [visible,access,attempt]);
@@ -61,18 +61,15 @@ export function useRewardRules({snapshot, mutate, busy, error}) {
     event.preventDefault();
     if (busy || stale || (!edit && event.nativeEvent.submitter?.id !== 'migrateRules')) return;
     const values = savePayload(base,draft);
-    if (values.trigger_mode !== 'points' && values.bits_enabled && values.bits_bundle_enabled &&
-        values.bits_bundle_reps && (values.bits_bundle_unit <= values.bits_unit || values.bits_bundle_unit % values.bits_unit)) {
+    if (invalidBundle(values)) {
       setMessage(copy.bundleError);
       return;
     }
-    for (const [kind,key] of Object.entries(bindings)) {
-      if (kind === 'reward' && values.trigger_mode === 'paid') continue;
-      if (values[kind+'_enabled'] && !values[key]) {
-        openLink(kind);
-        setMessage(kind === 'reward' ? copy.missingPointsLabel : copy.missingFriesLabel);
-        return;
-      }
+    const kind = missingBinding(values);
+    if (kind) {
+      openLink(kind);
+      setMessage(kind === 'reward' ? copy.missingPointsLabel : copy.missingFriesLabel);
+      return;
     }
     setMessage('');
     const result = await mutate('/api/rules', values);

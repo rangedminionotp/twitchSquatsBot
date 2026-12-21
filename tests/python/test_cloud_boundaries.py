@@ -20,6 +20,15 @@ def dependencies(name):
 
 
 class CloudBoundaries(unittest.TestCase):
+    def test_read_side_does_not_own_event_writes_or_public_file_policy(self):
+        for name in ('overlay_signals', 'overlay_repository', 'account_snapshot', 'public_board_routes', 'asset_routes'):
+            self.assertFalse(set(dependencies(name)) & {
+                'squat_capture.cloud.' + dep for dep in
+                ('store', 'event_repository', 'event_settlement', 'core_actions', 'server', 'read_routes')})
+        self.assertFalse(set(dependencies('read_routes')) & {
+            'squat_capture.cloud.' + dep for dep in
+            ('transfer', 'studio_schema', 'account_snapshot', 'leaderboard', 'overlay_signals')})
+
     def test_repositories_do_not_depend_on_the_store_facade(self):
         for name in ('account_repository', 'listener_repository', 'overlay_repository',
                      'event_repository', 'reward_repository', 'leaderboard_repository'):
@@ -28,7 +37,8 @@ class CloudBoundaries(unittest.TestCase):
 
     def test_domain_and_reward_commands_are_storage_independent(self):
         for name in ('reward_rates', 'bonus_rules', 'debt_rules', 'event_settlement', 'subscription_rules',
-                     'activity', 'receipt_identity', 'leaderboard', 'read_routes'):
+                     'activity', 'receipt_identity', 'leaderboard', 'read_routes', 'account_snapshot',
+                     'asset_routes', 'public_board_routes'):
             with self.subTest(module=name):
                 for module in dependencies(name):
                     self.assertNotIn(module.split('.')[-1], {

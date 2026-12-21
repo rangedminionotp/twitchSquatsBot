@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path.cwd()))
 from playwright.sync_api import sync_playwright
 from squat_capture.cloud import server
+from reward_editors import check_reward_editors
 from squat_capture import control_panel
 from squat_capture.cloud.store import Store
 from squat_capture.cloud.donations import Donations
@@ -413,5 +414,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     assert db.profile('11')['owed']==before+18
     print('Donations settings, cap, local preview, deduplication and two overlay readers passed')
     assert not errors,errors
+    for tab in context.pages:
+        tab.close()
+    check_reward_editors(context, origin, db)
     browser.close()
     http.shutdown()

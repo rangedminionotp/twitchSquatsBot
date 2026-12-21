@@ -14,6 +14,9 @@
 ## Hosted app and Windows counter
 
 - `deploy/cloud/Render.Dockerfile` builds the React frontend and packages the hosted app. `squat_capture/cloud/server.py` wires HTTP routes, repositories and workers.
+- `squat_capture/cloud/read_routes.py` dispatches reads. `account_snapshot.py`, `public_board_routes.py` and `asset_routes.py` handle private data, shared rankings and allowlisted assets respectively.
+- `squat_capture/cloud/overlay_repository.py` owns the read transaction. `overlay_signals.py` projects receipts and confirmed set completions. `overlay_stream.py` sends snapshots and heartbeats.
+- `static/cloud/rewardDraft.mjs` shares reward conversion, validation and save payloads across React and the unbuilt fallback.
 - `frontend/src/console/` and `frontend/src/features/` implement dashboard flows. `static/cloud/` still supplies templates, styles, shared modules and legacy controls.
 - `frontend/src/studio/` edits templates. `frontend/src/overlay/` renders live output. Both consume the [Studio definitions](overlay-studio.md).
 - `squat_capture/cloud/donation_workers.py` manages provider connections. `donations.py` owns encrypted settings and the atomic receipt transaction. `debt_rules.py` owns conversion rules.

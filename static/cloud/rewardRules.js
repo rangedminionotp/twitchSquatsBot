@@ -1,5 +1,5 @@
-import copy, {showDonations} from './resourceProvider/rewardRules.js';
-import {bonusDraft, bonusPreview, rulePreview} from './rewardMath.mjs';
+import copy from './resourceProvider/rewardRules.js';
+import {bonusPreview, rulePreview} from './rewardMath.mjs';
 import {mascot, playSprite} from './mascot.js';
 
 const $ = id => document.getElementById(id);
@@ -129,11 +129,9 @@ export function createRateEditor(readBase) {
   });
 
   function setTips(settings) {
-    if (!showDonations) return;
     tips.clear();
     $('tipRules').replaceChildren();
-    for (const source of Object.keys(copy.providers)) {
-      const config = settings[source];
+    for (const [source, config] of Object.entries(settings)) {
       const title = copy.tipLabel(source, config.currency);
       const label = document.createElement('label');
       label.htmlFor = source + 'Rate';
@@ -230,12 +228,12 @@ export function createRateEditor(readBase) {
     });
   }
 
-  function readTips(changedOnly) {
+  function readTips() {
     const result = {};
     for (const [source, {config, threshold, amount, toggle}] of tips) {
       const rate = {unit:threshold.value || config.unit, squats:numeric(amount, config.squats),
         currency:config.currency, rate_enabled:toggle.checked};
-      if (!changedOnly || Object.keys(rate).some(key => rate[key] !== config[key])) result[source] = rate;
+      result[source] = {...config, ...rate};
     }
     return result;
   }
@@ -250,7 +248,7 @@ export function createRateEditor(readBase) {
       event.disabled = threshold.disabled = amount.disabled = paused || !toggle.checked;
     }
     const rules = {...readBase(), bonuses:readBonuses()};
-    const rates = readTips(false);
+    const rates = readTips();
     const invalid = new Set();
     for (const toggle of document.querySelectorAll('[data-rule-switch]')) {
       if (toggle.closest('.account-trigger').querySelector('input:invalid')) {
@@ -292,22 +290,15 @@ export function createRateEditor(readBase) {
     event.focus();
   };
   return {
-    load(rules, settings) {
-      setTips(settings);
+    load(base) {
+      setTips(base.tips);
       const expanded = Array.from(bonuses.keys(), row => !row.hidden);
       bonuses.clear();
       $('bonusRules').replaceChildren();
-      draft = bonusDraft(rules.bonuses, new Set([...Object.keys(copy.options), ...tips.keys()]));
+      draft = base.bonuses;
       draft.visible.forEach((bonus, i) => appendBonus(bonus, expanded[i]));
     },
-    refreshTips(settings) {
-      setTips(settings);
-      for (const {event} of bonuses.values()) {
-        for (const option of event.options) if (tips.has(option.value)) option.text = tips.get(option.value).title;
-      }
-      update();
-    },
     update,
-    values: () => ({bonuses:draft.merge(readBonuses()), tip_rates:readTips(true)}),
+    values: () => ({bonuses:readBonuses(), tips:readTips()}),
   };
 }

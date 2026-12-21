@@ -1,133 +1,35 @@
 """Cloud read routes, pages, and OAuth redirects."""
-from pathlib import Path
 from io import BytesIO
 from zipfile import ZipFile, ZIP_DEFLATED
 from urllib.parse import parse_qs
-import re
 
-from squat_capture.cloud.http_safety import RateLimiter
-from squat_capture.cloud.transfer import asset_response
+from squat_capture.cloud.asset_routes import STATIC, serve_asset
 from squat_capture.cloud.console_stream import console_snapshot, serve_console
-from squat_capture.cloud.leaderboard import leaderboard
 from squat_capture.cloud.dashboard_paths import CONSOLE_PATHS, DASHBOARD_PATHS
 from squat_capture.cloud.community import CommunityConflict
-from squat_capture.cloud.overlay_stream import OverlayReader
-from squat_capture.cloud.studio_schema import MEDIA
 from squat_capture.cloud.registration import RegistrationDenied
-from squat_capture.cloud.challenge_types import CHALLENGE_TEMPLATES
 from squat_capture.cloud.account_repository import SESSION_SECONDS
 from squat_capture.cloud.streamlabs_oauth import CALLBACK as STREAMLABS_CALLBACK
-from squat_capture.cloud.subscriptions import SCOPES, desired
-from squat_capture.cloud.studio_publication import live_bindings
+from squat_capture.cloud.subscriptions import SCOPES
 from squat_capture.cloud.twitch_data import RewardError
-from squat_capture.control_panel import react_asset, react_page
+from squat_capture.control_panel import react_page
 from squat_capture.ui_templates import render_view
 
-STATIC = Path(__file__).resolve().parents[2] / 'static' / 'cloud'
-SHARED_UI = {
-    '/static/control/css/tokens.css': 'control/css/tokens.css',
-    '/static/control/css/components.css': 'control/css/components.css',
-    '/static/control/css/layout.css': 'control/css/layout.css',
-    '/static/control/squat-cat.png': 'control/squat-cat.png',
-    '/static/control/squat-cat-original.svg': 'control/squat-cat-original.svg',
-    '/static/control/mascot.png': 'control/mascot.png',
-    '/static/capture/camera.css': 'capture/camera.css',
-    '/static/capture/feed.js': 'capture/feed.js',
-    '/static/capture/feed-peer.js': 'capture/feed-peer.js',
-    '/static/capture/feed-publisher.js': 'capture/feed-publisher.js',
-}
 
-
-def read_routes(settings, store, oauth, token_service, twitch_data, donation_workers,
-                community, challenges, rewards, react_entry, camera_feed, overlay_previews, registration, streamlabs, desktop, boards, studio):
-    overlays = OverlayReader(store, overlay_previews, access=studio.access)
-    ranking_reads = RateLimiter()
-
-    def shared_board(handler, parsed):
-        match = re.fullmatch(r'(/api)?/leaderboard/([A-Za-z0-9_-]{32})', parsed.path)
-        uid = boards.owner(match[2]) if match else None
-        if uid is None:
-            return handler.reply(404, b'This leaderboard link is unavailable.', 'text/plain; charset=utf-8')
-        if not match[1]:
-            return handler.reply(200, (STATIC / 'leaderboard.html').read_bytes(), 'text/html; charset=utf-8')
-        if not ranking_reads.allow(uid, 600):
-            return handler.reply(429, {'error': 'Please try again in a minute.'})
-        try:
-            args = parse_qs(parsed.query, keep_blank_values=True, max_num_fields=4)
-            if args.keys() - {'period','metric','search','offset'} or any(len(v)!=1 for v in args.values()):
-                raise ValueError
-            filters = {key: values[0] for key, values in args.items()}
-            period = filters.get('period', 'year')
-            if re.fullmatch('[0-9]{4}', period):
-                period = int(period)
-            offset = filters.get('offset', '0')
-            if not re.fullmatch('[0-9]{1,9}', offset):
-                raise ValueError
-            data = leaderboard(boards, uid, filters.get('metric','added'), period,
-                               filters.get('search',''), int(offset), public=True,
-                               avatars=getattr(twitch_data, 'viewer_avatars', None))
-        except ValueError:
-            return handler.reply(400, {'error':'Invalid leaderboard filter'})
-        handler.reply(200, data, snapshot=True)
-
+def read_routes(settings, store, oauth, token_service, twitch_data, community, challenges,
+                react_entry, registration, streamlabs, *, account, shared_board, overlays, beta_enabled):
     def home(handler, parsed, session_cookie, session_token, session):
         expired = not session and (session_token or parse_qs(parsed.query).get('session') == ['expired'])
         status = registration.status()
         page = render_view(STATIC / 'home.html', registrationStatus=status,
                            **({} if expired else {'sessionExpired': ''}),
                            **({} if status == 'paused' else {'registrationPaused': ''}))
-        if studio.beta_enabled():
+        if beta_enabled():
             page = page.replace('class="ef-beta-banner" hidden', 'class="ef-beta-banner"')
         if expired or status == 'paused':
             page = page.replace('class="session-notice" role="status" hidden', 'class="session-notice" role="status"')
         headers = [handler.cookie_header(session_cookie, '', 0)] if expired and session_token else ()
         handler.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8', headers=headers, landing_page=True)
-
-    def account(session, include_overlay, traffic):
-        try:
-            _, credentials = store.credential_snapshot(session['user_id'])
-            scopes = credentials.get('scopes')
-        except ValueError:
-            scopes = None
-        link = store.overlay_link(session['user_id'], settings.origin)
-        reward_snapshot = rewards.read(session['user_id'])
-        rules = reward_snapshot['rules']
-        interactions = store.interactions.snapshot(session['user_id'])
-        design = studio.public(session['user_id'])
-        bound = any(item['reward_id'] for item in interactions['types'])
-        kinds = desired(rules, bound or bool(live_bindings(design['theme'], design['bindings'])))
-        preview = {}
-        if not link['url'] and include_overlay:
-            preview['overlay_preview'] = store.broadcaster_overlay(session['user_id'], access=studio.access)
-        warning = traffic.notice() if studio.access.is_owner(session['user_id']) else None
-        return {'user': store.profile(session['user_id'], include_completion=True), 'csrf': session['csrf'],
-                **({'bandwidth': warning} if warning else {}),
-                **registration.controls(session['user_id']),
-                'event_permissions': None if scopes is None else sorted(set(scopes) & set(SCOPES.values())),
-                'required_event_permissions': sorted({SCOPES[kind] for kind in kinds}),
-                'authorization': store.auth_health(session['user_id']),
-                'onboarding_pending': store.onboarding_pending(session['user_id']),
-                'overlay_link': link, **preview,
-                'overlay_animation': store.overlay_animation(session['user_id']),
-                'camera_feed_url': camera_feed.link(session['user_id']),
-                'camera_publishing': camera_feed.publishing(session['user_id']),
-                'desktop': desktop.public(session['user_id']),
-                'studio': {**store.guide_state(session['user_id']), **design},
-                'plan': {'pro': design['pro'], 'open_beta': design['open_beta']},
-                'can_manage_beta': studio.access.is_owner(session['user_id']),
-                'badges_authorized': 'user:read:chat' in (scopes or []),
-                **reward_snapshot, 'queue': store.queue(session['user_id']),
-                'stage': 'event-subscription-lifecycle', 'event_listener': store.listener(session['user_id']),
-                'events_available': settings.events_for(session['user_id']),
-                'challenge': challenges.state(session['user_id']),
-                'interactions': interactions,
-                'challenge_templates': {key: template.public() for key, template in CHALLENGE_TEMPLATES.items()},
-                'can_edit_set_target': True,
-                'daily_reps': challenges.daily.state(session['user_id']),
-                'stream': store.stream_summary(session['user_id']),
-                'streamlabs_connect_available': streamlabs.available,
-                'donation_status': donation_workers.status(session['user_id']) if donation_workers else {},
-                'capture': 'browser_preview'}
 
     def dispatch(self, parsed, session_cookie, state_cookie):
         path = parsed.path
@@ -334,28 +236,6 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
         elif path in ('/privacy','/rules'):
             page = react_page(render_view(STATIC / (path.removeprefix('/') + '.html')))
             self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8')
-        elif path in ('/assets/camera.js', '/assets/capture-core.mjs', '/assets/pose.mjs', '/assets/camera.css',
-                      '/assets/activity.css', '/assets/leaderboard.css', '/assets/wrapped.css', '/assets/exerfries.css', '/assets/live-control.css',
-                      '/assets/api.js', '/assets/liveEvents.mjs', '/assets/legacyRewards.js', '/assets/rewardRules.css',
-                      '/assets/rewardRules.js', '/assets/rewardMath.mjs', '/assets/resourceProvider/rewardRules.js',
-                      '/assets/donations.js', '/assets/viewer.js', '/assets/viewer-core.mjs', '/assets/viewer.css',
-                      '/assets/legal.css', '/assets/wrappedSky.js'):
-            name = path.removeprefix('/assets/')
-            mime = 'text/css' if name.endswith('.css') else 'text/javascript'
-            asset_response(self, STATIC / name, mime + '; charset=utf-8')
-        elif re.fullmatch(r'/assets/react/vision/vision_wasm(?:_nosimd)?_internal\.(?:js|wasm)', path):
-            asset = react_entry().parent / 'vision' / Path(path).name
-            if not asset.is_file():
-                self.reply(404, {'error':'Not found'})
-                return
-            asset_response(self, asset, 'application/wasm' if asset.suffix == '.wasm' else 'text/javascript')
-        elif path.startswith('/assets/react/') and (asset := react_asset(path, react_entry())):
-            asset_response(self, asset, 'text/javascript; charset=utf-8', immutable=path.startswith('/assets/react/chunks/'))
-        elif path in SHARED_UI:
-            asset = STATIC.parent / SHARED_UI[path]
-            mime = {'.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml',
-                    '.js':'text/javascript; charset=utf-8'}[asset.suffix]
-            asset_response(self, asset, mime)
         elif path.startswith('/api/overlay/'):
             overlays.serve(self, path.removeprefix('/api/overlay/'), heartbeat=parsed.query == 'heartbeat=1')
         elif path.startswith('/overlay/'):
@@ -364,41 +244,7 @@ def read_routes(settings, store, oauth, token_service, twitch_data, donation_wor
                 return
             page = react_page(render_view(STATIC / 'overlay.html'))
             self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8')
-        elif path in (
-                '/assets/exerfries-logo-4193250a61.webp',
-                '/assets/exerfries-wordmark-a97ee9513f.webp',
-                '/assets/home-sweat-cat-8044eeeabe.webp',
-                '/assets/home-fries-e7885d94a6.webp',
-                '/assets/ranking-feeder-cat-2ea9c74325.webp',
-                '/assets/ranking-trophy-cat-8942710dcd.webp',
-                '/assets/setup-complete-cat-5cf2c3a595.webp',
-        ):
-            asset_response(self, STATIC / Path(path).name, 'image/webp', immutable=True)
-        elif path in MEDIA:
-            name = Path(path).name
-            mime = {'.mp3':'audio/mpeg', '.png':'image/png', '.webp':'image/webp', '.webm':'video/webm'}
-            asset_response(self, STATIC / name, mime[Path(name).suffix])
-        elif path in ('/assets/cloud.js', '/assets/cloud.css', '/assets/cloud-overlay.css', '/assets/home.css', '/assets/InterVariable.woff2', '/assets/InterLatin.woff2', '/assets/ManropeLatin.woff2', '/assets/resourceProvider/homeDemo.js',
-                      '/assets/resourceProvider/cameraCapture.js', '/assets/resourceProvider/donations.js',
-                      '/assets/home.js', '/assets/mascot.js', '/assets/home-cat.png', '/assets/home-cat-surprised.png',
-                      '/assets/home-sweat-cat.png', '/assets/home-fries.png', '/assets/home-cat-feeding.png',
-                      '/assets/exerfries-standby.png', '/assets/DMSansLatin.woff2',
-                      '/assets/setup-complete-cat.png', '/assets/ranking-trophy-cat.png',
-                      '/assets/ranking-feeder-cat.png',
-                      '/assets/radio-idle.webp', '/assets/radio-connect.webp',
-                      '/assets/radio-idle.png', '/assets/radio-connected.png', '/assets/radio-signal.png',
-                      '/assets/counter-idle.webp', '/assets/counter-idle.png',
-                      '/assets/counter-pairing.webp', '/assets/counter-pairing.png',
-                      '/assets/counter-paired.webp', '/assets/counter-paired.png',
-                      '/assets/counter-retry.webp', '/assets/counter-retry.png',
-                      '/assets/lift-rep.webp', '/assets/lift-complete.webp', '/assets/alert-dice.png',
-                      '/assets/lift-ready0.png', '/assets/lift-cheer0.png', '/assets/lift-blink.png',
-                      '/assets/exerfries-logo.png', '/assets/exerfries-wordmark.png', '/assets/camera-feed.css'):
-            name = path.removeprefix('/assets/')
-            mime = {'.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8',
-                    '.png':'image/png', '.webp':'image/webp', '.webm':'video/webm', '.woff2':'font/woff2'}
-            asset_response(self, STATIC / name, mime[Path(name).suffix])
         else:
-            self.reply(404, {'error': 'Not found'})
+            serve_asset(self, path, react_entry)
 
     return dispatch

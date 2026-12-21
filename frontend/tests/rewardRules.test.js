@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {buildDraft,savePayload,previewKinds,presetFor,accessFor,invalidPreview} from '../src/features/rewardRules/data.js';
+import {invalidBundle, missingBinding, rewardError} from '../../static/cloud/rewardDraft.mjs';
 import {quickRates} from '../src/features/rewardRules/quickRates.js';
 import {rulePreview} from '../../static/cloud/rewardMath.mjs';
 import {request,publicRanking} from '../../static/cloud/api.js';
@@ -81,6 +82,8 @@ test('transport propagates conflicts and omits credentials for public ranks', as
 });
 
 test('presentation does not own transport and rule calculations stay pure',()=>{
+  const model = readFileSync(new URL('../../static/cloud/rewardDraft.mjs',import.meta.url),'utf8');
+  assert.doesNotMatch(model,/\b(document|window|react|request|fetch)\b/);
   for (const directory of ['console','features/rewardRules']) {
     const folder=new URL('../src/'+directory+'/',import.meta.url);
     for (const file of readdirSync(folder).filter(name=>/\.(jsx|js)$/.test(name))) {
@@ -91,4 +94,24 @@ test('presentation does not own transport and rule calculations stay pure',()=>{
       }
     }
   }
+});
+
+test('inactive bindings, hidden bonuses and unchanged tip rates survive either editor', () => {
+  const hidden = {kind:'unavailable', unit:'2', reps:7, enabled:true};
+  const raw = {...snapshot.rules, bits_bundle_reps:0, bonuses:[hidden,...snapshot.rules.bonuses]};
+  for (const providers of [undefined,['streamlabs','streamelements']]) {
+    const base = buildDraft({...snapshot, rules:raw},true,providers);
+    const rules = {...base.rules, reward_id:'', trigger_mode:'paid', fries_reward_id:'  '};
+    const values = savePayload(base, {rules, tips:base.tips});
+    assert.deepEqual(values.bonuses,raw.bonuses);
+    assert.deepEqual(values.tip_rates,{});
+    assert.equal(values.reward_id,raw.reward_id);
+    assert.equal(missingBinding(values),'fries');
+    assert.equal(missingBinding({...rules, trigger_mode:'both'}),'reward');
+  }
+  const bad = {...raw, bits_bundle_enabled:true, bits_enabled:true, bits_bundle_unit:750, bits_bundle_reps:12};
+  assert.equal(invalidBundle(bad),true);
+  assert.equal(invalidBundle({...bad,trigger_mode:'points'}),false);
+  assert.equal(rewardError({status:401}),'reconnect');
+  assert.equal(rewardError({status:503,code:'disabled'}),'disabled');
 });

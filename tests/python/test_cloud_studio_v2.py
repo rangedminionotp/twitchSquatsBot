@@ -54,6 +54,18 @@ class StudioContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_document(doc)
 
+    def test_manual_preview_survives_reconnect_but_expires_at_eight_seconds(self):
+        now = 10
+        previews = OverlayPreviews(lambda _: digest('local'), clock=lambda: now, rules=None)
+        previews.publish('1', 'surprise')
+        first = previews.current('local')
+        self.assertEqual(first['animation'], 'surprise')
+        now += 7
+        self.assertEqual(previews.current('local'), first)
+        self.assertIsNone(previews.current('other'))
+        now += 1
+        self.assertIsNone(previews.current('local'))
+
     def test_saved_preview_uses_the_configured_tip_currency_bonus_and_caps(self):
         tip = dict(currency='EUR', unit='1', squats=2, enabled=False, per_tip_limit=24, daily_limit=23)
         rules = dict(trigger_mode='both', bonuses=[dict(kind='streamlabs', enabled=True, unit='10', reps=5)])
@@ -82,6 +94,29 @@ class StudioTests(unittest.TestCase):
             self.store.login({'user_id':uid, 'login':'user'+uid}, {'access_token':'LOCAL'})
         self.url = self.store.rotate_overlay('1')
         self.rev = self.studio.public('1')['revision']
+
+    def test_alert_sources_share_one_read_only_window_and_stable_ids(self):
+        from squat_capture.cloud.overlay_signals import recent_alerts
+        theme = template()
+        self.publisher.apply('1', theme, {'a':'1-coffee'}, self.rev)
+        self.redeem('points')
+        self.store.receive_event('1', CHEER, 'bits', dict(broadcaster_user_id='1', bits=345, is_anonymous=True))
+        self.store.receive_event('1', GIFT, 'gift', dict(broadcaster_user_id='1', total=3, is_anonymous=True))
+        with self.store.connection() as db:
+            db.execute('BEGIN')
+            latest = db.execute('SELECT MAX(created) FROM event_receipts').fetchone()[0]
+            before = db.total_changes
+            def read(now, uid='1', design=theme):
+                return recent_alerts(db, uid, design, 'both', now=now)
+            first = read(latest)
+            self.assertEqual([s['kind'] for s in first['signals']], ['points', 'bits'])
+            self.assertEqual(first['subscriptions'][0]['quantity'], 3)
+            self.assertEqual(json.dumps(first), json.dumps(read(latest + 1)))
+            for empty in (read(latest + 6), read(latest, '2'), read(latest, design={})):
+                self.assertNotIn('signals', empty)
+                self.assertNotIn('subscriptions', empty)
+            self.assertEqual(db.total_changes, before)
+            self.assertTrue(db.in_transaction)
 
     def test_publication_and_tenant_boundary(self):
         before = self.store.broadcaster_overlay('1')

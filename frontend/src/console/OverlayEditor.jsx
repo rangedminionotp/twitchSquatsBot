@@ -1,13 +1,11 @@
-import {useEffect, useReducer, useRef, useState} from 'react';
+import {useRef, useState} from 'react';
 import {Columns2, Rows2, Minimize2, RotateCcw, Undo2, Redo2, Palette, ListChecks, Cat, Check, LockKeyhole, Ban, Bell} from 'lucide-react';
 import {mascot} from '../../../static/cloud/mascot.js';
 import copy from '../resourceProvider/CloudConsole.js';
 import {OverlayStage,QuickEvents} from './OverlayStage.jsx';
 import {AnimationSender} from './AnimationSender.jsx';
 import {AlertControls} from './AlertControls.jsx';
-import {daydreamMs, makeShuffle} from '../overlay/daydream.js';
-import {changePalette, metrics, palettes, freePalettes, proPalettes,
-  canApplyTheme, startDesign, designHistory, sameDesign} from './overlayDesign.js';
+import {changePalette, metrics, palettes, freePalettes, proPalettes} from './overlayDesign.js';
 
 import {Navigator} from '../studio/Navigator.jsx';
 import {Simulator} from '../studio/Simulator.jsx';
@@ -15,10 +13,9 @@ import {RuleEditor} from '../studio/RuleEditor.jsx';
 import {LayerEditor} from '../studio/LayerEditor.jsx';
 import {Library} from '../studio/Library.jsx';
 import {TextField} from '../studio/Fields.jsx';
-import {classicLayers,migrate,portable,preset,update,without,sorted} from '../studio/document.js';
-import {createPlayer,simulation} from '../studio/playback.js';
-import {validateDocument} from '../studio/validation.js';
-import {previewReward} from '../studio/previewReward.js';
+import {classicLayers,update,without,sorted} from '../studio/document.js';
+import {useStudioPreview} from '../studio/useStudioPreview.js';
+import {useStudioPublication} from '../studio/useStudioPublication.js';
 
 const layouts = {horizontal:['Horizontal',Columns2],vertical:['Vertical',Rows2],compact:['Compact',Minimize2]};
 const cats = {classic:['Classic',mascot.resting],lift:['Lifter',mascot.lift.ready],radio:['Radio',mascot.radio.still],none:['None']};
@@ -102,65 +99,20 @@ function ContentControls({theme,change}) {
 }
 
 
-function reduce(history,action) {
-  const next=designHistory(history,action);
-  if(next===history) {
-    if(action.type==='refresh'&&sameDesign(action.theme,history.base)&&sameDesign(history.base,history.theme)
-        &&history.revision!==action.revision) return {...history,revision:action.revision};
-    return history;
-  }
-  return {...next,revision:action.revision??history.revision};
-}
 export function OverlayEditor({snapshot,busy,mutate,url,legacy,loadRewards}) {
-  const {studio,overlay_animation:animation}=snapshot;
-  const base=migrate(studio.theme,animation,studio.bindings);
-  const [history,dispatch]=useReducer(reduce,base,value=>{
-    const start={...startDesign(value),revision:studio.revision};
-    return studio.theme_saved===false?reduce(start,{type:'edit',theme:preset('sunset')}):start;
-  });
+  const {studio}=snapshot;
+  const {base, theme, past, future, dirty, stale, locked, failed, saving, apply, change, discardDraft, save}
+    = useStudioPublication(snapshot, mutate);
   const [panel,setPanel]=useState('Style');
   const [selected,select]=useState('');
   const [active,setActive]=useState({});
   const [quantity,setQuantity]=useState(1);
-  const [samples,setSamples]=useState({});
-  const [play]=useState(createPlayer);
   const settingsRef=useRef(null);
   const library=useRef(null);
   const defaults=useRef(null);
-  const [trial,setTrial] = useState(null);
-  const [nextPreview] = useState(makeShuffle);
-  useEffect(()=>{
-    if (!trial || trial.local || trial.effect) return;
-    // A mounted alert finishes six seconds after its image loads.
-    const timer = setTimeout(()=>setTrial(null),trial.daydream ? daydreamMs + 3500 : 3200);
-    return ()=>clearTimeout(timer);
-  },[trial]);
-  const {theme,past,future} = history;
-  const dirty = !sameDesign(theme,base);
-  const stale=history.revision!==studio.revision && !sameDesign(theme,history.base);
-  const locked = !canApplyTheme(theme,snapshot.plan?.pro);
-  const [failed,setFailed] = useState(false);
-  const [saving,setSaving] = useState(false);
-  function apply(type,next,continuous=false) {
-    setFailed(false);
-    dispatch({type,theme:next,continuous});
-  }
-  const change = (fields,continuous)=>apply('edit',{...theme,...fields},continuous);
-  function testEvent(choice) {
-    const custom=doc.rules.find(r=>r.trigger.type===choice.kind&&!r.trigger.slotId);
-    if(custom?.enabled && test(custom,choice.quantity??1)) return;
-    const shuffle = !custom && doc.inheritAlerts && choice.kind==='sub' && theme.mascot && theme.peachyDaydream;
-    const clip = shuffle ? nextPreview(theme.subAnimations) : null;
-    const id = crypto.randomUUID();
-    const onFinish = ()=>setTrial(current=>current?.id===id ? null : current);
-    setTrial({...choice,id,clip,daydream:!!clip,onFinish});
-  }
-
-  useEffect(()=>{
-    dispatch({type:'refresh',theme:base,revision:studio.revision});
-  },[studio.revision,studio.pro,animation,studio.theme]);
   const raw=theme.template;
   const doc=raw.classic?{...raw,layers:classicLayers(theme)}:raw;
+  const {samples, setSamples, trial, setTrial, test, testEvent, stageTrial} = useStudioPreview(doc, theme, snapshot);
   const layer=doc.layers.find(x=>x.id===selected);
   const rule=doc.rules.find(x=>x.id===selected);
   const current=doc.rules.find(x=>x.id===active.id)??doc.rules[0];
@@ -177,31 +129,10 @@ export function OverlayEditor({snapshot,busy,mutate,url,legacy,loadRewards}) {
     change({bindings,template:{...raw,rules:without(raw.rules,rule.id),slots:without(raw.slots,slotId)}});
     select('');
   }
-  function test(item,n,override) {
-    const signal=simulation(item,n);
-    const id=signal.id;
-    const quote=previewReward(signal,snapshot);
-    const draft=override?{...doc,rules:[{...item,enabled:true,tiers:[{id:'audition',min:1,action:override}]}]}:doc;
-    const effect=play(draft,{...signal,...quote});
-    if(override && effect) effect.effect.min=n;
-    if(!effect)return;
-    setTrial({id,effect,kind:signal.type,quantity:n,label:signal.viewer,delta:quote.added,
-      onFinish:()=>setTrial(t=>t?.id===id?null:t)});
-    return true;
-  }
   function discard() {
-    setTrial(null);select('');setFailed(false);
-    dispatch({type:'discard',theme:base,revision:studio.revision});
-  }
-  async function save() {
-    setSaving(true);
-    try {
-      validateDocument(raw);
-      const result=await mutate('/api/studio/apply',{theme:portable(theme),bindings:theme.bindings,revision:history.revision});
-      if(result) {dispatch({type:'saved',revision:result.revision});setFailed(false);}
-      else setFailed(true);
-    } catch {setFailed(true);}
-    finally {setSaving(false);}
+    setTrial(null);
+    select('');
+    discardDraft();
   }
   const tools = (
     <div className="design-tools">
@@ -225,10 +156,6 @@ export function OverlayEditor({snapshot,busy,mutate,url,legacy,loadRewards}) {
   }
   const disabled=busy||saving;
   const editor={samples,selected,select};
-  const playing=trial?.effect?.effect;
-  const liveProps=playing && doc.rules.find(r=>r.id===playing.rule)?.tiers.find(t=>t.min===playing.min)?.action;
-  const localTrial=liveProps?.type && liveProps.type===playing.type
-    ? {...trial,effect:{...trial.effect,effect:{...playing,props:liveProps.props}}}:trial;
   return <>
     <div className="st-toolbar">
       {tools}
@@ -244,7 +171,7 @@ export function OverlayEditor({snapshot,busy,mutate,url,legacy,loadRewards}) {
         <Navigator {...{theme,doc,patch,replace,selected,select,change,editRule,openDefaults}} openLibrary={()=>library.current.showModal()}/>
       </fieldset>
       <div className="design-preview st-panel">
-        <OverlayStage key={url} {...{editor,theme,snapshot,url,dirty,saving}} trial={trial?.local?null:localTrial}/>
+        <OverlayStage key={url} {...{editor,theme,snapshot,url,dirty,saving}} trial={stageTrial}/>
       </div>
       <fieldset className="design-fields st-panel" disabled={disabled} aria-label="Customize overlay">
         {layer?<LayerEditor key={layer.id} {...{doc,item:layer,patch,replace,select,samples,setSamples}}/>:

@@ -1,15 +1,14 @@
-import {editableRules} from './rewardMath.mjs';
+import {accessFor, buildDraft, invalidBundle, missingBinding, presetFor, rewardError, savePayload} from './rewardDraft.mjs';
 import {createRateEditor} from './rewardRules.js';
 import {isTransientFailure, readSettings} from './api.js';
-import copy from './resourceProvider/rewardRules.js';
+import copy, {showDonations} from './resourceProvider/rewardRules.js';
 
 // Compatibility adapter for Python installations without a frontend build.
 export function mountLegacyRewards(request, refresh) {
   const fields = document.getElementById('legacyRewardFields');
   fields.replaceWith(fields.content);
   let latest;
-  let savedRevision;
-  let savedRules = null;
+  let base;
   let rewards = null;
   let loadingRewards = false;
   let savedDraft = null;
@@ -22,8 +21,8 @@ export function mountLegacyRewards(request, refresh) {
   const ruleSwitches = document.querySelectorAll('[data-rule-switch]');
 
   const rewardBindings = [
-    {picker:'rewardPicker', input:'rewardId', name:'pointsRewardName', toggle:'rewardEnabled'},
-    {picker:'friesPicker', input:'friesRewardId', name:'friesRewardName', toggle:'friesEnabled'},
+    {kind:'reward', picker:'rewardPicker', input:'rewardId', name:'pointsRewardName', toggle:'rewardEnabled'},
+    {kind:'fries', picker:'friesPicker', input:'friesRewardId', name:'friesRewardName', toggle:'friesEnabled'},
   ];
 
   function showBindings(open) {
@@ -49,7 +48,7 @@ export function mountLegacyRewards(request, refresh) {
   function updateRuleAction() {
     const rulesEdited = savedDraft !== null && ($('rules').matches(':invalid') || savedDraft !== ruleSnapshot());
     const usePreset = !rulesEdited && presetRewards !== null &&
-      $('triggerMode').value === 'both' && !savedRules?.reward_id && !savedRules?.fries_reward_id;
+      $('triggerMode').value === 'both' && !base?.rules.reward_id && !base?.rules.fries_reward_id;
     $('chooseExtraRewards').hidden = !usePreset;
     $('discardRules').hidden = !rulesEdited;
     $('saveRules').disabled = $('discardRules').disabled || !rulesEdited;
@@ -62,12 +61,11 @@ export function mountLegacyRewards(request, refresh) {
   }
 
   function updateRewardBindings() {
-    for (const {picker, input, name} of rewardBindings) {
+    for (const {kind, picker, input, name} of rewardBindings) {
       const id = $(input).value.trim();
       const reward = rewards?.find(item => item.id === id);
       $(picker).value = reward ? id : '';
       $(name).textContent = reward?.title || $(name).dataset.fallback;
-      const kind = name === 'pointsRewardName' ? 'reward' : 'fries';
       $('previewKind').querySelector(`option[value="${kind}"]`).textContent = $(name).textContent;
     }
   }
@@ -79,31 +77,24 @@ export function mountLegacyRewards(request, refresh) {
     for (const [key,id] of Object.entries(ruleFields)) {
       const input = $(id);
       if (key.endsWith('reward_id')) values[key] = input.value.trim();
-      else values[key] = input.value && input.validity.valid ? input.valueAsNumber : savedRules[key];
+      else values[key] = input.value && input.validity.valid ? input.valueAsNumber : base.rules[key];
     }
     for (const toggle of ruleSwitches) values[toggle.dataset.ruleSwitch] = toggle.checked;
     return values;
   }
 
-  function loadRuleFields(raw, donations, revision) {
-    savedRevision = revision;
-    const rules = editableRules(raw);
-    savedRules = rules;
+  function loadRuleFields(snapshot) {
+    // The unbuilt form offers every known provider, even before connection.
+    base = buildDraft(snapshot, showDonations, Object.keys(copy.providers));
+    const {rules, raw} = base;
     savedDraft = null;
     showBindings(false);
     $('legacyBundle').hidden = !rules.bits_bundle_reps;
-    rateEditor.load(rules, donations);
+    rateEditor.load(base);
     for (const [key,id] of Object.entries(ruleFields)) $(id).value = rules[key];
-    for (const toggle of ruleSwitches) {
-      const key = toggle.dataset.ruleSwitch;
-      const name = key.replace(/_enabled$/, '');
-      const bound = name === 'reward' ? rules.reward_id : name === 'fries' ? rules.fries_reward_id : true;
-      // Older accounts could disable all Cheers by setting the base amount to zero.
-      const legacyOff = name === 'bits_bundle' && rules.bits_enabled !== false && !rules.bits_reps;
-      toggle.checked = rules[key] !== false && !!bound && rules[name + '_reps'] > 0 && !legacyOff;
-    }
-    $('triggerMode').value = rules.trigger_mode === 'legacy' ? 'both' : rules.trigger_mode;
-    $('legacyRulesNotice').hidden = rules.trigger_mode !== 'legacy' || !rules.reward_id;
+    for (const toggle of ruleSwitches) toggle.checked = rules[toggle.dataset.ruleSwitch];
+    $('triggerMode').value = rules.trigger_mode;
+    $('legacyRulesNotice').hidden = raw.trigger_mode !== 'legacy' || !raw.reward_id;
     updateRulesDisplay();
     savedDraft = ruleSnapshot();
     updateRuleAction();
@@ -129,9 +120,11 @@ export function mountLegacyRewards(request, refresh) {
       }
     }
     const bothTiers = !$('bitsUnit').disabled && !$('bitsBundleUnit').disabled;
-    const base = $('bitsUnit').valueAsNumber;
-    const bundle = $('bitsBundleUnit').valueAsNumber;
-    const invalid = bothTiers && base > 0 && bundle > 0 && (bundle <= base || bundle % base !== 0);
+    const invalid = bothTiers && invalidBundle({
+      trigger_mode:mode, bits_enabled:true, bits_bundle_enabled:true,
+      bits_bundle_reps:$('bitsBundleReps').valueAsNumber,
+      bits_unit:$('bitsUnit').valueAsNumber, bits_bundle_unit:$('bitsBundleUnit').valueAsNumber,
+    });
     $('bitsHelp').hidden = !bothTiers;
     $('bitsBundleUnit').setCustomValidity(invalid ? $('bitsHelp').dataset.invalid : '');
     $('pointsBinding').hidden = mode === 'paid';
@@ -150,9 +143,7 @@ export function mountLegacyRewards(request, refresh) {
   }
 
   function updateRewardAccess(data) {
-    const access = !data.events_available ? 'disabled'
-      : data.authorization.state === 'reconnect_required' ? 'reconnect'
-      : data.event_permissions?.includes('channel:read:redemptions') ? 'granted' : 'authorize';
+    const access = accessFor(data);
     if (rewardAccess === access) return;
     rewardAccess = access;
     rewards = null;
@@ -169,7 +160,7 @@ export function mountLegacyRewards(request, refresh) {
   }
 
   async function loadRewards() {
-    if (rewardAccess !== 'granted' || loadingRewards || rewards?.length || !savedRules) return;
+    if (rewardAccess !== 'granted' || loadingRewards || rewards?.length || !base) return;
     loadingRewards = true;
     showRewardStatus('loading');
     try {
@@ -187,17 +178,12 @@ export function mountLegacyRewards(request, refresh) {
         select.disabled = false;
       }
       updateRewardBindings();
-      const named = title => rewards.filter(reward => reward.enabled && reward.title.trim().toLowerCase() === title);
-      const squats = named('extra squats');
-      const fries = named('extra fries');
-      if (squats.length === 1 && fries.length === 1) {
-        presetRewards = {squats:squats[0].id, fries:fries[0].id};
-        updateRuleAction();
-      }
+      presetRewards = presetFor(rewards);
+      updateRuleAction();
       showRewardStatus('');
     } catch (error) {
       if (rewardAccess === 'granted') {
-        showRewardStatus(error.status === 401 ? 'reconnect' : error.code || 'unavailable');
+        showRewardStatus(rewardError(error));
       }
     } finally {
       loadingRewards = false;
@@ -207,17 +193,15 @@ export function mountLegacyRewards(request, refresh) {
   $('loadRewards').onclick = loadRewards;
   $('manageLinks').onclick = () => showBindings($('linkedRewards').hidden);
   $('discardRules').onclick = () => {
-    loadRuleFields(latest.rules, latest.donations, latest.rules_revision);
+    loadRuleFields(latest);
     $('rulesMessage').textContent = '';
   };
   $('chooseExtraRewards').onclick = () => {
     if (!presetRewards || $('chooseExtraRewards').hidden) return;
-    $('rewardId').value = presetRewards.squats;
-    $('friesRewardId').value = presetRewards.fries;
-    $('rewardReps').value = $('friesReps').value = 1;
-    $('rewardUnit').value = $('friesUnit').value = 1;
-    $('rewardDailyLimit').value = 5;
-    $('rewardEnabled').checked = $('friesEnabled').checked = true;
+    for (const [key, value] of Object.entries(presetRewards)) {
+      if (ruleFields[key]) $(ruleFields[key]).value = value;
+      else document.querySelector('[data-rule-switch="' + key + '"]').checked = value;
+    }
     showBindings(false);
     updateRulesDisplay();
     $('rulesMessage').textContent = $('rules').dataset.pending;
@@ -238,7 +222,7 @@ export function mountLegacyRewards(request, refresh) {
     $(input).oninput = updateRewardBindings;
   }
   $('rules').addEventListener('input', event => {
-    if (!savedRules) return;
+    if (!base) return;
     if (event.target === $('rewardPicker') || event.target === $('friesPicker')) return;
     $('rulesMessage').textContent = '';
     updateRulesDisplay();
@@ -252,36 +236,22 @@ export function mountLegacyRewards(request, refresh) {
   $('rules').onsubmit = async event => {
     event.preventDefault();
     if ($('discardRules').disabled || ($('saveRules').disabled && event.submitter !== $('migrateRules'))) return;
-    const values = {...readBase(), ...rateEditor.values()};
-    if ($('triggerMode').value === 'points') {
-      values.bonuses = savedRules.bonuses;
-      values.tip_rates = {};
+    const {bonuses, tips} = rateEditor.values();
+    const rules = {...readBase(), trigger_mode:$('triggerMode').value, bonuses};
+    const values = savePayload(base, {rules, tips});
+    const kind = missingBinding(values);
+    if (kind) {
+      openBinding(rewardBindings.find(binding => binding.kind === kind));
+      const labels = $('rules').dataset;
+      $('rulesMessage').textContent = kind === 'reward' ? labels.missingPoints : labels.missingFries;
+      return;
     }
-    for (const toggle of ruleSwitches) {
-      const key = toggle.dataset.ruleSwitch;
-      if (toggle.disabled) {
-        const name = key.replace(/_enabled$/, '');
-        for (const suffix of ['_enabled', '_unit', '_reps']) values[name + suffix] = savedRules[name + suffix];
-        if (name === 'reward') values.reward_id = savedRules.reward_id;
-      }
-    }
-    for (const binding of rewardBindings) {
-      const toggle = $(binding.toggle);
-      if (!toggle.disabled && toggle.checked && !$(binding.input).value.trim()) {
-        openBinding(binding);
-        const labels = $('rules').dataset;
-        $('rulesMessage').textContent = binding.toggle === 'rewardEnabled' ? labels.missingPoints : labels.missingFries;
-        return;
-      }
-    }
-    values.rules_revision = savedRevision;
-    values.trigger_mode = $('triggerMode').value;
     $('saveRules').disabled = $('discardRules').disabled = $('migrateRules').disabled = true;
     $('rules').inert = true;
     try {
       const result = await request('/api/rules', values);
       latest = result;
-      loadRuleFields(result.rules, result.donations, result.rules_revision);
+      loadRuleFields(result);
       void refresh();
       $('rulesMessage').textContent = $('rules').dataset.saved;
     } catch (error) { $('rulesMessage').textContent = isTransientFailure(error) ? copy.saveUnconfirmed : error.message; }
@@ -296,8 +266,8 @@ export function mountLegacyRewards(request, refresh) {
     show: loadRewards,
     update(data) {
       latest = data;
-      if (!savedRules || (savedRevision !== data.rules_revision && $('discardRules').hidden && !$('rules').inert)) {
-        loadRuleFields(data.rules, data.donations, data.rules_revision);
+      if (!base || (base.rules_revision !== data.rules_revision && $('discardRules').hidden && !$('rules').inert)) {
+        loadRuleFields(data);
       }
       updateRewardAccess(data);
       $('listenerSetup').hidden = !data.events_available || data.event_listener.enabled;

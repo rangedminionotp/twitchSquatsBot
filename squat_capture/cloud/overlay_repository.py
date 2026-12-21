@@ -4,10 +4,8 @@ import time
 
 from squat_capture.cloud import overlay_studio, supporter_queries
 from squat_capture.cloud.calendar_periods import calendar_starts
-from squat_capture.cloud.events import CHEER, GIFT
-from squat_capture.cloud.studio_publication import publication, live_bindings
+from squat_capture.cloud.overlay_signals import recent_alerts
 from squat_capture.cloud.stream_recap import stream_start
-from squat_capture.cloud.subscription_rules import SUBSCRIPTION, RESUBSCRIPTION
 from squat_capture.cloud.token_hash import digest
 
 
@@ -171,88 +169,6 @@ class OverlayRepository:
                 interaction = self.interactions.overlay(db, row['id'])
                 if interaction:
                     result['interaction'] = interaction
-                cutoff = time.time() - 6
-                # A new set can already be active by the time SSE wakes up. Read
-                # confirmed completions in the same transaction as lifetime reps.
-                doc = theme.get('template')
-                triggers = {r['trigger']['type'] for r in doc['rules'] if r['enabled']} if doc else set()
-                revision, bindings = publication(db, row['id'])
-                if revision:
-                    result['studio_revision'] = revision
-                if doc:
-                    active = live_bindings(theme, bindings)
-                    if active:
-                        for item in db.execute('SELECT s.event_key,s.slot,COALESCE(r.amount,0) AS amount '
-                                               'FROM studio_redemptions s LEFT JOIN event_receipts r USING(user_id,event_key) '
-                                               'WHERE s.user_id=? AND s.revision=? AND s.created>? ORDER BY s.created',
-                                               (row['id'], revision, cutoff)):
-                            if item['slot'] in active:
-                                result.setdefault('signals', []).append({
-                                    'id':digest(item['event_key']), 'kind':'points', 'quantity':1,
-                                    'slotId':item['slot'], 'added':item['amount']})
-                if 'donation' in triggers:
-                    for item in db.execute("""SELECT r.event_key, r.amount, d.quantity, d.currency, v.viewer
-                            FROM event_receipts r JOIN support_receipt_details d USING(user_id,event_key)
-                            LEFT JOIN support_receipt_viewers v USING(user_id,event_key)
-                            WHERE r.user_id=? AND r.created>? AND r.kind='streamlabs' AND r.amount>0
-                            ORDER BY r.created,r.rowid""", (row['id'], cutoff)):
-                        result.setdefault('signals', []).append({
-                            'id':digest(item['event_key']), 'kind':'donation', 'quantity':float(item['quantity']),
-                            'currency':item['currency'], 'viewer':item['viewer'] or 'Anonymous', 'added':item['amount']})
-                if 'bits' in triggers:
-                    for item in db.execute("""SELECT event_key,amount,CAST(json_extract(facts,'$.quantity') AS INTEGER)
-                                             FROM event_receipts JOIN activity_ledger USING(user_id,event_key)
-                                             WHERE user_id=? AND event_receipts.created>? AND event_receipts.kind=?
-                                             ORDER BY activity_ledger.seq""", (row['id'], cutoff, CHEER)):
-                        result.setdefault('signals', []).append({
-                            'id':digest(item[0]), 'kind':'bits', 'quantity':item[2], 'added':item[1]})
-                if 'set' in triggers or theme.get('setAnimations') and theme.get('mascot', True):
-                    completed = db.execute('''
-                        SELECT r.id, c.done, c.target
-                        FROM broadcaster_rep_log l
-                        JOIN challenges c ON c.seq=l.challenge_seq AND c.user_id=l.user_id
-                        JOIN capture_runs r ON r.challenge_seq=c.seq AND r.user_id=l.user_id
-                        WHERE l.user_id=? AND l.recorded>? AND r.status='completed'
-                              AND c.target>0 AND c.done>=c.target
-                        GROUP BY r.id ORDER BY MAX(l.rowid)
-                    ''', (row['id'], cutoff))
-                    for run in completed:
-                        result.setdefault('completed_sets', []).append({
-                            'id': digest(run['id']), 'reps': run['done'], 'target': run['target']})
-                result['animation'] = self.read_overlay_animation(db, row['id'])
-                fries = db.execute(
-                    'SELECT event_key AS id,viewer,removed,created FROM fries_alerts WHERE user_id=? AND created>?',
-                    (row['id'], cutoff),
-                ).fetchone()
-                if fries:
-                    result['fries'] = {**dict(fries), 'id': digest(fries['id'])}
-                support = db.execute(
-                    "SELECT r.event_key, v.viewer, r.amount AS added, r.created FROM event_receipts r "
-                    "LEFT JOIN support_receipt_viewers v USING (user_id,event_key) "
-                    "WHERE r.user_id=? AND r.created>? AND r.amount>0 AND "
-                    "(r.kind LIKE 'channel.%' OR r.kind IN ('streamlabs','streamelements')) "
-                    "ORDER BY r.created DESC, r.event_key DESC LIMIT 1", (row['id'], cutoff),
-                ).fetchone()
-                if support:
-                    result['support'] = {'id':digest(support['event_key']), 'viewer':support['viewer'],
-                                         'added':support['added'], 'created':support['created']}
-                # A single SSE wakeup or poll can cover multiple subs and unrelated rewards.
-                subscriptions = db.execute("""
-                    SELECT r.event_key, r.kind, a.viewer, r.amount,
-                           CAST(json_extract(l.facts,'$.quantity') AS INTEGER) AS quantity
-                    FROM event_receipts r JOIN event_activity a USING(user_id,event_key)
-                    JOIN activity_ledger l USING(user_id,event_key)
-                    WHERE r.user_id=? AND r.created>? AND (
-                        (r.kind IN (?,?) AND (r.amount>0 OR json_extract(l.facts,'$.subscription_alert')=1))
-                        OR (r.kind=? AND CAST(json_extract(l.facts,'$.quantity') AS INTEGER)>=?)
-                    )
-                    ORDER BY r.created, l.seq
-                """, (row['id'], cutoff, SUBSCRIPTION, RESUBSCRIPTION, GIFT, 1 if 'gift' in triggers else 5))
-                kinds = {SUBSCRIPTION: 'sub', RESUBSCRIPTION: 'resub', GIFT: 'gift'}
-                for sub in subscriptions:
-                    alert = {'id': digest(sub['event_key']), 'viewer': sub['viewer'],
-                             'added': sub['amount'], 'kind': kinds[sub['kind']]}
-                    if sub['kind'] == GIFT:
-                        alert['quantity'] = sub['quantity']
-                    result.setdefault('subscriptions', []).append(alert)
+                result.update(recent_alerts(db, row['id'], theme,
+                                            self.read_overlay_animation(db, row['id']), now=time.time()))
             return result

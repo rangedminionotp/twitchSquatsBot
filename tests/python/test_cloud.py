@@ -210,6 +210,22 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.call(path, headers={'If-None-Match':'"old"'})[0], 200)
         self.assertIn('max-age=86400', dict(self.call('/assets/fry-day.webm')[2])['Cache-Control'])
 
+    def test_asset_routes_only_expose_listed_files(self):
+        for path in ('/assets/index.html', '/assets/studio/limits.json', '/assets/../cloud/cloud.js',
+                     '/static/cloud/cloud.js', '/assets/react/vision/vision_wasm_internal.js.map'):
+            self.assertEqual(self.call(path)[0], 404, path)
+        for path, mime, policy in (
+            ('/assets/rewardDraft.mjs', 'text/javascript', 'no-cache'),
+            ('/static/control/css/tokens.css', 'text/css', 'no-cache'),
+            ('/assets/exerfries-logo-4193250a61.webp', 'image/webp', 'immutable'),
+        ):
+            status, body, headers = self.call(path)
+            self.assertEqual(status, 200)
+            self.assertTrue(body)
+            self.assertIn(mime, dict(headers)['Content-Type'])
+            self.assertIn(policy, dict(headers)['Cache-Control'])
+            self.assertEqual(self.call(path, headers={'If-None-Match': dict(headers)['ETag']})[:2], (304, b''))
+
     def test_snapshots_always_check_access_and_changes(self):
         overlay = '/api/overlay/' + self.store.rotate_overlay('11')
         for path, token in [('/api/me', self.a), (overlay, None)]:
@@ -674,7 +690,7 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.store.rules('11')['gift_reps'], 78)
 
     def test_reward_assets_and_unbuilt_editor(self):
-        for path in ('api.js', 'legacyRewards.js', 'rewardRules.css', 'activity.css', 'leaderboard.css', 'wrapped.css'):
+        for path in ('api.js', 'legacyRewards.js', 'rewardDraft.mjs', 'rewardRules.js', 'rewardRules.css', 'activity.css', 'leaderboard.css', 'wrapped.css'):
             self.assertEqual(self.call('/assets/' + path)[0], 200)
         with patch('squat_capture.cloud.server.REACT_ENTRY') as entry:
             for built in (False, True):

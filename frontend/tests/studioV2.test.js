@@ -1,5 +1,7 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import {publicationHistory, publicationPayload, startPublication} from '../src/studio/publication.js';
 import {previewReward} from '../src/studio/previewReward.js';
 import {catalog,limits,availableTriggers,fieldsFor,presets,sources,defaults,assets} from '../src/studio/catalog.js';
 import {addRule,classicLayers,customizeEvent,duplicate,layer,metricUses,migrate,move,portable,preset,tier,without} from '../src/studio/document.js';
@@ -246,4 +248,34 @@ test('temporary trigger renders a real inspector slider and a simulator button w
     assert.match(simulator,/Raindrop/);
     assert.match(simulator,/Run test/);
   } finally {await server.close();}
+});
+
+test('publication keeps the draft revision across refresh, undo and redo', () => {
+  const base = migrate({}, 'both', {coffee:'private'});
+  const start = startPublication(base, {revision:1});
+  const newer = {type:'refresh', theme:base, revision:2};
+  assert.equal(publicationHistory(start, newer).revision, 2);
+  const edited = publicationHistory(start, {type:'edit', theme:{...base, cat:'radio'}});
+  const refresh = publicationHistory(edited, newer);
+  assert.equal(refresh, edited);
+  const undo = publicationHistory(refresh, {type:'undo'});
+  const redo = publicationHistory(undo, {type:'redo'});
+  const payload = publicationPayload({...redo, trial:{kind:'sub'}, samples:{value:37}});
+  assert.deepEqual(payload, {revision:1, theme:portable(edited.theme), bindings:base.bindings});
+  assert.equal(payload.theme.bindings, undefined);
+  assert.equal(publicationHistory(redo, {type:'saved', revision:3}).revision, 3);
+  assert.throws(() => publicationPayload({...redo, theme:{...redo.theme, template:{}}}));
+  const firstVisit = startPublication(base, {revision:4, theme_saved:false});
+  assert.equal(publicationHistory(firstVisit, {type:'undo'}).theme, base);
+});
+
+test('only publication owns apply, and local auditions cannot dispatch live mutations', () => {
+  const source = file => readFileSync(new URL('../src/'+file,import.meta.url), 'utf8');
+  const editor = source('console/OverlayEditor.jsx');
+  const preview = source('studio/useStudioPreview.js');
+  const publication = source('studio/useStudioPublication.js');
+  assert.doesNotMatch(editor, /\/api\/studio\/apply|createPlayer|designHistory/);
+  assert.doesNotMatch(preview, /\b(fetch|request|mutate|AnimationSender)\b|\/api\//);
+  assert.doesNotMatch(publication, /createPlayer|previewReward|simulation|setTrial/);
+  assert.match(publication, /\/api\/studio\/apply/);
 });
