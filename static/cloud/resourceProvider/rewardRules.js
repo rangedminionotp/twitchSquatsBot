@@ -1,7 +1,6 @@
 const number = value => Number(value).toLocaleString('en-US', {maximumFractionDigits:12});
 const providers = {streamlabs:'Streamlabs', streamelements:'StreamElements'};
-// Keep tip integrations out of the cloud UI until live verification is complete.
-export const showDonations = false;
+export const showDonations = true;
 export default {
   providers,
   saveUnconfirmed: 'We couldn’t confirm the save. Check your saved rules before trying again.',

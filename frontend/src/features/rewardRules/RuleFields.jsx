@@ -50,7 +50,7 @@ export function RateRow({kind,editor,names}) {
       aria-controls="linkedRewards" title={copy.chooseRewardLabel} onClick={()=>openLink(kind)}>
       <Icon name={kind}/><span>{label}</span></button> :
       tip && !tip.enabled ? <div className="tip-name">{title}
-        <a className="tip-connect" href="/dashboard/settings/donations">{copy.connectLabel}</a></div> : title}
+        <a className="tip-connect" href="/dashboard/settings/donations">{tip.token_configured ? 'Paused' : copy.connectLabel}</a></div> : title}
     <label className="rule-unit">
       <NumberField value={unit} onValue={v=>patch('unit',v)} decimal={!!tip} id={prefix+'Unit'} disabled={!enabled}
         aria-label={tip?copy.tipAmount(label):label+' · '+copy.everyLabel}/>

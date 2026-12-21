@@ -22,6 +22,8 @@ class EventRepository:
         if not isinstance(viewer, str) or not (viewer := viewer.strip()[:100]):
             return
         identity = f'twitch:{viewer_id}' if isinstance(viewer_id, str) and viewer_id.isdecimal() else viewer.casefold()
+        if event_key.startswith(('streamlabs:', 'streamelements:')):
+            identity = event_key.split(':', 1)[0] + ':' + viewer.casefold()
         db.execute('INSERT INTO support_receipt_viewers VALUES(?,?,?,?)', (uid, event_key, identity, viewer))
 
     @staticmethod

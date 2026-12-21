@@ -108,6 +108,8 @@ export function RuleEditor({theme,change,rule,selected,select,test,remove,loadRe
     <label className="st-inline"><strong>{ruleName(rule,doc)}</strong>
       <input type="checkbox" role="switch" aria-label="Enable rule" checked={rule.enabled} onChange={e=>patch({enabled:e.target.checked})}/></label>
     <div className="st-inline">Trigger <span>{trigger.title}</span></div>
+    {rule.trigger.type==='donation'&&<p className="ef-caption">Tiers use whole amounts in your
+      {' '}<a href="/dashboard/settings/donations">tip currency</a>. Only credited tips play an alert.</p>}
     {slot&&<RewardLink {...{slot,doc,change,loadRewards}} bindings={theme.bindings}/>}
     <Fields definition={trigger} slots={doc.slots} values={rule.trigger.props}
       patch={(values,c)=>patch({trigger:{...rule.trigger,props:{...rule.trigger.props,...values}}},c)}/>

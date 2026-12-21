@@ -180,8 +180,10 @@ export function OverlayEditor({snapshot,busy,mutate,url,legacy,loadRewards}) {
   function test(item,n,override) {
     const signal=simulation(item,n);
     const id=signal.id;
-    const delta=snapshot.rules.trigger_mode==='points'||!['sub','gift','bits'].includes(signal.type)?0:
-      bonusPreview(signal.type,n,{bonuses:[],...snapshot.rules},{}).total;
+    const tip=signal.type==='donation' && snapshot.donations?.streamlabs;
+    if(tip) signal.currency=tip.currency;
+    const delta=snapshot.rules.trigger_mode==='points'||(!tip&&!['sub','gift','bits'].includes(signal.type))?0:
+      bonusPreview(tip?'streamlabs':signal.type,n,{bonuses:[],...snapshot.rules},tip?{streamlabs:tip}:{}).total;
     const draft=override?{...doc,rules:[{...item,enabled:true,tiers:[{id:'audition',min:1,action:override}]}]}:doc;
     const effect=play(draft,{...signal,added:delta});
     if(override && effect) effect.effect.min=n;

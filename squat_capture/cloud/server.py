@@ -84,7 +84,8 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
                     on_error=lambda exc: (403, {'error': 'Owner access required'})
                     if isinstance(exc, RegistrationDenied) else None)
     camera_feed = CloudCameraFeed(store, settings.origin)
-    overlay_previews = OverlayPreviews(store.overlay_hash, rules=store.rules, notify=store.overlay_updates.notify)
+    overlay_previews = OverlayPreviews(store.overlay_hash, rules=store.rules, rewards=rewards.read,
+                                       notify=store.overlay_updates.notify)
     camera_feed.register(actions)
     actions.command('/api/overlay/preview-rule', partial(overlay_previews.saved_rule, studio),
                     fields=('revision', 'rule_id', 'tier_id', 'clip'))

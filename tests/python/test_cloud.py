@@ -750,8 +750,10 @@ class CloudTests(unittest.TestCase):
         })
         settings = {'enabled': True, 'unit': '5', 'currency': 'USD', 'squats': 7,
                     'token': 'TEST-DONATION-TOKEN', 'channel': '', 'clear_token': False}
+        from squat_capture.cloud.donations import Donations
         self.assertEqual(self.reward_post('/api/donations', self.a,
-                                   {'source': 'streamlabs', 'settings': settings})[0], 200)
+                                   {'source': 'streamlabs', 'settings': settings})[0], 400)
+        Donations(self.store).save('11', 'streamlabs', settings)
         self.store.set_owed('11', 42)
         response = self.reward_post('/api/reward-rates', self.a,
                              {'amounts': {'sub_reps': 3, 'streamlabs': 9}})
@@ -806,7 +808,7 @@ class CloudTests(unittest.TestCase):
         api.post.assert_not_called()
         api.post.return_value.status_code = api.get.return_value.status_code = 200
         api.post.return_value.json.return_value = {'access_token':'PRIVATE-ACCESS', 'refresh_token':'PRIVATE-REFRESH'}
-        api.get.return_value.json.return_value = {'socket_token':'PRIVATE-SOCKET'}
+        api.get.return_value.json.side_effect = [{'twitch': {'id': '11'}}, {'socket_token':'PRIVATE-SOCKET'}]
         status, raw, headers = self.call(callback,token=self.a)
         self.assertEqual(status,303)
         self.assertEqual(dict(headers)['Location'], '/dashboard/settings/donations?streamlabs=linked')
@@ -822,9 +824,13 @@ class CloudTests(unittest.TestCase):
         self.assertFalse(repo.public('22')['streamlabs']['token_configured'])
         revision, config = repo.read('11','streamlabs')
         self.assertNotIn(b'PRIVATE',revision)
-        self.assertEqual(config, dict(enabled=True, unit='2.50', currency='EUR', squats=3,
+        self.assertEqual(config, dict(enabled=False, per_tip_limit=100, unit='2.50', currency='EUR', squats=3,
                                       token='PRIVATE-SOCKET', channel=''))
         self.assertEqual(self.store.profile('11')['owed'],20)
+        self.assertFalse(repo.receive('11','streamlabs',revision,'paused','5','EUR'))
+        self.assertEqual(self.reward_post('/api/donations', self.a, {'source':'streamlabs',
+            'settings':dict(config, enabled=True, token='', clear_token=False)})[0], 200)
+        revision, config = repo.read('11','streamlabs')
         worker = TenantSupport(repo,'11','streamlabs',revision,config)
         tip = {'type':'donation','message':[{'id':42,'amount':'5','currency':'EUR','name':'Ada'}]}
         worker.streamlabs({**tip, 'type':'subscription'})
@@ -840,6 +846,19 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.store.profile('11')['owed'],26)
         self.assertEqual(self.store.profile('22')['owed'],0)
         self.assertEqual(repo.read('11','streamlabs')[1],dict(config, enabled=False, token=''))
+
+    @patch('squat_capture.cloud.streamlabs_oauth.requests')
+    def test_streamlabs_wrong_account_never_fetches_socket(self, api):
+        self.configure_streamlabs()
+        api.post.return_value.status_code = api.get.return_value.status_code = 200
+        api.post.return_value.json.return_value = {'access_token':'LOCAL'}
+        for profile in ({'twitch':{'id':'22'}}, {'streamlabs':{'id':'11'}}, {'twitch':None}):
+            api.get.return_value.json.return_value = profile
+            response = self.call(self.start_streamlabs()+'&code=LOCAL',token=self.a)
+            self.assertTrue(dict(response[2])['Location'].endswith('streamlabs=mismatch'))
+            self.assertTrue(api.get.call_args.args[0].endswith('/user'))
+        self.assertEqual(api.get.call_count,3)
+        self.assertFalse(json.loads(self.call('/api/me',token=self.a)[1])['donations']['streamlabs']['token_configured'])
 
     @patch('squat_capture.cloud.streamlabs_oauth.requests.post')
     def test_streamlabs_denied_failed_and_stale_callbacks(self, post):
@@ -1066,7 +1085,9 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.call('/api/capture/end','POST',self.a,{'run_id':run})[0],200)
         values=dict(enabled=False,unit='1',squats=2,currency='USD',token='TEST-PRIVATE-TOKEN',channel='',clear_token=False)
         status,raw,_=self.reward_post('/api/donations', self.a,{'source':'streamlabs','settings':values})
-        self.assertEqual(status,200);self.assertNotIn(b'TEST-PRIVATE-TOKEN',raw)
+        self.assertEqual(status,400);self.assertNotIn(b'TEST-PRIVATE-TOKEN',raw)
+        status,raw,_=self.reward_post('/api/donations', self.a,{'source':'streamlabs','settings':dict(values,token='')})
+        self.assertEqual(status,200)
         self.assertEqual(self.call('/api/account/delete','POST',self.a,{'confirm':'no'})[0],400)
         self.assertEqual(self.call('/api/account/delete','POST',self.a,{'confirm':'DELETE'},{'X-CSRF-Token':''})[0],403)
         self.assertEqual(self.call('/api/account/delete','POST',self.a,{'confirm':'DELETE'})[0],200)

@@ -15,7 +15,8 @@ export function Simulator({doc,rule,quantity,setQuantity,choose,test,children}) 
       </button>)}
     </div>
     {rule&&<div className="st-inline">
-      {def.unit&&<label>Quantity <input type="number" className="control" min="1" max="10000000" value={quantity}
+      {def.unit&&<label>{rule.trigger.type==='donation'?'Tip amount':'Quantity'} <input type="number" className="control"
+        step={rule.trigger.type==='donation'?'0.01':'1'} min="1" max="10000000" value={quantity}
         onChange={e=>setQuantity(e.target.value===''?'':e.target.valueAsNumber)}/></label>}
       <small aria-live="polite">{hit?(def.unit?hit.tier.min+(hit.tier.exact?' exact':'+')+' · ':'')+
         catalog.actions[hit.tier.action.type].title:rule.enabled?'No matching tier':'Rule disabled'}</small>

@@ -1,4 +1,5 @@
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -78,6 +79,32 @@ class DonationTests(unittest.TestCase):
         worker.streamlabs({'type':'donation','message':[{'id':'b','amount':'5','currency':'USD'}]})
         self.assertEqual(self.store.profile('11')['owed'],6)
 
+    def test_streamlabs_caps_dedup_and_audit(self):
+        self.store.save_rules('11', dict(self.store.rules('11'), trigger_mode='both',
+            bonuses=[dict(kind='streamlabs', unit='10', reps=5, enabled=True)]))
+        self.repo.save('11', 'streamlabs', dict(self.config, unit='1', squats=2, per_tip_limit=23, daily_limit=25))
+        worker = TenantSupport(self.repo, '11', 'streamlabs', *self.repo.read('11', 'streamlabs'))
+        def emit(event_id, **kwargs):
+            item = dict(id=event_id, amount='10.75', currency='USD', name='Tipper')
+            worker.streamlabs(dict(type='donation', message=[{**item, **kwargs}]))
+        emit('test', is_test=True)
+        emit('eur', currency='EUR')
+        emit(' ')
+        emit('a')
+        emit('a')
+        self.assertEqual(self.store.profile('11')['owed'], 23)
+        emit('b', is_anonymous=True)
+        emit('c')
+        self.assertEqual(self.store.profile('11')['owed'], 25)
+        with self.store.connection() as db:
+            rows = db.execute("""SELECT amount, json_extract(facts,'$.base'), json_extract(facts,'$.bonus'), viewer
+                FROM event_receipts JOIN activity_ledger USING(user_id,event_key)
+                JOIN event_activity USING(user_id,event_key) WHERE user_id='11' ORDER BY seq""").fetchall()
+            self.assertEqual([tuple(row) for row in rows], [(23,20,3,'Tipper'),(2,2,0,'Anonymous'),(0,0,0,'Tipper')])
+        with patch('squat_capture.cloud.donations.time.time',return_value=time.time() + 90000):
+            emit('d')
+        self.assertEqual(self.store.profile('11')['owed'], 48)
+
     def test_manager_reuses_and_stops_workers(self):
         manager=DonationWorkers(self.repo)
         with patch.object(TenantSupport,'start') as start,patch.object(TenantSupport,'close') as close:
@@ -87,7 +114,7 @@ class DonationTests(unittest.TestCase):
             self.assertEqual(manager.workers,{})
 
     def test_invalid_inputs(self):
-        for values in ({'unit':'NaN'},{'unit':'0'},{'squats':True},{'currency':'dollars'},{'enabled':'true'}):
+        for values in ({'daily_limit':True},{'per_tip_limit':-1},{'unit':'NaN'},{'unit':'0'},{'squats':True},{'currency':'dollars'},{'enabled':'true'}):
             with self.assertRaises(ValueError):self.repo.save('11','streamlabs',{**self.config,**values})
         for amount in ('NaN','Infinity','-1','bad'):
             self.assertFalse(self.repo.receive('11','streamlabs',self.revision,'bad',amount,'USD'))

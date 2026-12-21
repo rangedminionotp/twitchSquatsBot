@@ -1,10 +1,10 @@
 import {useState} from 'react';
-import {Hash,Cat,Gauge,ChartColumn,Trophy,Type,Calendar,Video,Star,Gift,Gem,Ticket,Dumbbell,Palette,
+import {CircleDollarSign,Hash,Cat,Gauge,ChartColumn,Trophy,Type,Calendar,Video,Star,Gift,Gem,Ticket,Dumbbell,Palette,
   Plus,Eye,EyeOff,GripVertical,ChevronDown,Layers,Radio} from 'lucide-react';
 import {availableTriggers,catalog,themes} from './catalog.js';
 import {layerName,ruleName,layer,move,customizeEvent} from './document.js';
 
-const icons={Hash,Cat,Gauge,ChartColumn,Trophy,Type,Calendar,Video,Star,Gift,Gem,Ticket,Dumbbell};
+const icons={CircleDollarSign,Hash,Cat,Gauge,ChartColumn,Trophy,Type,Calendar,Video,Star,Gift,Gem,Ticket,Dumbbell};
 export function Glyph({definition}) {
   const Icon=icons[definition?.icon]??Radio;
   return <Icon size={16} aria-hidden="true"/>;

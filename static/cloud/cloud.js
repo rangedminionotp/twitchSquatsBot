@@ -195,7 +195,7 @@ async function load(signal) {
       if (firstLoad) showAccountSection();
       totals(data.user);
       streamTotals(data.stream);
-      if (showDonations) renderDonations(data, request);
+      if (showDonations) renderDonations(data, request, refresh);
       legacyRewards?.update(data);
       const authLabels = {connected:'Twitch authorization verified',checking:'Checking Twitch authorization',temporarily_unavailable:'Twitch verification unavailable · retrying',reconnect_required:'Reconnect Twitch'};
       $('overviewAuthState').textContent = authLabels[data.authorization.state] || 'Authorization status unknown';

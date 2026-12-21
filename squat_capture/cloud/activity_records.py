@@ -1,4 +1,6 @@
 """Translate accepted events into immutable activity details."""
+from decimal import Decimal
+
 from squat_capture.cloud import activity_audit
 from squat_capture.cloud.activity_labels import LABELS
 from squat_capture.cloud.bonus_rules import bonus_amount
@@ -53,8 +55,14 @@ def _facts(rules, kind, quantity, delta, unit, rate):
 def record_tip(db, uid, key, viewer, amount, currency, config, source, rules, delta, paid):
     reps = config['squats'] if config.get('rate_enabled', True) else 0
     rule = _support_rule(rules, source, config['unit'], reps, delta, paid, ' ' + currency)
-    _save(db, uid, key, viewer, f'{LABELS[source]} · {amount} {currency}', rule)
     facts = _facts(rules, source, amount, delta, config['unit'], reps)
+    if paid and (config.get('per_tip_limit') or config.get('daily_limit')):
+        base = int(amount // Decimal(config['unit'])) * reps
+        gross = base + bonus_amount(rules.get('bonuses', ()), source, amount)
+        if gross > delta:
+            facts.update(base=min(base, delta), bonus=max(0, delta - base), uncapped=gross)
+            rule = rule.removeprefix('Below threshold · ') + f' · Tip limit applied ({gross} → {delta})'
+    _save(db, uid, key, viewer, f'{LABELS[source]} · {amount} {currency}', rule)
     activity_audit.event(db, uid, key, dict(facts, currency=currency))
 
 

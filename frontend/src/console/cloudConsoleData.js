@@ -38,6 +38,8 @@ export function cloudQueueAction(challenge, {action, target, autoContinue}, requ
 }
 export function channelRewardRules(rules = {}, donations = {}) {
   const entries = [];
+  const limits = tip => tip.per_tip_limit || tip.daily_limit ?
+    {per_tip_limit:tip.per_tip_limit, daily_limit:tip.daily_limit} : {};
   const threshold = key => rules[key] > 1 ? {unit:rules[key]} : {};
   if (rules.trigger_mode !== 'points') {
     if (rules.sub_enabled !== false && rules.sub_reps > 0) entries.push({id:'sub', kind:'sub', ...threshold('sub_unit'), reps:rules.sub_reps});
@@ -48,7 +50,7 @@ export function channelRewardRules(rules = {}, donations = {}) {
       entries.push({id:'bits-bundle', kind:'bits', unit:rules.bits_bundle_unit, reps:rules.bits_bundle_reps});
     }
     for (const [provider, settings] of Object.entries(donations)) {
-      if (settings.enabled && settings.rate_enabled !== false && settings.squats > 0) entries.push({id:provider, kind:'donation', unit:settings.unit, currency:settings.currency, reps:settings.squats});
+      if (settings.enabled && settings.rate_enabled !== false && settings.squats > 0) entries.push({id:provider, kind:'donation', unit:settings.unit, currency:settings.currency, reps:settings.squats,...limits(settings)});
     }
     (rules.bonuses || []).forEach(({kind, unit, reps, enabled}, index) => {
       if (!enabled) return;
@@ -56,7 +58,7 @@ export function channelRewardRules(rules = {}, donations = {}) {
       if (tip && !tip.enabled) return;
       if (!tip && kind !== 'bits' && kind !== 'gift') return;
       entries.push({id:'bonus-' + index, kind:tip ? 'donation' : kind, unit, reps, bonus:true,
-        ...(tip ? {currency:tip.currency, provider:kind} : {})});
+        ...(tip ? {currency:tip.currency, provider:kind,...limits(tip)} : {})});
     });
   }
   if (rules.trigger_mode !== 'paid' && rules.reward_enabled !== false && rules.reward_id && rules.reward_reps > 0) {
@@ -76,7 +78,8 @@ function rewardSummary(entries) {
   const source = kind === 'donation' ? entries[0].provider ?? entries[0].id : kind;
   const base = entries.find(rule => rule.id === source);
   const bundle = entries.find(rule => rule.id === 'bits-bundle');
-  const tips = kind === 'donation' ? {[source]:{unit:base?.unit, squats:base?.reps, rate_enabled:!!base}} : {};
+  const tips = kind === 'donation' ? {[source]:{unit:base?.unit, squats:base?.reps, rate_enabled:!!base,
+    per_tip_limit:entries[0].per_tip_limit, daily_limit:entries[0].daily_limit}} : {};
   const rates = {
     [source+'_unit']:base?.unit ?? 1, [source+'_reps']:base?.reps, [source+'_enabled']:!!base,
     bits_bundle_unit:bundle?.unit, bits_bundle_reps:bundle?.reps,

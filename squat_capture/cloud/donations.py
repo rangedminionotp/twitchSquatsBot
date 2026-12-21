@@ -5,6 +5,7 @@ import time
 from decimal import InvalidOperation
 
 from squat_capture.cloud.debt_rules import donation_change
+from squat_capture.cloud.rep_rules import local_day_bounds
 from squat_capture.cloud.activity_records import record_tip
 from squat_capture.cloud.bonus_rules import PROVIDERS, validate_tip_unit
 from squat_capture.squat_rates import DEFAULT_SQUATS_PER_USD, number
@@ -26,7 +27,8 @@ class Donations:
     def _read(self, db, uid, source):
         row=db.execute('SELECT config FROM donation_settings WHERE user_id=? AND source=?',(uid,source)).fetchone()
         if not row:
-            return None, {'enabled': False, 'unit': '1', 'squats': DEFAULT_SQUATS_PER_USD,
+            limits = {'per_tip_limit': 100} if source == 'streamlabs' else {}
+            return None, {**limits, 'enabled': False, 'unit': '1', 'squats': DEFAULT_SQUATS_PER_USD,
                           'currency': 'USD', 'token': '', 'channel': ''}
         return row['config'],json.loads(self.store.cipher.decrypt(row['config']))
 
@@ -44,7 +46,7 @@ class Donations:
                     "SELECT 1 FROM sessions WHERE hash=? AND user_id=? AND role='admin' AND expires>?",
                     (session_hash, uid, time.time())).fetchone():
                 return False
-            config.update(enabled=True, token=token, channel='')
+            config.update(enabled=False, token=token, channel='')
             self._write(db, uid, 'streamlabs', config)
             return True
 
@@ -67,6 +69,9 @@ class Donations:
         for source in PROVIDERS:
             _,config=self._read(db,uid,source)
             result[source]={k:config[k] for k in ('enabled','unit','squats','currency','channel')}
+            if source == 'streamlabs':
+                for key in ('per_tip_limit', 'daily_limit'):
+                    result[source][key] = config.get(key, 0)
             result[source]['token_configured']=bool(config['token'])
             result[source]['rate_enabled']=config.get('rate_enabled', True)
         return result
@@ -97,7 +102,8 @@ class Donations:
     def write_settings(self, db, uid, source, values):
         if source not in PROVIDERS:raise ValueError('Unknown donation provider')
         required={'enabled','unit','squats','currency','token','channel','clear_token'}
-        if set(values)!=required or type(values['enabled']) is not bool or type(values['clear_token']) is not bool:raise ValueError('Invalid settings')
+        limits = ('per_tip_limit', 'daily_limit') if source == 'streamlabs' else ()
+        if set(values)-set(limits)!=required or type(values['enabled']) is not bool or type(values['clear_token']) is not bool:raise ValueError('Invalid settings')
         if type(values['squats']) is not int or not 1<=values['squats']<=100000:raise ValueError('Invalid squat count')
         validate_tip_unit(values['unit'])
         currency=values['currency']
@@ -107,6 +113,12 @@ class Donations:
         config={k:values[k] for k in ('enabled','unit','squats','currency','token','channel')}
         config['currency']=currency.upper()
         _,old=self._read(db,uid,source)
+        for key in limits:
+            if key in values or key in old:
+                limit = values.get(key, old.get(key, 0))
+                if type(limit) is not int or not 0 <= limit <= 100000:
+                    raise ValueError('Invalid tip limit')
+                config[key] = limit
         if 'rate_enabled' in old:
             config['rate_enabled'] = old['rate_enabled']
         config['token']='' if values['clear_token'] else values['token'] or old['token']
@@ -114,9 +126,12 @@ class Donations:
         self._write(db, uid, source, config)
 
     def receive(self, uid, source, revision, event_id, amount, currency, *, viewer=None):
-        if not isinstance(event_id,(str,int)) or not 1<=len(str(event_id))<=200:return False
+        if type(event_id) not in (str, int) or not str(event_id).strip() or len(str(event_id)) > 200:
+            return False
         try:
             amount = number(amount)
+            if amount <= 0:
+                return False
         except (InvalidOperation, ValueError):
             return False
         with self.store.connection(notify_uid=uid) as db:
@@ -130,8 +145,17 @@ class Donations:
             if change is None:
                 return False
             delta, paid = change
-            event_key = source + ':' + str(event_id)
-            if not self.store.insert_event_receipt(db, uid, event_key, source, delta, time.time()):
+            now = time.time()
+            # Read and credit under the same lock, including concurrent deliveries.
+            if delta and config.get('daily_limit'):
+                zone = db.execute('SELECT timezone FROM broadcaster_rep_limits WHERE user_id=?', (uid,)).fetchone()
+                start, end = local_day_bounds(now, zone[0] if zone else None)
+                used = db.execute('SELECT COALESCE(SUM(amount),0) FROM event_receipts '
+                                  'WHERE user_id=? AND kind=? AND created>=? AND created<? AND amount>0',
+                                  (uid, source, start, end)).fetchone()[0]
+                delta = min(delta, max(0, config['daily_limit'] - used))
+            event_key = source + ':' + str(event_id).strip()
+            if not self.store.insert_event_receipt(db, uid, event_key, source, delta, now):
                 return False
             record_tip(db, uid, event_key, viewer, amount, currency, config, source, rules, delta, paid)
             if not paid:

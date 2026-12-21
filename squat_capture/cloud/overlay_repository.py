@@ -190,6 +190,15 @@ class OverlayRepository:
                                 result.setdefault('signals', []).append({
                                     'id':digest(item['event_key']), 'kind':'points', 'quantity':1,
                                     'slotId':item['slot'], 'added':item['amount']})
+                if 'donation' in triggers:
+                    for item in db.execute("""SELECT r.event_key, r.amount, d.quantity, d.currency, v.viewer
+                            FROM event_receipts r JOIN support_receipt_details d USING(user_id,event_key)
+                            LEFT JOIN support_receipt_viewers v USING(user_id,event_key)
+                            WHERE r.user_id=? AND r.created>? AND r.kind='streamlabs' AND r.amount>0
+                            ORDER BY r.created,r.rowid""", (row['id'], cutoff)):
+                        result.setdefault('signals', []).append({
+                            'id':digest(item['event_key']), 'kind':'donation', 'quantity':float(item['quantity']),
+                            'currency':item['currency'], 'viewer':item['viewer'] or 'Anonymous', 'added':item['amount']})
                 if 'bits' in triggers:
                     for item in db.execute("""SELECT event_key,amount,CAST(json_extract(facts,'$.quantity') AS INTEGER)
                                              FROM event_receipts JOIN activity_ledger USING(user_id,event_key)

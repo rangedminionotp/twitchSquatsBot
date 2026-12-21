@@ -7,6 +7,23 @@ import {createPlayer,match,simulation,signalInbox} from '../src/studio/playback.
 import {designHistory,sameDesign,startDesign} from '../src/console/overlayDesign.js';
 import {alertMedia,clipDuration,subscriptionInbox} from '../src/overlay/daydream.js';
 
+test('Streamlabs uses paid amounts for tiers and actual capped squats in the caption',()=>{
+  const doc=addRule(preset('sunset').template,'donation');
+  const inbox=signalInbox();
+  const play=createPlayer();
+  const cases=[[1,'keyboard-warrior'],[4.99,'keyboard-warrior'],[5,'fry-day'],[10.75,'lift-off'],
+    [25,'spinach-overdrive'],[49.99,'spinach-overdrive'],[50,'golden-kitten']];
+  for (const [quantity,clip] of cases) {
+    const snapshot={signals:[{id:'d'+quantity,kind:'donation',quantity,currency:'USD',added:2}]};
+    const [effect]=inbox(snapshot,doc,play);
+    assert.equal(effect.clip,clip);
+    assert.equal(effect.added,2);
+    assert.equal(effect.effect.props.volume,35);
+    assert.deepEqual(inbox(snapshot,doc,play),[]);
+  }
+  assert.equal(match(doc.rules,{type:'bits',quantity:2.5}),null);
+});
+
 test('all official templates survive untrusted import and remain independent',()=>{
   for(const key of Object.keys(presets)) {
     const theme=preset(key);

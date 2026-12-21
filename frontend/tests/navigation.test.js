@@ -157,6 +157,11 @@ test('rule preview handles signed points, shared limits, Bits tiers and decimal 
   assert.equal(rulePreview('bits', 1500, rules, {}).total, 40);
   const tips = {streamlabs:{unit:'0.1', squats:2, rate_enabled:true}};
   assert.equal(rulePreview('streamlabs', 0.3, rules, tips).total, 6);
+  const rate={streamlabs:{unit:'1',squats:2,per_tip_limit:23,daily_limit:25,rate_enabled:true}};
+  const promo={bonuses:[{kind:'streamlabs',enabled:true,unit:'10',reps:5}]};
+  assert.deepEqual(bonusPreview('streamlabs',10.75,promo,rate),{total:23,base:20,bonus:3,capped:true});
+  rate.streamlabs.daily_limit=12;
+  assert.equal(rulePreview('streamlabs',10.75,promo,rate).total,12);
 });
 
 test('the old large Cheer becomes a bonus exactly once, without changing the event total', () => {

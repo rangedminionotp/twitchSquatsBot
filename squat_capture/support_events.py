@@ -128,13 +128,17 @@ class SupportService:
         return True
 
     def streamlabs(self, event):
-        if event.get("type") != "donation" or event.get("for") not in (None, "", "streamlabs") or event.get("isTest"):
+        if not isinstance(event, dict) or not isinstance(event.get("message"), list):
+            return
+        if event.get("type") != "donation" or event.get("for") not in (None, "", "streamlabs") or event.get("isTest") or event.get("is_test"):
             return
         for donation in event.get("message", []):
-            if not isinstance(donation, dict) or donation.get("isTest"):
+            if not isinstance(donation, dict) or donation.get("isTest") or donation.get("is_test"):
                 continue
+            anonymous = any(item.get("isAnonymous") or item.get("is_anonymous") for item in (event, donation))
             self.add("streamlabs", donation.get("id") or donation.get("_id"),
-                     donation.get("amount"), donation.get("currency", ""), viewer=donation.get("name") if not donation.get("isAnonymous") else None)
+                     donation.get("amount"), donation.get("currency", ""),
+                     viewer="Anonymous" if anonymous else donation.get("name"))
 
     def streamelements(self, packet):
         if packet.get("type") != "message" or packet.get("topic") != "channel.tips":

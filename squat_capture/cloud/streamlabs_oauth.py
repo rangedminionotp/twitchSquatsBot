@@ -11,6 +11,19 @@ API = 'https://streamlabs.com/api/v2.0'
 CALLBACK = '/auth/streamlabs/callback'
 
 
+class ChannelMismatch(ValueError):
+    """Never bind a socket using a display name."""
+
+
+def verify_channel(profile, uid):
+    twitch = profile.get('twitch') if isinstance(profile, dict) else None
+    if not isinstance(twitch, dict):
+        raise ChannelMismatch
+    channel_id = twitch.get('id') or twitch.get('user_id')
+    if not str(channel_id).isdecimal() or str(channel_id) != str(uid):
+        raise ChannelMismatch
+
+
 class StreamlabsConnection:
     def __init__(self, settings, donations):
         self.client_id = settings.streamlabs_client_id
@@ -40,7 +53,7 @@ class StreamlabsConnection:
         })
         return 200, {'url': url}, False
 
-    def _socket_token(self, code):
+    def _socket_token(self, code, uid):
         # Keep the access and refresh tokens out of storage and browser responses.
         response = requests.post(API + '/token', data={
             'grant_type': 'authorization_code', 'client_id': self.client_id,
@@ -51,9 +64,12 @@ class StreamlabsConnection:
         access = response.json()['access_token']
         if not isinstance(access, str) or not access:
             raise ValueError('Missing access token')
-        response = requests.get(API + '/socket/token', headers={
-            'Authorization': 'Bearer ' + access, 'Accept': 'application/json',
-        }, timeout=6, allow_redirects=False)
+        headers = {'Authorization': 'Bearer ' + access, 'Accept': 'application/json'}
+        profile = requests.get(API + '/user', headers=headers, timeout=6, allow_redirects=False)
+        if profile.status_code != 200:
+            raise ValueError('Streamlabs identity unavailable')
+        verify_channel(profile.json(), uid)
+        response = requests.get(API + '/socket/token', headers=headers, timeout=6, allow_redirects=False)
         if response.status_code != 200:
             raise ValueError('Streamlabs socket unavailable')
         token = response.json()['socket_token']
@@ -77,9 +93,11 @@ class StreamlabsConnection:
                 result = 'cancelled' if query['error'] == ['access_denied'] else 'failed'
             elif len(codes) == 1 and codes[0]:
                 try:
-                    token = self._socket_token(codes[0])
+                    token = self._socket_token(codes[0], uid)
                     if self.donations.connect_streamlabs(uid, token, revision, digest(session_token)):
                         result = 'linked'
+                except ChannelMismatch:
+                    result = 'mismatch'
                 except (requests.RequestException, ValueError, KeyError, TypeError):
                     # Do not forward provider messages, credentials or callback parameters.
                     result = 'failed'

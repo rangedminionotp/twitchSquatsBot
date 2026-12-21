@@ -4,7 +4,8 @@ import {catalog} from './catalog.js';
 
 /** @param {import('./catalog.js').Rule[]} rules @param {import('./catalog.js').Signal} event */
 export function match(rules,event) {
-  if (!Number.isSafeInteger(event.quantity)||event.quantity<1) return null;
+  if (!Number.isFinite(event.quantity) || event.quantity < 1 ||
+      (event.type !== 'donation' && !Number.isSafeInteger(event.quantity))) return null;
   const rule=rules.find(r=>r.enabled && r.trigger.type===event.type &&
     (r.trigger.slotId??null)===(event.slotId??null));
   if(!rule) return null;

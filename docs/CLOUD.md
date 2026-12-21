@@ -291,9 +291,21 @@ nor reviewing an observation changes the balance, camera sync or Wrapped.
    `CLOUD_STREAMLABS_CLIENT_SECRET` and restart. Keep both outside Git. Without
    these settings new connections are unavailable and existing feeds keep working.
 3. In **Account settings → Donations** choose **Connect with Streamlabs**.
-   Authorize the intended Streamlabs account, then wait for **Connected**.
-   **Edit rule** changes the currency, amount and squat count for future tips.
-   Use Paid support or Both in Reward rules to count tips.
+   The [Streamlabs profile](https://dev.streamlabs.com/reference/user) must provide
+   a Twitch ID matching the signed-in channel. Missing or different IDs prevent a
+   new connection. Authorization and reconnection leave tip crediting paused.
+4. **Edit rule** sets currency and rate. New connections default to 2 squats per
+   whole USD and a 100-squat single-tip limit. Limits include bonuses. Zero means
+   unlimited. The daily allowance uses the daily rep timezone (UTC if unset).
+   **Try a tip** models a fresh day locally. No payments or receipts are created.
+5. Select Paid support or Both in **Reward rules** and optionally add a tip bonus.
+   Only **Enable tips** starts listening. **Pause tips** stops new credits.
+   Neither setting changes Windows camera sync. No historical backfill or
+   automatic reversal of refunds is performed.
+6. In **Overlay Studio**, add **Streamlabs donations** under Event rules to
+   customize animation thresholds in the configured currency. Only credited
+   tips play. The caption uses the actual credit after limits. Test events are
+   local. Save and apply to publish your alert choices.
 
 Exerfries requests only [socket.token](https://dev.streamlabs.com/docs/scopes).
 The [event feed](https://dev.streamlabs.com/docs/socket-api) includes other event
@@ -303,8 +315,8 @@ the saved credential and stops crediting tips immediately. The worker can take u
 15 seconds to close. Reconnect if the socket token is revoked. Disconnecting here
 does not revoke the authorization on Streamlabs.
 
-StreamElements still uses manual setup in its own expandable section. Avoid
-connecting the same tip feed through both platforms.
+Existing StreamElements connections retain their settings. Avoid connecting
+the same tip feed through both platforms.
 
 ## Dashboard links
 

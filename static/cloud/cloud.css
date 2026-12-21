@@ -206,18 +206,42 @@ body.account-settings-shell { background:#16151a; }
   #donations .account-block { padding:16px; }
 }
 
+#donation-integrations .account-scene > div { width:60%; overflow-wrap:anywhere; }
+#donation-integrations p { margin:8px 0 0; font:var(--body-font); }
+#donation-integrations .account-scene p { color:inherit; }
+#donation-integrations .overview-lifter { width:24%; }
+#donations { margin:20px 0; }
+#donations .ef-card, .tip-preview.ef-card { background:var(--panel); padding:var(--gutter); }
+#donation-integrations .ef-heading { margin:0; font:var(--card-font); }
+#donation-integrations .account-controls { margin-top:16px; gap:12px 20px; }
+#donation-integrations button, #donation-integrations input { min-height:44px; border-radius:10px; }
+#donation-integrations input { display:block; width:100%; margin-top:6px; font-size:1rem; }
+#donation-integrations label { display:block; color:var(--muted); }
+#donations .tip-state, .tip-preview .account-row > span {
+  font:var(--caption-font); padding:4px 10px; background:var(--selected); border-radius:8px;
+}
+#donations .tip-note:empty { display:none; }
+#donations form p { margin:0 0 16px; }
+.tip-example { display:flex; align-items:center; flex-wrap:wrap; gap:16px; margin:16px 0; }
+.tip-example label { width:12rem; max-width:100%; }
+.tip-example output { margin-left:auto; color:var(--mint); overflow-wrap:anywhere; }
+.tip-preview a { display:inline-flex; align-items:center; min-height:44px; }
+@container (max-width:32rem) {
+  #donations .tip-fields { grid-template-columns:1fr; gap:0; }
+  #donation-integrations .account-scene > div { width:72%; }
+}
 /* Shared account panels and pixel landscape. */
-:is(#overview, #live-events, #privacy, #reward-rules) {
+:is(#overview, #live-events, #privacy, #reward-rules, #donation-integrations) {
   --accent:var(--mint);
   background:transparent;
   container-type:inline-size;
 }
-:is(#overview, #live-events, #privacy) > h1 { margin-bottom:1.25rem; }
+:is(#overview, #live-events, #privacy, #donation-integrations) > h1 { margin-bottom:1.25rem; }
 :is(#overview, #live-events, #privacy) svg {
   width:1.125rem; height:1.125rem; flex:none;
   stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fill:none;
 }
-:is(#overview, #live-events, #privacy, #reward-rules) .account-scene {
+:is(#overview, #live-events, #privacy, #reward-rules, #donation-integrations) .account-scene {
   position:relative; isolation:isolate; overflow:hidden;
   display:flex; align-items:center; gap:1rem;
   min-height:7rem; padding:1rem var(--gutter);

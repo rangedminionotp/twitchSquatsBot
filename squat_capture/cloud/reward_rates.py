@@ -69,4 +69,9 @@ class RewardSettings:
         return {'ok': True, **self._edit(uid, rules_revision, change)}
 
     def configure(self, uid, source, settings, rules_revision):
-        return self._edit(uid, rules_revision, lambda channel, *_: channel.configure(source, settings))
+        def change(channel, *_):
+            # Streamlabs credentials only enter through the channel-verified OAuth callback.
+            if source == 'streamlabs' and settings.get('token'):
+                raise ValueError('Connect with Streamlabs before enabling tips.')
+            channel.configure(source, settings)
+        return self._edit(uid, rules_revision, change)

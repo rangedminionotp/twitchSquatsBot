@@ -127,6 +127,8 @@ def donation_change(amount, currency, config, mode, *, source=None, bonuses=()):
         if config.get('rate_enabled', True):
             delta = int(amount // Decimal(config['unit'])) * config['squats']
         delta += bonus_amount(bonuses, source, amount)
+        if config.get('per_tip_limit'):
+            delta = min(delta, config['per_tip_limit'])
     return (delta, paid) if delta <= MAX_OWED else None
 
 

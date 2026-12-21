@@ -61,6 +61,8 @@ export function bonusPreview(kind, amount, rules, tips) {
   }
   const bonus = rules.bonuses.filter(row => row.kind === kind && row.enabled)
     .reduce((sum, row) => sum + batches(amount, row.unit) * row.reps, 0);
+  const cap = Math.min(tips[kind]?.per_tip_limit || Infinity, tips[kind]?.daily_limit || Infinity);
+  if (base + bonus > cap) return {base:Math.min(base,cap), bonus:Math.max(0,cap-base), total:cap, capped:true};
   return {base, bonus, total:base + bonus};
 }
 
@@ -70,10 +72,10 @@ export function rulePreview(kind, quantity, rules, tips) {
   const points = kind === 'reward' || kind === 'fries';
   const limit = points && rules.reward_daily_limit;
   const amount = limit ? Math.min(quantity, limit) : quantity;
-  const {base, bonus, total} = bonusPreview(kind, amount, rules, tips);
+  const {base, bonus, total, capped} = bonusPreview(kind, amount, rules, tips);
   const enabled = tips[kind] ? tips[kind].rate_enabled : rules[kind + '_enabled'];
   const active = enabled || (kind === 'bits' && rules.bits_bundle_enabled && rules.bits_bundle_reps)
     || rules.bonuses.some(row => row.kind === kind && row.enabled);
   return {base, bonus, total:kind === 'fries' && total ? -total : total,
-    limited:amount < quantity, off:!active};
+    limited:amount < quantity || !!capped, off:!active};
 }

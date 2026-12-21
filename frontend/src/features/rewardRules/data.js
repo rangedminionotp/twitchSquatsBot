@@ -6,7 +6,8 @@ export const same = (left,right) => JSON.stringify(left) === JSON.stringify(righ
 
 export function buildDraft({rules:raw, donations, rules_revision}, includeTips) {
   const rules = editableRules(raw);
-  const tips = includeTips ? donations : {};
+  const tips = includeTips ? Object.fromEntries(Object.entries(donations || {}).filter(([key,tip]) =>
+    key === 'streamlabs' || tip.token_configured || rules.bonuses.some(row => row.kind === key))) : {};
   const bonuses = bonusDraft(rules.bonuses, new Set(['gift','bits',...Object.keys(tips)]));
   rules.bonuses = bonuses.visible;
   if (rules.trigger_mode === 'legacy') rules.trigger_mode = 'both';
@@ -54,7 +55,7 @@ export function presetFor(rewards) {
 }
 
 export function visibleTips({rules,tips}) {
-  return Object.keys(tips).filter(kind => tips[kind].token_configured ||
+  return Object.keys(tips).filter(kind => kind === 'streamlabs' || tips[kind].token_configured ||
     rules.bonuses.some(bonus => bonus.kind === kind));
 }
 

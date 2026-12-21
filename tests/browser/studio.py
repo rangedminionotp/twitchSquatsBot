@@ -10,6 +10,7 @@ from playwright.sync_api import sync_playwright
 from squat_capture.cloud import server
 from squat_capture import control_panel
 from squat_capture.cloud.store import Store
+from squat_capture.cloud.donations import Donations, TenantSupport
 from squat_capture.cloud.studio_schema import ASSETS
 from cryptography.fernet import Fernet
 from unittest.mock import Mock
@@ -348,6 +349,68 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     apply()
     assert not db.broadcaster_overlay('11').get('signals')
     print('Channel Points discovery, reconnect, isolated audition, mute, dual SSE playback and removal passed')
+    # Local Streamlabs adapter, no external sockets or live payments.
+    tips = context.new_page()
+    tips.on('pageerror', lambda e: errors.append(str(e)))
+    tips.goto(origin+'/dashboard/settings/donations', wait_until='domcontentloaded')
+    tips.locator('#tip-total').get_by_text('+10 squats').wait_for()
+    tips.locator('.console-topbar').wait_for()
+    tips.evaluate('document.fonts.ready')
+    for width in (1440,1024,390,720,1440):
+        tips.set_viewport_size(dict(width=width,height=960))
+        assert tips.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        if out:
+            tips.screenshot(path=out/f'tips-{width}.png',full_page=True)
+    tips.locator('#tip-value').fill('10.75')
+    assert tips.locator('#tip-total').inner_text()=='+20 squats'
+    click(tips,'Edit rule')
+    tips.locator('[name=per_tip_limit]').fill('18')
+    with tips.expect_response('**/api/donations') as response:
+        click(tips,'Save changes')
+    assert response.value.ok
+    tips.locator('#tip-total').get_by_text('+18 squats').wait_for()
+    assert db.profile('11')['owed']==before
+    # Link a fake credential inside this temporary Store. No donation workers run here.
+    repo=Donations(db)
+    repo.save('11','streamlabs',dict(enabled=False,unit='1',squats=2,currency='USD',token='local',
+                                      channel='',clear_token=False))
+    tips.reload(wait_until='domcontentloaded')
+    tips.once('dialog',lambda d:d.dismiss())
+    click(tips,'Enable tips')
+    assert not repo.public('11')['streamlabs']['enabled']
+    tips.once('dialog',lambda d:d.accept())
+    click(tips,'Enable tips')
+    click(tips,'Pause tips')
+    tips.get_by_text('Tips paused.',exact=True).wait_for()
+    assert not repo.public('11')['streamlabs']['enabled']
+    tips.once('dialog',lambda d:d.accept())
+    click(tips,'Enable tips')
+    tips.get_by_text('Tips enabled.',exact=True).wait_for()
+    assert repo.public('11')['streamlabs']['enabled']
+    tips.goto(origin+'/dashboard/settings/rewards', wait_until='domcontentloaded')
+    tips.locator('#previewKind').select_option('streamlabs')
+    tips.locator('#previewQuantity').fill('10.75')
+    assert tips.locator('#previewTotal').inner_text()=='+18 squats'
+    tips.close()
+    click(nav,'Add event rules')
+    click(nav.locator('.st-add'),'Streamlabs donations')
+    sim.get_by_label('Tip amount').fill('10.75')
+    click(sim,'Run test')
+    video(page,'lift-off')
+    assert '+18' in page.locator('.dream-caption').inner_text()
+    apply()
+    for reader in readers:
+        reader.wait_for_function("()=>document.querySelector('.cloud-debt')")
+    assert db.profile('11')['owed']==before
+    worker=TenantSupport(repo,'11','streamlabs',*repo.read('11','streamlabs'))
+    for attempt in range(2):
+        worker.streamlabs(dict(type='donation',message=[dict(id='one',name='LocalTip',amount='10.75',currency='USD')]))
+    for reader in readers:
+        video(reader,'lift-off')
+        caption=reader.locator('.dream-caption').inner_text()
+        assert all(s in caption for s in ['LocalTip','10.75 USD','+18']),caption
+    assert db.profile('11')['owed']==before+18
+    print('Donations settings, cap, local preview, deduplication and two overlay readers passed')
     assert not errors,errors
     browser.close()
     http.shutdown()

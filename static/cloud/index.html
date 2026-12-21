@@ -361,9 +361,28 @@
 </form>
   </template>
   </section>
-  <section class="account-panel" id="donation-integrations" data-account-panel="donations" aria-label="{{donationsNav}}" hidden>
-<h1>{{donationTitle}}</h1>
-<div id="donations"></div>
+  <section class="account-panel react-console" id="donation-integrations" data-account-panel="donations" aria-label="{{donationsNav}}" hidden>
+    <h1 class="ef-title">{{donationTitle}}</h1>
+    <div class="account-scene ef-card">
+      <canvas class="account-sky" width="1200" height="555" aria-hidden="true"></canvas>
+      <img class="overview-lifter" src="/assets/keyboard-warrior-poster.png" alt="" loading="lazy">
+      <div><h2 class="ef-heading" id="tip-channel"></h2>
+        <p>Turn Streamlabs tips into squats. You decide when to start.</p></div>
+    </div>
+    <div id="donations"></div>
+    <section class="ef-card tip-preview" aria-labelledby="tip-preview-title">
+      <div class="account-row"><h2 class="ef-heading" id="tip-preview-title">Try a tip</h2><span>Local only</span></div>
+      <div class="tip-example">
+        <label><span id="tip-currency">Tip amount</span>
+          <input type="number" id="tip-value" value="5" min="0.01" max="1000000" step="any" required>
+        </label>
+        <output for="tip-value" id="tip-total" class="ef-stat"></output>
+      </div>
+      <p id="tip-breakdown"></p>
+      <p>Uses saved rules and a fresh daily allowance. No payment or change to squats owed.</p>
+      <div class="account-controls"><a href="/dashboard/settings/rewards">Edit bonus rules</a>
+        <a href="/streamlabs">Customize alerts in Overlay Studio</a></div>
+    </section>
   </section>
   <section class="account-panel react-console" id="privacy" data-account-panel="privacy" aria-label="{{privacyNav}}" hidden>
     <h1 class="ef-title">{{privacyNav}}</h1>

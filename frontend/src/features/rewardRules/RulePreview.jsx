@@ -33,7 +33,7 @@ export function RulePreview({draft, names}) {
   const valid = !invalid && quantity >= minimum && quantity <= 1000000 && (tip || Number.isInteger(+quantity));
   const result = valid && rulePreview(kind,+quantity,draft.rules,draft.tips);
   const detail = invalid ? copy.previewInvalid : !valid ? copy.invalidQuantity : result.off ? copy.previewOff :
-    result.limited ? copy.previewLimit : result.bonus ? copy.previewBreakdown(result.base,result.bonus) : '';
+    result.limited ? (tip ? 'Tip limit applied' : copy.previewLimit) : result.bonus ? copy.previewBreakdown(result.base,result.bonus) : '';
   return <aside className="rule-preview ef-card" id="previewCard" aria-label={copy.previewTitle}>
     <div className="preview-heading"><h2 className="ef-heading">{copy.previewTitle}</h2><span>{copy.simulatedEvent}</span></div>
     <div className="preview-body">
