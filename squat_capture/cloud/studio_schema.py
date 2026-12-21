@@ -23,6 +23,8 @@ def media_files(key, item):
     if item['player'] == 'sprite':
         return [key + suffix for suffix in ('.png', '-poster.png', '.mp3')]
     files = [key + '-poster.png'] if item.get('posterOnly') else [key + suffix for suffix in ('.webp', '-poster.webp')]
+    for name in item.get('eventMedia', {}).values():
+        files.extend([name + '-poster.png', name + '.webm'])
     return files + [key + tail + '.webm' for tail in
                     (['-' + variant for variant in item['variants']] if 'variants' in item else [''])]
 

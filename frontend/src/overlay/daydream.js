@@ -1,4 +1,4 @@
-import {assets, grouped, titlesOf, entries} from '../studio/catalog.js';
+import {assets, grouped, titlesOf, entries, mediaName} from '../studio/catalog.js';
 export const daydreamMs = 6000;
 
 // Play each exclusive clip only for its exact gift count, outside the shuffle pool.
@@ -33,7 +33,7 @@ export function alertMedia(clip, theme = {}, embedded = false, localTrial = fals
   if (!Number.isInteger(percent) || percent<=0 || percent>100) return silent;
   const sound = theme.stretcherSound ?? soundDefaults.stretcherSound;
   if (stretcher ? !['mochi','arcade'].includes(sound) : !tier && !Object.hasOwn(subClips,clip) && assets[clip]?.group!=='library') return silent;
-  const file = stretcher ? 'stretcher-'+sound : clip;
+  const file = stretcher ? 'stretcher-'+sound : mediaName(clip,kind);
   return {src:`/assets/${file}.webm`,volume:percent/100};
 }
 

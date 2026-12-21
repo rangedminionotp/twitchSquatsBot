@@ -2,6 +2,7 @@ import {publicRanking} from '../../../static/cloud/api.js';
 import {useCallback, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import {ShareLeaderboard} from './ShareLeaderboard.jsx';
 import {useFilterPopup} from './useFilterPopup.js';
+import {useReportRevision} from './useReportRevision.js';
 import {SupporterAvatar} from './SupporterAvatar.jsx';
 import {RankingCat} from './RankingCat.jsx';
 import {PublicRankingBanner} from './PublicRankingBanner.jsx';
@@ -73,13 +74,14 @@ function PeriodPicker({period, years=[], onChange}) {
   </div>;
 }
 
-export function DashboardLeaderboard({navigate, load, loadHistory, share}) {
+export function DashboardLeaderboard({navigate, load, loadHistory, share, supportRevision}) {
+  const updateKey = useReportRevision(supportRevision);
   function viewActivity(person, dates, metric) {
     navigate('history', {fromLeaderboard:true}, activityQuery({
       viewer:person.viewer, viewerRef:person.viewer_ref, dates, filter:[metric],
     }));
   }
-  return <Leaderboard load={load} loadHistory={loadHistory} share={share}
+  return <Leaderboard load={load} loadHistory={loadHistory} share={share} updateKey={updateKey}
     onBack={history.state?.fromReview ? backToSource : undefined} onViewer={viewActivity}/>;
 }
 
@@ -134,7 +136,7 @@ function RankingRow({person,metric,gain,onView,onDiscover}) {
   </li>;
 }
 
-export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false}) {
+export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false,updateKey}) {
   const [years,setYears] = useState(()=>shared ? [] : history.state?.years);
   const [filters,setFilters] = useState(()=>rankingFilters(location.search));
   const {period,metric,search,offset} = filters;
@@ -175,7 +177,7 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
       if (busy || (shared && document.hidden)) return;
       busy = true;
       try {
-        const data = await (shared ? load(filters,controller.signal,lastRead) : load(filters));
+        const data = await load(filters,controller.signal,lastRead);
         if (controller.signal.aborted) return;
         if (offset && !data.leaders.length) {
           change({offset:0},true);
@@ -221,7 +223,7 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
       clearTimeout(timer);
       document.removeEventListener('visibilitychange',resume);
     };
-  },[load,filters,shared]);
+  },[load,filters,shared,updateKey]);
 
   useLayoutEffect(()=>{
     if (!shared) return;
@@ -295,6 +297,9 @@ export function Leaderboard({load,loadHistory,onViewer,onBack,share,shared=false
         <span aria-live="polite">{page && (page.total===1 ? '1 supporter' : page.total.toLocaleString('en-US')+' supporters')}</span>
       </div>}
       {error==='stale' && <p role="status">Showing the last update. Reconnecting…</p>}
+      {!shared && error && page && <p role="alert">Couldn’t refresh supporters.
+        <button type="button" className="btn btn-text" onClick={()=>change({offset})}>Retry</button>
+      </p>}
       <div className="ranking-head" aria-hidden="true">
         <span>Rank</span><span>Supporter</span><span>{feeders ? 'Squats forgiven' : 'Squats added'}</span>
       </div>

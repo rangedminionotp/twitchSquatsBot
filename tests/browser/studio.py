@@ -521,9 +521,18 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     sim.get_by_label('Tip amount').fill('50')
     sim.get_by_text('50+ · Golden Kitten',exact=True).wait_for()
     click(sim,'Run test')
-    video(page,'golden-kitten')
+    video(page,'golden-kitten-donation')
     assert '+18 squats' in page.locator('.dream-caption').inner_text()
     apply()
+    page.close()
+    history = context.new_page()
+    ranking = context.new_page()
+    history.goto(origin+'/history',wait_until='domcontentloaded')
+    ranking.goto(origin+'/leaderboard',wait_until='domcontentloaded')
+    history.get_by_role('searchbox',name='Find a viewer').fill('Local')
+    ranking.get_by_role('searchbox',name='Search supporters').fill('Local')
+    history.get_by_text('No events found.',exact=True).wait_for()
+    ranking.get_by_text('No matching supporters.',exact=True).wait_for()
     for reader in readers:
         reader.wait_for_function("()=>document.querySelector('.cloud-debt')")
     assert db.profile('11')['owed']==before
@@ -535,12 +544,22 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         caption=reader.locator('.dream-caption').inner_text()
         assert all(s in caption for s in ['LocalTip','10.75 USD','+16']),caption
     assert db.profile('11')['owed']==before+16
+    first = history.locator('.event-row').filter(has_text='LocalTip')
+    first.locator('.event-action').click()
+    ranking.locator('.ranking-entry').filter(has_text='LocalTip').wait_for()
     worker.streamlabs(dict(type='donation',message=[dict(id='two',name='LocalGold',amount='50',currency='USD')]))
     for reader in readers:
-        video(reader,'golden-kitten')
+        video(reader,'golden-kitten-donation')
         caption=reader.locator('.dream-caption').inner_text()
         assert all(s in caption for s in ['LocalGold','50 USD','+18 squats']),caption
     assert db.profile('11')['owed']==before+16+18
+    for tab,selector in [(history,'.event-row'),(ranking,'.ranking-entry')]:
+        row = tab.locator(selector).filter(has_text='LocalGold')
+        row.wait_for()
+        assert '+18' in row.inner_text() and tab.locator(selector).count()==2
+        assert tab.get_by_role('searchbox').input_value()=='Local'
+    assert first.locator('.event-action').get_attribute('aria-expanded')=='true'
+    print('Automatic History and streamer leaderboard updates preserved filters and expanded details')
     print('Donations settings, cap, local preview, deduplication and two overlay readers passed')
     assert not errors,errors
     for tab in context.pages:

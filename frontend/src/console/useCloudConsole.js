@@ -84,8 +84,8 @@ export function useCloudConsole(includeOverlay = false, settings) {
   const csrf = snapshot?.csrf;
   const loadHistory = useCallback(year => request('/api/studio/history', {year}, csrf), [csrf]);
   const loadRecap = useCallback(stream_id => request('/api/studio/recap', {stream_id}, csrf), [csrf]);
-  const loadActivity = useCallback(filters => request('/api/studio/activity', filters, csrf), [csrf]);
-  const loadLeaderboard = useCallback(filters => request('/api/studio/leaderboard', filters, csrf), [csrf]);
+  const loadActivity = useCallback((filters,signal) => request('/api/studio/activity', filters, csrf, {signal}), [csrf]);
+  const loadLeaderboard = useCallback((filters,signal) => request('/api/studio/leaderboard', filters, csrf, {signal}), [csrf]);
   const shareLeaderboard = useCallback(action => request('/api/studio/leaderboard/share', {action}, csrf), [csrf]);
   return {snapshot, error, busy, mutate, refresh, loadHistory, loadRecap, loadActivity, loadLeaderboard, shareLeaderboard, loadRewards: () => request('/api/rewards')};
 }

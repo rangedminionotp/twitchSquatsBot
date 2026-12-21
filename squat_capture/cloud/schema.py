@@ -180,6 +180,7 @@ def install_subscription_reports(db):
         label TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount>0),
         months INTEGER NOT NULL CHECK(months BETWEEN 1 AND 12000),
         UNIQUE(user_id,event_key), UNIQUE(user_id,twitch_id,created))""")
+    db.execute("CREATE INDEX IF NOT EXISTS latest_subscription_credit ON subscription_credits(user_id,id)")
     db.execute("""CREATE TABLE IF NOT EXISTS renewal_observations (
         user_id TEXT NOT NULL REFERENCES subscription_checks(user_id) ON DELETE CASCADE,
         viewer_id TEXT NOT NULL, viewer TEXT NOT NULL, months INTEGER NOT NULL,

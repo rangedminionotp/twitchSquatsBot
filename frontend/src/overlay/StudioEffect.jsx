@@ -1,5 +1,5 @@
 import {useEffect} from 'react';
-import {assets,catalog} from '../studio/catalog.js';
+import {assets,catalog,mediaName} from '../studio/catalog.js';
 import {SetCelebration} from './SetCelebration.jsx';
 import {PeachyDaydream} from './PeachyDaydream.jsx';
 import {alertMedia} from './daydream.js';
@@ -26,8 +26,8 @@ function Clip({event,props,theme,silent,onFinish}) {
   if (assets[clip].player==='sprite') return <div className="cloud-daydream" style={style} role="status">
     <SetCelebration clip={clip} gain={volume/100} onFinish={onFinish}/>{caption}
   </div>;
-  const media=alertMedia(clip,{...theme,subVolume:volume,stretcherVolume:volume});
-  if(assets[clip].posterOnly && !media.src) media.src='/assets/'+clip+'.webm';
+  const media=alertMedia(clip,{...theme,subVolume:volume,stretcherVolume:volume},false,false,event.kind);
+  if(assets[clip].posterOnly && !media.src) media.src='/assets/'+mediaName(clip,event.kind)+'.webm';
   return <PeachyDaydream {...{event,media,style,caption,onFinish}}/>;
 }
 function Message({props}) {

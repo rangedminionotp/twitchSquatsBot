@@ -51,7 +51,7 @@ function Select({field,value,change,options}) {
     {Object.entries(options).map(([id,label])=><option key={id} value={id}>{label}</option>)}
   </select></label>;
 }
-function Multiple({field,value,options,change,clips,audition,single}) {
+function Multiple({field,value,options,change,clips,audition,single,eventKind}) {
   const [expanded,setExpanded]=useState(false);
   function toggle(id) {
     const next=single?[id]:value.includes(id)?value.filter(x=>x!==id):[...value,id];
@@ -64,7 +64,7 @@ function Multiple({field,value,options,change,clips,audition,single}) {
     <div className="st-choices">
       {(clips&&!expanded?value:Object.keys(options)).map(id=><div key={id}>
         <button type="button" aria-pressed={value.includes(id)} onClick={()=>toggle(id)}>
-          {clips&&<img src={posterPath(id)} alt="" loading="lazy" onError={e=>{e.currentTarget.alt='Missing artwork';}}/>}
+          {clips&&<img src={posterPath(id,eventKind)} alt="" loading="lazy" onError={e=>{e.currentTarget.alt='Missing artwork';}}/>}
           <span>{value.includes(id)&&!single ? (value.indexOf(id)+1)+' · ':''}{options[id]}</span>
         </button>
         {clips&&<button type="button" aria-label={'Preview '+options[id]} onClick={()=>audition(id)}><Play size={14}/></button>}
@@ -76,7 +76,7 @@ function Multiple({field,value,options,change,clips,audition,single}) {
 const controls={text:TextInput,range:Slider,toggle:Toggle,color:Color,select:Select,multi:Multiple,
   clipGrid:props=><Multiple {...props} clips/>};
 
-export function Fields({definition,slots,values,patch,audition}) {
+export function Fields({definition,slots,values,patch,audition,eventKind}) {
   const options=sources(slots);
   const [pending,setPending]=useState(null);
   return fieldsFor(definition,values).map(([key,f])=>{
@@ -91,7 +91,7 @@ export function Fields({definition,slots,values,patch,audition}) {
       patch({[key]:value},continuous);
     }
     return <div key={key}>
-      <Widget field={f} value={values[key]} {...{change,audition,single}} options={optionsFor(f,options)}/>
+      <Widget field={f} value={values[key]} {...{change,audition,single,eventKind}} options={optionsFor(f,options)}/>
       {pending===key&&<div className="st-choice" role="group" aria-label="Keep one clip">
         <p>Which clip should stay?</p>
         {values[constraint.items].map(id=><button type="button" key={id} onClick={()=>{

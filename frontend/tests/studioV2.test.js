@@ -3,12 +3,20 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {publicationHistory, publicationPayload, startPublication} from '../src/studio/publication.js';
 import {previewReward} from '../src/studio/previewReward.js';
-import {catalog,limits,availableTriggers,fieldsFor,presets,sources,defaults,assets} from '../src/studio/catalog.js';
+import {catalog,limits,availableTriggers,fieldsFor,presets,sources,defaults,assets,posterPath} from '../src/studio/catalog.js';
 import {addRule,classicLayers,customizeEvent,duplicate,layer,metricUses,migrate,move,portable,preset,tier,without} from '../src/studio/document.js';
 import {validateDocument,importDesign,validateProps} from '../src/studio/validation.js';
 import {createPlayer,match,simulation,signalInbox} from '../src/studio/playback.js';
 import {designHistory,sameDesign,startDesign} from '../src/console/overlayDesign.js';
 import {alertMedia,clipDuration,subscriptionInbox} from '../src/overlay/daydream.js';
+
+test('Golden Kitten uses the crown video and poster only for tips',()=>{
+  for(const kind of ['donation','gift',undefined]) {
+    const base=kind==='donation'?'golden-kitten-donation':'golden-kitten';
+    assert.equal(alertMedia('golden-kitten',{},false,false,kind).src,'/assets/'+base+'.webm');
+    assert.equal(posterPath('golden-kitten',kind),'/assets/'+base+'-poster.png');
+  }
+});
 
 test('the navigator and importer enforce shared slot, rule and tier boundaries',()=>{
   const slots=Array.from({length:limits.slots},(_,i)=>({id:'slot'+i,label:'Test',kind:'metric'}));

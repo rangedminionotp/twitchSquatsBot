@@ -146,7 +146,7 @@ function YearPicker({years,year,onChange}) {
   </div>;
 }
 
-export function Wrapped({login, loadHistory, onLeaderboard, onViewer, onDay}) {
+export function Wrapped({login, loadHistory, onLeaderboard, onViewer, onDay, updateKey}) {
   const [year,setYear] = useState(()=>reviewYear(location.search));
   const scroll = useRef(history.state?.reviewScroll);
   const [years,setYears] = useState([]);
@@ -165,10 +165,11 @@ export function Wrapped({login, loadHistory, onLeaderboard, onViewer, onDay}) {
         return;
       }
       updateQuery('?year='+data.year,{replace:true});
+      setFailed(false);
       setReport(data);
     }).catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };
-  }, [year, loadHistory, retry]);
+  }, [year, loadHistory, retry, updateKey]);
 
   const displayed = year ?? report?.year;
   useLayoutEffect(()=>{

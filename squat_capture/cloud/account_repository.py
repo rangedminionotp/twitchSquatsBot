@@ -211,11 +211,18 @@ class AccountRepository:
             # Read the last finished set and lifetime count in the same snapshot,
             # even if an automatic next set has already replaced it.
             completion = """, (SELECT challenge_seq FROM capture_runs WHERE user_id=users.id
-                               AND status='completed' ORDER BY rowid DESC LIMIT 1) AS last_completed_set""" if include_completion else ''
+                               AND status='completed' ORDER BY rowid DESC LIMIT 1) AS last_completed_set,
+                            (SELECT MAX(seq) FROM activity_ledger WHERE user_id=users.id AND kind='event') AS last_event,
+                            (SELECT MAX(id) FROM subscription_credits WHERE user_id=users.id) AS last_credit""" if include_completion else ''
             row = db.execute('SELECT id,login,owed,lifetime,avatar_url' + completion + ' FROM users WHERE id=?', (uid,)).fetchone()
             if not row:
                 raise ValueError('Unknown user')
-            return dict(row)
+            profile = dict(row)
+            if include_completion:
+                # Zero-value receipts and report-only credits can change reports at the same balance.
+                # Keep database-wide sequence numbers private.
+                profile['support_revision'] = digest(f"{uid}:{profile.pop('last_event')}:{profile.pop('last_credit')}")[:16]
+            return profile
 
     def set_avatar(self, uid, url):
         with self.connection() as db:

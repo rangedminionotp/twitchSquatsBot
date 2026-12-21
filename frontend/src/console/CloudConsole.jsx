@@ -124,9 +124,12 @@ export function CloudConsole() {
     </Activity>
     <Suspense fallback={<p role="status">{copy.loadingStatus}</p>}>
     {inHistory && <HistoryPage key={accountId+':'+entry} login={snapshot.user.login} avatar={snapshot.user.avatar_url}
+      activityRevision={[snapshot.user.support_revision,snapshot.user.owed,snapshot.user.lifetime,
+        snapshot.challenge?.id,snapshot.challenge?.status,snapshot.challenge?.target,snapshot.daily_reps?.timezone].join(':')}
       page={page} navigate={navigate} renewalAccess={{csrf:snapshot.csrf,authorized:snapshot.badges_authorized}}
       loadActivity={loadActivity} loadHistory={loadHistory} loadRecap={loadRecap} stream={snapshot.stream}/>}
     {page === leaderboardSection && <DashboardLeaderboard key={accountId+':'+entry} navigate={navigate}
+      supportRevision={[snapshot.user.support_revision,snapshot.daily_reps?.timezone].join(':')}
       load={loadLeaderboard} loadHistory={loadHistory} share={shareLeaderboard}/>}
     {page === 'integrations' && <StreamlabsSetup loadRewards={loadRewards} key={accountId} snapshot={snapshot} busy={busy} mutate={mutate} error={error}/>}
     </Suspense>

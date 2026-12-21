@@ -29,7 +29,9 @@ export {assets,metrics,themes,presets,seeds,limits};
 export const entries = (obj,fn)=>Object.fromEntries(Object.entries(obj).map(([k,v])=>[k,fn(v,k)]));
 export const grouped = group=>Object.fromEntries(Object.entries(assets).filter(([,a])=>a.group===group));
 export const titlesOf = obj=>entries(obj,x=>x.title);
-export const posterPath = id=>'/assets/'+id+'-poster.'+(assets[id].player==='sprite'||assets[id].posterOnly?'png':'webp');
+// Keep the saved clip ID stable when an event has its own artwork.
+export const mediaName = (id,kind)=>assets[id]?.eventMedia?.[kind] ?? id;
+export const posterPath = (id,kind)=>'/assets/'+mediaName(id,kind)+'-poster.'+(assets[id].player==='sprite'||assets[id].posterOnly?'png':'webp');
 export function sources(slots) {
   return {animations:titlesOf(assets),metrics:{...entries(metrics,v=>v[0]),
     ...Object.fromEntries(slots.filter(s=>s.kind==='metric').map(s=>[s.id,s.label]))}};

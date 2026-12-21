@@ -6,6 +6,7 @@ import {useFilterPopup} from './useFilterPopup.js';
 import {activityDayLabel, activityZoneLabel, channelDayFormatter, dateLabel} from './activityCalendar.js';
 import {signedCount} from './wrappedReport.js';
 import {Wrapped} from './Wrapped.jsx';
+import {useReportRevision} from './useReportRevision.js';
 import {leaderboardSection, wrappedSection, recapSection} from '../navigation.js';
 import {StreamRecap} from './StreamRecap.jsx';
 import {activityFilters, activityQuery, rankingQuery} from './historyQuery.js';
@@ -188,7 +189,7 @@ function EventList({entries, timezone, onViewer, avatar, workout, setsOnly, onTo
   </div>;
 }
 
-function ActivityFeed({load,avatar,renewalAccess}) {
+function ActivityFeed({load,avatar,renewalAccess,updateKey}) {
   const [selection,setSelection] = useState(()=>activityFilters(location.search,eventOptions));
   const {viewer,viewerRef,dates,filter,offset} = selection;
   const search = useRef(null);
@@ -200,16 +201,14 @@ function ActivityFeed({load,avatar,renewalAccess}) {
   const [timezone,setTimezone] = useState();
   const filters = useMemo(()=>({viewer:viewerRef ? '' : viewer, viewer_ref:viewerRef,
     filter_by:filter.length>1 ? filter : filter[0] || 'all'}),[viewer,viewerRef,filter]);
-  const loadDays = useCallback(year=>load({...filters,month:'',before:null,calendar_year:year}),[load,filters]);
+  const loadDays = useCallback(year=>load({...filters,month:'',before:null,calendar_year:year}),[load,filters,updateKey]);
   useEffect(() => {
-    let current = true;
-    setPending(true);
+    const controller = new AbortController();
     setError(false);
-    setPage(null);
     const timer = setTimeout(async () => {
       try {
-        const data = await load({...dates,...filters,before:null,offset});
-        if (!current) return;
+        const data = await load({...dates,...filters,before:null,offset},controller.signal);
+        if (controller.signal.aborted) return;
         if (offset && !data.entries.length) {
           const first = {...selection,offset:0};
           updateQuery(activityQuery(first),{replace:true});
@@ -219,15 +218,15 @@ function ActivityFeed({load,avatar,renewalAccess}) {
         setTimezone(data.timezone);
         setPage(data);
       } catch {
-        if (current) setError(true);
+        if (!controller.signal.aborted) setError(true);
       } finally {
-        if (current) setPending(false);
+        if (!controller.signal.aborted) setPending(false);
       }
     }, filters.viewer && !offset ? 250 : 0);
-    return () => {current = false; clearTimeout(timer);};
-  }, [load, selection, dates, filters, offset, revision]);
+    return () => {controller.abort(); clearTimeout(timer);};
+  }, [load, selection, dates, filters, offset, revision, updateKey]);
 
-  function restart() { setRevision(value=>value+1); }
+  function restart() { setPending(true); setRevision(value=>value+1); }
   function change(patch,typing=false) {
     const next = {...selection,offset:0,...patch};
     updateQuery(activityQuery(next),{typing});
@@ -280,7 +279,8 @@ const tabs = {
 };
 const tabIds = Object.keys(tabs);
 
-export function HistoryPage({page,navigate,login,avatar,loadHistory,loadActivity,loadRecap,stream,renewalAccess}) {
+export function HistoryPage({page,navigate,login,avatar,loadHistory,loadActivity,loadRecap,stream,renewalAccess,activityRevision}) {
+  const updateKey = useReportRevision(activityRevision);
   const tab = tabIds.find(key=>tabs[key].section===page) ?? 'activity';
   function rememberReview() {
     history.replaceState({...history.state,reviewScroll:window.scrollY},'');
@@ -321,13 +321,13 @@ export function HistoryPage({page,navigate,login,avatar,loadHistory,loadActivity
     </div>
     </header>
     <section className="activity-history" id="panel-activity" role="tabpanel" aria-labelledby="tab-activity" hidden={tab!=='activity'}>
-      {tab==='activity' && <ActivityFeed load={loadActivity} avatar={avatar} renewalAccess={renewalAccess}/>}
+      {tab==='activity' && <ActivityFeed load={loadActivity} avatar={avatar} renewalAccess={renewalAccess} updateKey={updateKey}/>}
     </section>
     <section id="panel-recap" role="tabpanel" aria-labelledby="tab-recap" hidden={tab!=='recap'}>
       {tab==='recap' && <StreamRecap login={login} load={loadRecap} stream={stream}/>}
     </section>
     <section id="panel-year" role="tabpanel" aria-labelledby="tab-year" hidden={tab!=='year'}>
-      {tab==='year' && <Wrapped login={login} loadHistory={loadHistory} onLeaderboard={onLeaderboard}
+      {tab==='year' && <Wrapped login={login} loadHistory={loadHistory} onLeaderboard={onLeaderboard} updateKey={updateKey}
         onViewer={(viewer,dates,metric)=>viewActivity(dates,viewer,metric)} onDay={day=>viewActivity({day})}/>}
     </section>
   </main>;

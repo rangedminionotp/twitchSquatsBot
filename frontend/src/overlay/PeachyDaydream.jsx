@@ -80,7 +80,7 @@ export function PeachyDaydream({event,onFinish,media,caption,style}) {
   },[ready,onFinish,video,duration]);
   return <div className="cloud-daydream" style={style} role="status">
     {video ? <SoundClip src={video} duration={duration} volume={source===media.src ? media.volume : 0} onFinish={onFinish} onFallback={fallback}/> :
-      <img alt="" src={assets[event.clip]?.posterOnly ? posterPath(event.clip) : still ? mascot.lift.cheer : mascot.subscription(event.clip)}
+    <img alt="" src={assets[event.clip]?.posterOnly ? posterPath(event.clip,event.kind) : still ? mascot.lift.cheer : mascot.subscription(event.clip)}
       onLoad={()=>setReady(true)} onError={()=>still ? onFinish() : setStill(true)}/>}
     {caption ?? <div className="dream-caption">
       <bdi>{event.viewer || copy.someone}</bdi>

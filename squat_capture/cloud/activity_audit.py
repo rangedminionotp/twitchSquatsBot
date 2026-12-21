@@ -16,6 +16,7 @@ def install(db):
     )""")
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS activity_opening ON activity_ledger(user_id) WHERE kind='opening'")
     db.execute("CREATE INDEX IF NOT EXISTS activity_changes ON activity_ledger(user_id,kind,created)")
+    db.execute("CREATE INDEX IF NOT EXISTS activity_latest_event ON activity_ledger(user_id,seq) WHERE kind='event'")
     opening(db)
 
 

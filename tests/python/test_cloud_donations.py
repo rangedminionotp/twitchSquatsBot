@@ -28,6 +28,20 @@ class DonationTests(unittest.TestCase):
         self.repo.save('11','streamlabs',self.config)
         self.revision,_=self.repo.read('11','streamlabs')
 
+    def test_console_support_revision_tracks_new_receipts_even_at_zero_without_cross_account_updates(self):
+        def revision(uid):
+            return self.store.profile(uid, include_completion=True)['support_revision']
+        before, other = revision('11'), revision('22')
+        self.repo.receive('11','streamlabs',self.revision,'tiny','0.50','USD')
+        after = revision('11')
+        self.assertNotEqual(before, after)
+        self.assertEqual(self.store.profile('11')['owed'],0)
+        self.repo.receive('11','streamlabs',self.revision,'tiny','0.50','USD')
+        self.store.set_owed('11',10)
+        self.assertEqual(after,revision('11'))
+        self.assertEqual(other,revision('22'))
+        self.assertNotIn('support_revision',self.store.profile('11'))
+
     def test_encrypted_write_only_and_token_preserved(self):
         self.assertNotIn(b'TEST-DONATION-TOKEN',self.revision)
         self.assertNotIn('token',self.repo.public('11')['streamlabs'])

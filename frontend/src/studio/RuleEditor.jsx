@@ -119,7 +119,7 @@ export function RuleEditor({theme,change,rule,selected,select,test,remove,loadRe
         {Object.entries(catalog.actions).map(([id,d])=><option key={id} value={id}>{d.title}</option>)}
       </select>
     </label>
-    <Fields key={a.id} definition={catalog.actions[a.type]} slots={doc.slots} values={a.props}
+    <Fields key={a.id} definition={catalog.actions[a.type]} slots={doc.slots} values={a.props} eventKind={rule.trigger.type}
       patch={(values,c)=>patchAction({...a,props:{...a.props,...values}},c)}
       audition={id=>test(rule,selected.min,{...a,props:{...a.props,picks:[id],mode:'single'}})}/>
     {!theme.alertSounds&&<p className="ef-caption">Alert sounds are muted in Appearance.</p>}
