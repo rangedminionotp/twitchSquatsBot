@@ -535,12 +535,15 @@ button.ranking-entry:hover .ranking-person,.ranking-entry b { color:var(--accent
   .board-head { display:none; }
   .board-event { grid-template-columns:44px minmax(0,1fr) auto; gap:4px 0; padding:12px 14px; }
   .board-event .wrapped-avatar { grid-column:1; grid-row:1/3; }
-  .board-viewer { grid-column:2; grid-row:1; gap:6px; }
-  .board-event strong { grid-column:3; grid-row:1; font-size:1rem; }
+  .board-viewer { grid-column:2; grid-row:1; flex-wrap:wrap; gap:4px 6px; padding-right:4px; }
+  .board-viewer b { max-width:100%; white-space:normal; overflow-wrap:anywhere; overflow:visible; text-overflow:clip; }
+  .board-event strong { grid-column:3; grid-row:1; align-self:start; font-size:1rem; }
   .board-event time { grid-column:3; grid-row:2; font:var(--caption-font); text-align:right; }
   .board-event time small { display:inline; font-size:inherit; }
   .board-action { grid-column:2; grid-row:2; font:var(--caption-font); gap:6px; color:var(--muted); }
   .board-action .history-icon { width:15px; height:15px; }
+  .board-feed .history-pagination nav { max-width:100%; flex-wrap:wrap; gap:4px; }
+  .board-feed .history-pagination button { min-width:44px; }
   .banner-heading:has(.ranking-share) { align-items:flex-start; flex-direction:column; gap:4px; margin-bottom:8px; }
   .banner-heading:has(.ranking-share) h1 { font-size:1.75rem; }
   .banner-heading .ranking-share.btn { font-size:.8125rem; padding:6px 10px; min-height:44px; }
