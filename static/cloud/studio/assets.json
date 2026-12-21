@@ -12,5 +12,6 @@
   "set-hearts": {"title":"Love Burst","group":"set","ms":2600,"player":"sprite"},
   "set-naptime": {"title":"Power Nap","group":"set","ms":2600,"player":"sprite"},
   "choco-rush": {"title":"Choco Rush","group":"library","ms":9608,"player":"video","posterOnly":true},
+  "keyboard-warrior": {"title":"Keyboard Warrior","group":"library","ms":6000,"player":"video","posterOnly":true,"category":"Reactions","tags":["typing","computer","glasses","chat"],"hasAudio":true,"transparent":true},
   "golden-kitten": {"title":"Golden Kitten","group":"library","ms":7608,"player":"video","posterOnly":true}
 }

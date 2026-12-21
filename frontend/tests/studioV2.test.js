@@ -5,7 +5,7 @@ import {addRule,classicLayers,customizeEvent,duplicate,layer,metricUses,migrate,
 import {validateDocument,importDesign,validateProps} from '../src/studio/validation.js';
 import {createPlayer,match,simulation,signalInbox} from '../src/studio/playback.js';
 import {designHistory,sameDesign,startDesign} from '../src/console/overlayDesign.js';
-import {subscriptionInbox} from '../src/overlay/daydream.js';
+import {alertMedia,clipDuration,subscriptionInbox} from '../src/overlay/daydream.js';
 
 test('all official templates survive untrusted import and remain independent',()=>{
   for(const key of Object.keys(presets)) {
@@ -16,7 +16,33 @@ test('all official templates survive untrusted import and remain independent',()
     assert.deepEqual(importDesign(json),{...theme,bindings:{}});
     assert.notEqual(preset(key).template.id,theme.template.id);
   }
-  assert.equal(Object.keys(assets).length>=14,true);
+  assert.equal(assets['keyboard-warrior'].title,'Keyboard Warrior');
+  assert.equal(clipDuration('keyboard-warrior'),6000);
+});
+test('a registry-only clip can be bound, auditioned and deduplicated on independent points readers',()=>{
+  const id='test-registered-clip';
+  assets[id]={title:'Test registered clip',group:'library',ms:4400,player:'video',posterOnly:true};
+  try {
+    assert.equal(sources([]).animations[id],assets[id].title);
+    assert.deepEqual(alertMedia(id,{subVolume:65}),{src:'/assets/'+id+'.webm',volume:0.65});
+    const doc=addRule(preset('blank').template,'points');
+    const rule=doc.rules[0];
+    rule.tiers=[tier(1,[id,'keyboard-warrior'],0)];
+    rule.tiers[0].action.props.mode='order';
+    const saved=validateDocument(doc);
+    const play=createPlayer(),preview=createPlayer(),inbox=signalInbox();
+    const signal={kind:'points',slotId:rule.trigger.slotId,id:'first',quantity:1,added:0};
+    const event={signals:[signal]};
+    assert.equal(preview(saved,simulation(rule,1)).clip,id);
+    assert.equal(inbox(event,saved,play)[0].clip,id);
+    assert.deepEqual(inbox({},saved,play),[]);
+    assert.deepEqual(inbox(event,saved,play),[]);
+    assert.equal(signalInbox()(event,saved,createPlayer())[0].clip,id);
+    signal.id='second';
+    const [next]=inbox(event,saved,play);
+    assert.equal(next.clip,'keyboard-warrior');
+    assert.equal(next.effect.props.volume,0);
+  } finally {delete assets[id];}
 });
 test('classic documents are idempotent including mute, exact exceptions and false switches',()=>{
   const original={palette:'mint',font:'mono',mascot:false,subAnimations:[],giftAnimations:['stretcher'],

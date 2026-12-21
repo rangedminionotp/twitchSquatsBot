@@ -182,8 +182,8 @@ class OverlayRepository:
                 if doc:
                     active = live_bindings(theme, bindings)
                     if active:
-                        for item in db.execute('SELECT s.event_key,s.slot,r.amount FROM studio_redemptions s '
-                                               'JOIN event_receipts r USING(user_id,event_key) '
+                        for item in db.execute('SELECT s.event_key,s.slot,COALESCE(r.amount,0) AS amount '
+                                               'FROM studio_redemptions s LEFT JOIN event_receipts r USING(user_id,event_key) '
                                                'WHERE s.user_id=? AND s.revision=? AND s.created>? ORDER BY s.created',
                                                (row['id'], revision, cutoff)):
                             if item['slot'] in active:

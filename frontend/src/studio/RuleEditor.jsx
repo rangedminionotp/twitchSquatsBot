@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {Trash2,Play,Plus} from 'lucide-react';
+import {Trash2,Play,Plus,RefreshCw} from 'lucide-react';
 import {Fields,TextField} from './Fields.jsx';
 import {catalog} from './catalog.js';
 import {sorted,update,without,tier,action,ruleName} from './document.js';
@@ -7,20 +7,37 @@ import {sorted,update,without,tier,action,ruleName} from './document.js';
 function RewardLink({slot,doc,bindings,change,loadRewards}) {
   const [choices,setChoices]=useState();
   const [error,setError]=useState('');
-  const [busy,setBusy]=useState(false);
+  const [busy,setBusy]=useState(true);
+  const [attempt,retry]=useState(0);
   useEffect(()=>{
     let current=true;
     setBusy(true);
+    setError('');
+    setChoices(undefined);
     loadRewards().then(response=>{if(current)setChoices(response.rewards);})
-      .catch(e=>{if(current)setError(e.message);}).finally(()=>{if(current)setBusy(false);});
+      .catch(e=>{if(current)setError(e.code ? e.message : 'Could not load Twitch rewards. Try again.');}).finally(()=>{if(current)setBusy(false);});
     return ()=>{current=false;};
-  },[slot.id]); // The request belongs to this slot, not each console refresh.
+  },[slot.id,attempt]); // The request belongs to this slot, not each console refresh.
   const selected=bindings[slot.id]??'';
-  const found=choices?.find(r=>r.id===selected && r.enabled);
+  const available=choices?.filter(r=>r.enabled)??[];
+  const found=available.some(r=>r.id===selected);
+  const status=busy ? 'Checking Twitch…'
+    : error ? (selected?'Disconnected. ':'')+error
+    : selected&&!found ? 'Disconnected. Choose an available reward or clear the link. Your animation settings are kept.'
+    : !available.length ? 'No enabled rewards. Create or enable a reward on Twitch, then refresh.'
+    : found ? 'Linked. Squat changes are controlled separately in Reward rules.'
+    : 'Local preview only. Select a reward to play this rule on redemption.';
   return <>
     <TextField label="Event name" value={slot.label} required onChange={label=>change({template:{...doc,slots:update(doc.slots,slot.id,{label})}})}/>
-    <label className="st-field">Twitch reward
-      <select className="control" value={selected} onChange={e=>{
+    <div className="st-field">
+      <div className="st-inline">
+        <label htmlFor={'reward-'+slot.id}>Twitch reward</label>
+        <button type="button" disabled={busy} onClick={()=>retry(n=>n+1)} aria-label="Refresh Twitch rewards">
+          <RefreshCw size={14}/>Refresh
+        </button>
+      </div>
+      <select className="control" id={'reward-'+slot.id} aria-describedby={'connection-'+slot.id}
+        disabled={busy||(!selected&&!available.length)} value={selected} onChange={e=>{
         const next={...bindings};
         if(e.target.value) next[slot.id]=e.target.value;
         else delete next[slot.id];
@@ -28,14 +45,13 @@ function RewardLink({slot,doc,bindings,change,loadRewards}) {
       }}>
         <option value="">Not connected</option>
         {selected&&!found&&<option disabled value={selected}>Saved reward</option>}
-        {choices?.filter(r=>r.enabled).map(r=><option key={r.id} value={r.id}
+        {available.map(r=><option key={r.id} value={r.id}
           disabled={selected!==r.id&&Object.values(bindings).includes(r.id)}>
-          {r.title} · {r.cost} pts{choices.filter(x=>x.title===r.title).length>1?' · '+r.id.slice(-6):''}
+          {r.title} · {r.cost} pts{available.filter(x=>x.title===r.title).length>1?' · '+r.id:''}
         </option>)}
       </select>
-    </label>
-    <p className="ef-caption">{busy?'Checking Twitch…':found?'Connected · Uses the original reward rules.':
-      'Needs connection · Local preview available.'} {error}</p>
+      <span className="ef-caption" role="status" id={'connection-'+slot.id}>{status}</span>
+    </div>
   </>;
 }
 export function TierEditor({rule,selected,select,patch}) {

@@ -1,6 +1,5 @@
 """Translate accepted events into immutable activity details."""
 from squat_capture.cloud import activity_audit
-from squat_capture.cloud.studio_publication import record_redemption
 from squat_capture.cloud.activity_labels import LABELS
 from squat_capture.cloud.bonus_rules import bonus_amount
 from squat_capture.cloud.debt_rules import active_rates, paid_support_enabled
@@ -66,7 +65,6 @@ def record_twitch(db, uid, notice, rules=None, change=None, reason=None, *, pair
     twitch_id = notice.support_viewer_id
     viewer = 'Anonymous' if notice.anonymous else notice.support_viewer
     if event.kind == 'reward':
-        record_redemption(db, uid, notice.key, event.reward_id)
         twitch_id = notice.viewer_id
         viewer = notice.support_viewer
         title = notice.reward_title

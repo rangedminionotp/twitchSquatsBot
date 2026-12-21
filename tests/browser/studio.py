@@ -10,6 +10,7 @@ from playwright.sync_api import sync_playwright
 from squat_capture.cloud import server
 from squat_capture import control_panel
 from squat_capture.cloud.store import Store
+from squat_capture.cloud.studio_schema import ASSETS
 from cryptography.fernet import Fernet
 from unittest.mock import Mock
 out=Path(tmp_out) if (tmp_out:=os.environ.get('STUDIO_SHOTS')) else None
@@ -111,7 +112,11 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     click(edit,'Add')
     click(edit,'Choose clips')
     clips=edit.locator('.st-choices button[aria-label^="Preview "]')
-    assert clips.count()==14
+    assert clips.count()==len(ASSETS)
+    poster=edit.get_by_role('button', name='Keyboard Warrior',exact=True).locator('img')
+    poster.scroll_into_view_if_needed()
+    poster.evaluate('el=>el.decode()')
+    assert poster.evaluate('el=>el.naturalWidth>0 && el.naturalWidth/el.naturalHeight===1.5')
     for b in clips.all():
         count=page.evaluate('sounds.length')
         b.click()
@@ -120,7 +125,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         else:
             page.wait_for_function("""()=>[...document.querySelectorAll('.cloud-daydream video')].some(v=>v.currentTime>0 && v.webkitAudioDecodedByteCount>0)""")
     assert len({entry[0] for entry in page.evaluate("sounds")})==4
-    print('14 individual auditions including 4 sprite sounds passed')
+    print(len(ASSETS),'individual auditions including 4 sprite sounds passed')
     click(edit,'Choco Rush')
     click(edit,'Done')
     click(edit,'Edit tier')
@@ -164,7 +169,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     page.set_viewport_size(dict(width=1440,height=1080))
     edit.get_by_label('Event name').fill('Coffee break')
-    edit.get_by_label('Twitch reward').select_option('beans-b')
+    edit.get_by_label('Twitch reward',exact=True).select_option('beans-b')
     edit.get_by_role('combobox',name='Action').select_option('message')
     edit.get_by_label('Text',exact=True).fill('Coffee time!')
     click(edit,'Preview rule')
@@ -268,8 +273,81 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     click(edit,'25+')
     assert edit.get_by_label('Opacity',exact=True).input_value()=='0'
     nav.get_by_text('Coffee break',exact=True).click()
-    assert edit.get_by_label('Twitch reward').input_value()==''
+    assert edit.get_by_label('Twitch reward',exact=True).input_value()==''
     assert db.profile('11')['owed']==before
+    reward=edit.get_by_role('combobox',name='Twitch reward',exact=True)
+    refresh=edit.get_by_role('button',name='Refresh Twitch rewards')
+    def reload_rewards(rows):
+        api.rewards.return_value=rows
+        with page.expect_response('**/api/rewards'):
+            refresh.click()
+        refresh.wait_for()
+        edit.get_by_text('Checking Twitch…').wait_for(state='hidden')
+
+    inventory=api.rewards.return_value
+    reload_rewards([])
+    edit.get_by_text('No enabled rewards.',exact=False).wait_for()
+    assert reward.is_disabled()
+    reload_rewards(inventory)
+    assert reward.input_value()==''
+    assert len(set(reward.locator('option').all_text_contents()))==3
+    reward.select_option('beans-a')
+    edit.get_by_role('combobox',name='Action').select_option('clip')
+    click(edit,'Choose clips')
+    click(edit,'Keyboard Warrior')
+    click(edit,'Done')
+    volume=edit.get_by_role('slider',name='Volume')
+    volume.fill('65')
+    for w in [1440,1024,390,720,1440]:
+        page.set_viewport_size(dict(width=w,height=900))
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    for reader in readers:
+        reader.locator('.cloud-daydream').wait_for(state='detached',timeout=16000)
+        reader.evaluate("""window.plays=0;document.addEventListener('playing',e=>{
+          if(e.target.tagName==='VIDEO' && e.target.src.endsWith('keyboard-warrior.webm')) plays++;
+        },true)""")
+    writes.clear()
+    click(edit,'Preview rule')
+    video(page,'keyboard-warrior')
+    assert page.locator('.cloud-daydream video').evaluate('v=>v.volume===0.65 && !v.muted')
+    assert not writes and not any(r.evaluate('plays') for r in readers)
+    volume.fill('0')
+    apply()
+    api.rewards.return_value=[dict(inventory[0],title='Changed title'),inventory[1]]
+    page.reload(wait_until='domcontentloaded')
+    nav.get_by_text('Coffee break',exact=True).click()
+    edit.get_by_text('Linked.',exact=False).wait_for()
+    assert reward.input_value()=='beans-a' and 'Changed title' in reward.inner_text()
+    assert volume.input_value()=='0'
+    click(edit,'Preview rule')
+    video(page,'keyboard-warrior')
+    assert page.locator('.cloud-daydream video').evaluate('v=>v.volume===0 && v.muted')
+    reload_rewards([inventory[1]])
+    edit.get_by_text('Disconnected.',exact=False).wait_for()
+    assert reward.input_value()=='beans-a'
+    page.route('**/api/rewards',lambda r:r.fulfill(status=403,json={'code':'authorize','error':'Authorize Twitch to load your channel rewards.'}))
+    refresh.click()
+    edit.get_by_text('Authorize Twitch',exact=False).wait_for()
+    page.unroute('**/api/rewards')
+    reload_rewards([inventory[1]])
+    reward.select_option('beans-b')
+    volume.fill('65')
+    apply()
+    assert not any(r.evaluate('plays') for r in readers)
+    notice=dict(id='reaction',broadcaster_user_id='11',reward={'id':'beans-b'})
+    for transport in ['one','retry']:
+        assert db.receive_event('11','channel.channel_points_custom_reward_redemption.add',transport,notice)==(transport=='one')
+    for reader in readers:
+        video(reader,'keyboard-warrior')
+        assert reader.locator('.cloud-daydream video').evaluate('v=>v.volume===0.65')
+    for reader in readers:
+        reader.locator('.cloud-daydream').wait_for(state='detached',timeout=11000)
+        assert reader.evaluate('plays')==1
+    assert db.profile('11')['owed']==before
+    click(edit,'Remove rule')
+    apply()
+    assert not db.broadcaster_overlay('11').get('signals')
+    print('Channel Points discovery, reconnect, isolated audition, mute, dual SSE playback and removal passed')
     assert not errors,errors
     browser.close()
     http.shutdown()

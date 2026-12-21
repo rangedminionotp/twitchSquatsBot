@@ -7,6 +7,7 @@ from squat_capture.cloud.debt_rules import DebtChange, advance_batch, batch_kind
 from squat_capture.cloud.events import debt_notification
 from squat_capture.cloud.rep_rules import local_day_bounds
 from squat_capture.cloud.reward_repository import read_rules
+from squat_capture.cloud.studio_publication import reaction_received, record_redemption
 from squat_capture.cloud.subscription_rules import SUBSCRIPTION_PAIR_WINDOW_SECONDS, counterpart_kind
 from squat_capture.squat_rates import MAX_OWED
 
@@ -75,16 +76,25 @@ class EventRepository:
             auth = db.execute('SELECT state FROM auth_health WHERE user_id=?',(uid,)).fetchone()
             if auth and auth['state'] == 'reconnect_required':
                 raise ValueError('Broadcaster authorization revoked')
-            if notification.event.kind == 'reward':
-                kind = self.interactions.bound_kind(db, uid, notification.event.reward_id)
-                if kind:
-                    added = self.insert_event_receipt(db, uid, notification.key, notification.receipt_kind, 0, time.time())
-                    if added:
-                        self.interactions.enqueue(db, uid, kind, notification.queue_viewer)
-                        record_twitch(db, uid, notification, reason='Queued as a separate challenge')
-                    return added
             rules = read_rules(db, uid)
             change = event_change(notification.event, rules, user['owed'])
+            if notification.event.kind == 'reward':
+                key = notification.key
+                if reaction_received(db, uid, key) or db.execute(
+                        'SELECT 1 FROM event_receipts WHERE user_id=? AND event_key=?', (uid, key)).fetchone():
+                    return False
+                reward = notification.event.reward_id
+                kind = self.interactions.bound_kind(db, uid, reward)
+                # Classify before daily caps and batching. A zero settlement can still be an exercise.
+                presentation_only = not kind and change == DebtChange()
+                routed = record_redemption(db, uid, key, reward, presentation_only=presentation_only)
+                if routed and presentation_only:
+                    return True
+                if kind:
+                    self.insert_event_receipt(db, uid, key, notification.receipt_kind, 0, time.time())
+                    self.interactions.enqueue(db, uid, kind, notification.queue_viewer)
+                    record_twitch(db, uid, notification, reason='Queued as a separate challenge')
+                    return True
             reason = None
             now = time.time()
             budgeted = change.fries or change.points_order or change.queue_target > 0

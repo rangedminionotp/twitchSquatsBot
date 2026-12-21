@@ -7,6 +7,10 @@ from unittest.mock import patch
 
 from cryptography.fernet import Fernet
 
+from squat_capture.cloud.activity import ActivityHistory
+from squat_capture.cloud.activity_queries import ActivityQueries
+from squat_capture.cloud.leaderboard import leaderboard
+from squat_capture.cloud.leaderboard_repository import LeaderboardRepository
 from squat_capture.cloud.events import CHEER, GIFT, REDEMPTION
 from squat_capture.cloud.overlay_design import DEFAULT_THEME
 from squat_capture.cloud.overlay_studio import OverlayStudio, ProAccess
@@ -67,6 +71,79 @@ class StudioTests(unittest.TestCase):
         self.assertNotIn('signals', self.store.broadcaster_overlay('2'))
         self.assertEqual(self.studio.public('1')['bindings'],values)
         self.assertEqual(self.studio.public('2')['bindings'],{})
+
+    def redeem(self, key, reward='1-coffee', uid='1', message='notice'):
+        return self.store.receive_event(uid, REDEMPTION, message, dict(
+            id=key, broadcaster_user_id=uid, user_id='727', user_name='Viewer',
+            redeemed_at='2026-05-12T12:00:00Z', reward={'id':reward, 'title':'Renamed'}))
+
+    def exercise_state(self):
+        history = ActivityHistory(ActivityQueries(self.store.connection)).page('1', '', '', 'all', None)
+        boards = LeaderboardRepository(self.store.connection)
+        snapshot = self.store.overlay(self.url, True, True)
+        snapshot.pop('signals', None)
+        return (history, snapshot, self.store.queue('1'),
+                [leaderboard(boards, '1', metric, 'all', '', 0) for metric in ('added', 'forgiven')])
+
+    def test_reaction_only_stays_out_of_exercise_and_survives_redelivery(self):
+        theme = template()
+        theme['template']['rules'][0]['tiers'][0]['action']['props']['picks'] = ['keyboard-warrior']
+        self.publisher.apply('1', theme, {'a':'1-coffee'}, self.rev)
+        before = self.exercise_state()
+        self.assertTrue(self.redeem('one'))
+        self.assertEqual(self.exercise_state(), before)
+        self.assertEqual(self.store.overlay(self.url, True, True)['signals'][0]['added'], 0)
+        self.assertFalse(self.redeem('one', message='other-envelope'))
+        self.assertEqual(len(self.store.overlay(self.url, True, True)['signals']), 1)
+        self.assertTrue(self.redeem('one', uid='2', reward='2-coffee'))
+        self.assertNotIn('signals', self.store.broadcaster_overlay('2'))
+        self.assertEqual(self.exercise_state(), before)
+        self.store.save_rules('1', dict(self.store.rules('1'), trigger_mode='both',
+                                       reward_id='1-coffee', reward_reps=4, reward_enabled=True))
+        with self.store.connection() as db:
+            db.execute('DELETE FROM studio_redemptions')
+        self.assertFalse(self.redeem('one'))
+        self.assertEqual(self.exercise_state(), before)
+        self.assertNotIn('signals', self.store.overlay(self.url, True, True))
+
+    def test_combined_and_squat_only_use_actual_settlement(self):
+        self.store.save_rules('1', dict(self.store.rules('1'), trigger_mode='both', reward_id='1-coffee',
+            reward_enabled=True, reward_reps=5, reward_unit=2, reward_daily_limit=2))
+        self.assertTrue(self.redeem('first'))
+        self.assertNotIn('signals', self.store.overlay(self.url, True, True))
+        self.publisher.apply('1', template(), {'a':'1-coffee'}, self.rev)
+        self.assertFalse(self.redeem('first'))
+        self.assertTrue(self.redeem('second'))
+        self.assertFalse(self.redeem('second', message='retry'))
+        self.assertTrue(self.redeem('limited'))
+        view = self.store.overlay(self.url, True, True)
+        self.assertEqual([s['added'] for s in view['signals']], [5, 0])
+        self.assertEqual(view['owed'], 5)
+        self.assertEqual(self.exercise_state()[0]['total'], 3)
+        self.assertTrue(self.exercise_state()[0]['audit']['matches'])
+
+    def test_reward_inventory_and_disabled_rule(self):
+        inventory = [dict(id='a1', title='Same', enabled=True), dict(id='b2', title='Same', enabled=True)]
+        publisher = Publications(self.studio, lambda uid: inventory)
+        theme = template()
+        theme['template']['rules'][0]['enabled'] = False
+        bindings = {'a':'b2'}
+        rev = publisher.apply('1', theme, bindings, self.rev)['revision']
+        self.assertFalse(has_points(self.store, '1'))
+        self.assertTrue(self.redeem('off', reward='b2'))
+        self.assertNotIn('signals', self.store.broadcaster_overlay('1'))
+        inventory[1]['title'] = 'Another title'
+        theme['template']['rules'][0]['enabled'] = True
+        rev = publisher.apply('1', theme, bindings, rev)['revision']
+        saved = self.studio.public('1')
+        self.assertEqual(saved['bindings'], bindings)
+        self.assertEqual(saved['theme']['template']['rules'][0]['tiers'][0]['action']['props']['volume'], 0)
+        inventory.pop()
+        with self.assertRaises(ChallengeConflict):
+            publisher.apply('1', theme, bindings, rev)
+        self.assertEqual(self.studio.public('1'), saved)
+        publisher.apply('1', theme, {}, rev)
+        self.assertFalse(has_points(self.store, '1'))
 
     def test_defaults_extensible_field_and_strict_validation(self):
         self.assertEqual(AVAILABLE, set(ASSETS))

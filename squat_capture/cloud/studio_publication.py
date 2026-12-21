@@ -17,6 +17,9 @@ def install_publications(db):
         CREATE TABLE IF NOT EXISTS studio_library (
             user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
             id TEXT, name TEXT NOT NULL, theme TEXT NOT NULL, PRIMARY KEY(user_id,id));
+        CREATE TABLE IF NOT EXISTS studio_reaction_receipts (
+            user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+            event_hash TEXT NOT NULL, PRIMARY KEY(user_id,event_hash)) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS studio_redemptions (
             user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
             event_key TEXT, revision INTEGER, slot TEXT, created REAL,
@@ -35,14 +38,24 @@ def live_bindings(theme, bindings):
             if rule['enabled'] and (slot := rule['trigger']['slotId']) in bindings}
 
 
-def record_redemption(db, uid, key, reward):
-    # An accepted Twitch receipt may match a presentation slot even at zero debt.
+def reaction_received(db, uid, key):
+    return db.execute('SELECT 1 FROM studio_reaction_receipts WHERE user_id=? AND event_hash=?',
+                      (uid, digest(key))).fetchone() is not None
+
+
+def record_redemption(db, uid, key, reward, *, presentation_only):
+    """Route a new redemption inside the same transaction as any exercise receipt."""
     revision, bindings = publication(db, uid)
     slot = next((k for k, value in bindings.items() if value == reward), None)
-    if slot:
-        now = time.time()
-        db.execute('DELETE FROM studio_redemptions WHERE user_id=? AND created<?', (uid, now - 6))
-        db.execute('INSERT OR IGNORE INTO studio_redemptions VALUES(?,?,?,?,?)', (uid, key, revision, slot, now))
+    if not slot:
+        return False
+    if presentation_only:
+        # The short-lived SSE window cannot deduplicate a later retry after a rule change.
+        db.execute('INSERT INTO studio_reaction_receipts VALUES(?,?)', (uid, digest(key)))
+    now = time.time()
+    db.execute('DELETE FROM studio_redemptions WHERE user_id=? AND created<?', (uid, now - 6))
+    db.execute('INSERT INTO studio_redemptions VALUES(?,?,?,?,?)', (uid, key, revision, slot, now))
+    return True
 
 
 def stamp(db, uid, overlays):
