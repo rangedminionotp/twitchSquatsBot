@@ -137,4 +137,7 @@ def serve_asset(handler, path, react_entry):
         immutable = path.startswith('/assets/react/chunks/')
     else:
         return handler.reply(404, {'error': 'Not found'})
-    return asset_response(handler, asset, MIME[asset.suffix], immutable=immutable)
+    compact = None
+    if path in MEDIA or path == '/assets/Exerfries-Squat-Inspector.gif':
+        compact = STATIC / 'compact' / asset.name
+    return asset_response(handler, asset, MIME[asset.suffix], immutable=immutable, compact=compact)

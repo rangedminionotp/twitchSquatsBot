@@ -65,8 +65,14 @@ def _asset(path, mtime_ns, size, compress):
     return validator(raw), raw, (encoded if encoded and len(encoded) < len(raw) else None)
 
 
-def asset_response(request, path, mime, *, immutable=False):
+def asset_response(request, path, mime, *, immutable=False, compact=None):
+    budget = request.download_budget
     stat = path.stat()
+    # Select before hashing so a cached original cannot validate a different rendition.
+    if (compact is not None and budget.large(mime, stat.st_size)
+            and request.traffic.level() == MEDIA and compact.is_file()):
+        path = compact
+        stat = path.stat()
     compress = stat.st_size >= 1024 and mime.startswith(('text/', 'application/wasm', 'image/svg+xml'))
     tag, raw, encoded = _asset(path, stat.st_mtime_ns, stat.st_size, compress)
     headers = [('ETag', tag)]
@@ -84,7 +90,6 @@ def asset_response(request, path, mime, *, immutable=False):
     if encoded and accepts_gzip(request.headers):
         headers.append(('Content-Encoding', 'gzip'))
         raw = encoded
-    budget = request.download_budget
     if budget.large(mime, stat.st_size):
         request.cutoff = MEDIA
     if budget.protects(mime, stat.st_size):

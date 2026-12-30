@@ -11,7 +11,10 @@ from unittest.mock import Mock, patch
 from urllib.parse import urlsplit
 
 import test_cloud
+from squat_capture.cloud.asset_routes import MIME, STATIC
 from squat_capture.cloud.bandwidth import BandwidthGuard, MIB, parse_guard
+from squat_capture.cloud.download_budget import DownloadBudget
+from squat_capture.cloud.studio_schema import MEDIA
 
 
 class MonthlyTrafficTests(unittest.TestCase):
@@ -119,17 +122,60 @@ class TrafficHTTPTests(unittest.TestCase):
         self.assertLess(len(body), 128_000)
         self.assertIn(b'ANIM', body)
         self.assertEqual(self.call(base + '-still.gif')[0], 200)
-        self.assertEqual(self.call(base + '.gif')[0], 503)
+        status, body, headers = self.call(base + '.gif')
+        self.assertEqual(status, 200)
+        self.assertEqual(dict(headers)['Content-Type'], 'image/gif')
+        self.assertLess(len(body), 128_000)
+        self.assertGreater(body.count(b'\x21\xf9\x04'), 1)
+
+    def test_overlay_animations_under_media_guard(self):
+        self.stage(90)
+        before = self.guard.used
+        for url in sorted(MEDIA):
+            original = STATIC / Path(url).name
+            if original.suffix not in ('.webm', '.webp'):
+                continue
+            with self.subTest(url=url):
+                mime = MIME[original.suffix]
+                status, body, headers = self.call(url)
+                self.assertEqual(status, 200)
+                self.assertEqual(dict(headers)['Content-Type'], mime)
+                self.assertLess(len(body), 128_000)
+                if DownloadBudget.large(mime, original.stat().st_size):
+                    self.assertEqual(body, (STATIC / 'compact' / original.name).read_bytes())
+                    if mime == 'video/webm':
+                        self.assertIn(b'V_VP9', body)
+                        self.assertIn(b'A_OPUS', body)
+                    else:
+                        self.assertIn(b'ANMF', body)
+                else:
+                    self.assertEqual(body, original.read_bytes())
+        self.assertGreater(self.guard.used, before)
+
+    def test_media_guard_revalidates_against_selected_file(self):
+        url = '/assets/fry-day.webm'
+        status, body, headers = self.call(url)
+        self.assertEqual(status, 200)
+        self.assertEqual(body, (STATIC / 'fry-day.webm').read_bytes())
+        full_tag = dict(headers)['ETag']
+        self.stage(90)
+        status, body, headers = self.call(url, headers={'If-None-Match': full_tag})
+        self.assertEqual(status, 200)
+        self.assertLess(len(body), 128_000)
+        small_tag = dict(headers)['ETag']
+        self.assertNotEqual(full_tag, small_tag)
+        self.assertEqual(self.call(url, headers={'If-None-Match': small_tag})[0], 304)
+        self.assertEqual(self.call('/assets/compact/fry-day.webm')[0], 404)
 
     def test_protect_media_then_public_pages(self):
         self.stage(90)
-        self.assertEqual(self.call('/assets/fry-day.webm')[0], 503)
+        self.assertEqual(self.call('/assets/home-fries.png')[0], 503)
         self.assertEqual(self.call('/downloads/Exerfries-Windows.zip', token=self.owner)[0], 503)
         self.assertEqual(self.call('/assets/cloud.css')[0], 200)
         self.assertEqual(self.call('/')[0], 200)
         self.stage(95)
         for url in ('/','/leaderboard/example','/api/leaderboard/example','/viewer','/auth/twitch',
-                    '/assets/cloud.css','/assets/react/app.js'):
+                    '/assets/cloud.css','/assets/react/app.js','/assets/fry-day.webm'):
             status, raw, headers = self.call(url)
             self.assertEqual(status, 503, url)
             self.assertEqual(dict(headers)['X-Exerfries-Paused'], '1')
@@ -148,6 +194,7 @@ class TrafficHTTPTests(unittest.TestCase):
         self.assertEqual(self.call('/health')[0], 200)
         self.assertEqual(self.call('/api/me',token=self.owner)[0], 503)
         self.assertEqual(self.call('/assets/cloud.css',token=self.owner)[0], 503)
+        self.assertEqual(self.call('/assets/fry-day.webm',token=self.owner)[0], 503)
 
     def test_stream_billed_and_closed_on_emergency(self):
         self.stage(80)

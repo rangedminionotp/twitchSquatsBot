@@ -33,7 +33,7 @@ if other services consume the allowance.
 | Estimate | Response |
 | --- | --- |
 | 80% | Owner-only notification in the console bell and a server warning |
-| 90% | Pause uncached public media, fonts and WASM of at least 128 KiB and Windows downloads |
+| 90% | Serve compact Overlay animations and the Activity mascot GIF at their usual URLs. Pause other uncached public media, fonts and WASM of at least 128 KiB and Windows downloads. |
 | 95% | Also pause public pages, sign-ins, shared rankings, anonymous assets and new Overlay pages. Existing Overlay data feeds and signed-in consoles can continue. |
 | 98% | Maintenance. Reject new events, reads and writes, close live feeds at the next packet and stop background integrations. Only the health check stays available. |
 
