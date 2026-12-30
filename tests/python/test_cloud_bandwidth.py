@@ -110,6 +110,17 @@ class TrafficHTTPTests(unittest.TestCase):
             self.assertGreater(self.guard.used, previous)
         self.assertEqual(self.call('/assets/fry-day.webm')[0], 200)
 
+    def test_activity_mascot_animates_under_media_guard(self):
+        self.stage(90)
+        base = '/assets/Exerfries-Squat-Inspector'
+        status, body, headers = self.call(base + '.webp')
+        self.assertEqual(status, 200)
+        self.assertEqual(dict(headers)['Content-Type'], 'image/webp')
+        self.assertLess(len(body), 128_000)
+        self.assertIn(b'ANIM', body)
+        self.assertEqual(self.call(base + '-still.gif')[0], 200)
+        self.assertEqual(self.call(base + '.gif')[0], 503)
+
     def test_protect_media_then_public_pages(self):
         self.stage(90)
         self.assertEqual(self.call('/assets/fry-day.webm')[0], 503)
