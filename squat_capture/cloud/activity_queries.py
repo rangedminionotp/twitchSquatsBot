@@ -47,12 +47,13 @@ def _timeline(uid, bounds, conditions, kinds):
         SELECT e.*,l.owed_before,l.owed_after,l.facts FROM (""" + receipts + """) e
         LEFT JOIN activity_ledger l ON l.user_id=? AND l.event_key=e.event_key
         UNION ALL
-        SELECT -2*seq,'adjustment:'||seq,created,'manual-adjustment',owed_after-owed_before,
-               NULL AS label,NULL AS explanation,NULL AS name,NULL AS quantity,NULL AS currency,
+        SELECT -2*seq,'adjustment:'||seq,r.created,COALESCE(s.kind,'manual-adjustment'),owed_after-owed_before,
+               s.label,s.explanation,NULL AS name,NULL AS quantity,NULL AS currency,
                NULL AS reward_kind,NULL AS twitch_id,NULL AS paired,NULL AS target,NULL AS restored_from,
                NULL AS sub_months,0 AS report_only,
                owed_before,owed_after,NULL AS facts
-        FROM activity_ledger r WHERE r.user_id=? AND r.kind='adjustment'""" + dates + """
+        FROM activity_ledger r LEFT JOIN seasonal_events s ON s.ledger_seq=r.seq AND s.user_id=r.user_id
+        WHERE r.user_id=? AND r.kind='adjustment'""" + dates + """
         ) r WHERE 1""" + conditions
     return sql, [*args, uid, uid, *bounds, *kinds]
 
@@ -66,7 +67,7 @@ def _reconcile(db, uid, bounds, sql, args):
         COUNT(*) FILTER (WHERE name IS NULL) AS missing_names,
         COUNT(*) FILTER (WHERE amount=0 AND NOT COALESCE(paired,0) AND NOT COALESCE(target,0)
                          AND COALESCE(explanation,'')='' AND kind NOT LIKE 'manual-%') AS unexplained
-        FROM (""" + sql + ") WHERE kind<>'manual-adjustment'", args).fetchone())
+        FROM (""" + sql + ") WHERE receipt_row>0 OR report_only", args).fetchone())
     dates = ' AND created>=? AND created<?' if bounds else ''
     added, forgiven = db.execute("""SELECT COALESCE(SUM(MAX(amount,0)),0),COALESCE(SUM(MAX(-amount,0)),0)
         FROM event_receipts WHERE user_id=?""" + dates, (uid, *bounds)).fetchone()

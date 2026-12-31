@@ -3,7 +3,9 @@ import {request} from '../../../static/cloud/api.js';
 
 // Browser Sources can stay open across scene changes, network loss and deploys.
 // Only one transport owns the current snapshot, even if an old fetch resolves late.
-export function watchCloudOverlay(endpoint, onSnapshot, onFailure) {
+export function watchCloudOverlay(endpoint, onSnapshot, onFailure, instance = '') {
+  const sourceURL = endpoint+'?heartbeat=1'+(instance ? '&instance='+instance : '');
+  const pollURL = instance ? endpoint+'?instance='+instance : endpoint;
   let stream, pending, watchdog, retry, pollTimer;
   let revision=0, lastTheme;
   function deliver(data) {
@@ -53,7 +55,7 @@ export function watchCloudOverlay(endpoint, onSnapshot, onFailure) {
     const controller = new AbortController();
     pending = controller;
     try {
-      const data = await request(endpoint, null, null, {signal:controller.signal, timeout:4000, snapshot:lastRead});
+      const data = await request(pollURL, null, null, {signal:controller.signal, timeout:4000, snapshot:lastRead});
       if (pending === controller) deliver(data);
     } catch (error) {
       if (pending !== controller) return;
@@ -89,7 +91,7 @@ export function watchCloudOverlay(endpoint, onSnapshot, onFailure) {
     stopStream();
     if (typeof EventSource !== 'function') return fallback();
     try {
-      const source = new EventSource(endpoint+'?heartbeat=1');
+      const source = new EventSource(sourceURL);
       stream = source;
       watchdog = setTimeout(fallback, 2500);
       source.onerror = () => { if (stream === source) fallback(); };

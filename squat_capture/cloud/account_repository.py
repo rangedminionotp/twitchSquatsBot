@@ -213,6 +213,7 @@ class AccountRepository:
             completion = """, (SELECT challenge_seq FROM capture_runs WHERE user_id=users.id
                                AND status='completed' ORDER BY rowid DESC LIMIT 1) AS last_completed_set,
                             (SELECT MAX(seq) FROM activity_ledger WHERE user_id=users.id AND kind='event') AS last_event,
+                            (SELECT MAX(ledger_seq) FROM seasonal_events WHERE user_id=users.id) AS last_system,
                             (SELECT MAX(id) FROM subscription_credits WHERE user_id=users.id) AS last_credit""" if include_completion else ''
             row = db.execute('SELECT id,login,owed,lifetime,avatar_url' + completion + ' FROM users WHERE id=?', (uid,)).fetchone()
             if not row:
@@ -221,7 +222,10 @@ class AccountRepository:
             if include_completion:
                 # Zero-value receipts and report-only credits can change reports at the same balance.
                 # Keep database-wide sequence numbers private.
-                profile['support_revision'] = digest(f"{uid}:{profile.pop('last_event')}:{profile.pop('last_credit')}")[:16]
+                revision = f"{uid}:{profile.pop('last_event')}:{profile.pop('last_credit')}"
+                if system := profile.pop('last_system'):
+                    revision += f':system:{system}'
+                profile['support_revision'] = digest(revision)[:16]
             return profile
 
     def set_avatar(self, uid, url):

@@ -138,6 +138,9 @@
 [data-alert-layout="compact"] .dream-caption { font-size:12px; }
 [data-alert-layout="compact"] .cloud-daydream :is(img,video,canvas) { width:38%; }
 
+.cloud-counter .cloud-daydream.seasonal-clip { display:flex; padding:0; text-align:center; }
+.cloud-counter .cloud-daydream.seasonal-clip video { width:100%; height:100%; object-fit:contain; }
+
 /* Composed layers are shared by the Browser Source and the Studio canvas. */
 .studio-stack { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:center; }
 .studio-layer { grid-column:1/-1; min-width:0; overflow-wrap:anywhere; }

@@ -10,6 +10,11 @@ from squat_capture.cloud.events import GIFT, CHEER, REDEMPTION
 
 def _entry(uid, row):
     kind = row['kind']
+    if kind == 'new_year_penalty':
+        return dict(id=hashlib.sha256(row['event_key'].encode()).hexdigest()[:12],
+                    created=row['created'], viewer='Exerfries / System', event=row['label'],
+                    source=kind, amount=row['amount'], reason=row['explanation'], viewer_ref=None,
+                    details=dict(before=row['owed_before'], after=row['owed_after'], system=True))
     details = json.loads(row['facts']) if row['facts'] else {}
     if row['sub_months']:
         details['subscription_months'] = row['sub_months']

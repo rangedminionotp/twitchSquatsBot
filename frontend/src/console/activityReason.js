@@ -7,6 +7,7 @@ export function repLabel(reps, target) {
 }
 
 export function eventIcon({source, amount, event, reward_kind}) {
+  if (source === 'new_year_penalty') return 'sparkle';
   if (source === 'manual-adjustment') return 'manual';
   if (source === 'channel.subscription.gift') return 'gift';
   if (source === 'channel.cheer') return 'bits';
@@ -47,6 +48,7 @@ function earnedBonus({amount, quantity, reason}) {
 
 export function activityReason(item) {
   const {amount,reason = ''} = item;
+  if (item.details?.system) return {note:reason,bonus:0};
   let note = '';
   if (amount === 0) {
     const [status] = reason.split(' · ');

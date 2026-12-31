@@ -75,6 +75,8 @@ class LeaderboardRepository:
             for (created,) in db.execute('SELECT created FROM visible_subscription_credits WHERE user_id=?', (uid,)):
                 years.add(datetime.fromtimestamp(created, zone).year)
             if enabled:
+                years.update(_years(db, uid, zone, "SELECT MAX(settled) FROM seasonal_events "
+                                                   "WHERE user_id=? AND settled<? AND status='applied'"))
                 years.update(_years(db, uid, zone, 'SELECT MAX(recorded) FROM broadcaster_rep_log '
                                                   'WHERE user_id=? AND recorded<? AND reps>0'))
             years.update(_years(db, uid, zone, 'SELECT MAX(created) FROM event_receipts '

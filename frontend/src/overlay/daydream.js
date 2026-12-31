@@ -85,7 +85,7 @@ export function makeShuffle(random = Math.random) {
 // Keep real alerts in order and leave a playing clip alone on repeated snapshots.
 export function updateAlertQueue(items, fresh, picks, preview, gifts = giftClips({},picks), sets = [], tiers = true) {
   function selected(item) {
-    if (item.effect) return true;
+    if (item.effect || item.kind==='seasonal') return true;
     if (item.kind==='set') return sets.includes(item.clip);
     if (item.kind!=='gift') return picks.includes(item.clip);
     return Object.hasOwn(giftTiers,item.clip) ? tiers && gifts.length>0 : gifts.includes(item.clip);
@@ -93,6 +93,12 @@ export function updateAlertQueue(items, fresh, picks, preview, gifts = giftClips
   const kept = items.filter(item=>item.preview
     ? !preview?.id || item.id==='preview:'+preview.id
     : selected(item));
+  // Let the active clip finish, then play the seasonal alert ahead of the backlog.
+  const priority = fresh.find(item=>item.kind==='seasonal');
+  if (priority) {
+    kept.splice(kept.length ? 1 : 0,0,priority);
+    return [...kept,...fresh.filter(item=>item!==priority)];
+  }
   if (fresh.length) return [...kept,...fresh];
   return kept.length===items.length ? items : kept;
 }

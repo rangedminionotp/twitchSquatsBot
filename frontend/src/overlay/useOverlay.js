@@ -11,6 +11,9 @@ async function readJson(path, signal) {
 }
 
 export function useOverlay(route) {
+  // One identity per Browser Source document, including SSE retries and polling.
+  const [instance] = useState(()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    value=>value.toString(16).padStart(2,'0')).join(''));
   const [state, setState] = useState(null);
   const [error, setError] = useState('');
   const [invalid, setInvalid] = useState(false);
@@ -26,7 +29,7 @@ export function useOverlay(route) {
       }, (message, invalid) => {
         if (invalid) { setInvalid(true); setState(null); }
         setError(message);
-      });
+      }, instance);
     }
     const controller = new AbortController();
     const {signal} = controller;
@@ -58,6 +61,6 @@ export function useOverlay(route) {
     }
     start().catch(failure => { if (!signal.aborted) setError(failure.message); });
     return () => { controller.abort(); clearTimeout(timer); events?.close(); };
-  }, [route]);
+  }, [route, instance]);
   return {state, error, invalid};
 }

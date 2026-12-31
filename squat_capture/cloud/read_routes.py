@@ -237,7 +237,9 @@ def read_routes(settings, store, oauth, token_service, twitch_data, community, c
             page = react_page(render_view(STATIC / (path.removeprefix('/') + '.html')))
             self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8')
         elif path.startswith('/api/overlay/'):
-            overlays.serve(self, path.removeprefix('/api/overlay/'), heartbeat=parsed.query == 'heartbeat=1')
+            query = parse_qs(parsed.query)
+            overlays.serve(self, path.removeprefix('/api/overlay/'), heartbeat=query.get('heartbeat') == ['1'],
+                           instance=query.get('instance', [''])[0])
         elif path.startswith('/overlay/'):
             if not store.overlay(path.removeprefix('/overlay/')):
                 self.reply(404, {'error': 'Overlay link invalid or reset'})
@@ -245,6 +247,6 @@ def read_routes(settings, store, oauth, token_service, twitch_data, community, c
             page = react_page(render_view(STATIC / 'overlay.html'))
             self.reply(200, page.encode('utf-8'), 'text/html; charset=utf-8')
         else:
-            serve_asset(self, path, react_entry)
+            serve_asset(self, path, react_entry, seasonal=store.seasonal)
 
     return dispatch

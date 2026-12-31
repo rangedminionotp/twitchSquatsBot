@@ -20,6 +20,15 @@ def _receipts(db, uid, bounds):
         ORDER BY e.created DESC,e.receipt_row DESC""", (*args, uid))
 
 
+def _system(db, uid, bounds):
+    dates = ' AND l.created>=? AND l.created<?' if bounds else ''
+    return db.execute("""SELECT l.seq AS sort_id,l.created,s.event_id,s.kind,s.label,
+                         l.owed_after-l.owed_before AS amount,-1 AS workout
+                         FROM seasonal_events s JOIN activity_ledger l ON s.ledger_seq=l.seq
+                         WHERE s.user_id=? AND l.user_id=s.user_id AND s.status='applied'""" + dates +
+                      ' ORDER BY l.created DESC,l.seq DESC', (uid, *bounds))
+
+
 def _sets(db, uid, bounds):
     # History numbers sets per day. Merge the selected portions at their latest
     # rep, keeping unlinked legacy reps separate by day instead of inventing sets.
@@ -65,11 +74,15 @@ def _trends(buckets, start, end, hourly):
     span = 12 if hourly else max(1, end - start + 1)
     size = min(span, 14)
     series = {key: [0] * size for key in ('added', 'completed', 'forgiven')}
+    if any(v['system'] for v in buckets.values()):
+        series['system'] = [0] * size
     for bucket, values in buckets.items():
         slot = bucket if hourly else min(size - 1, (bucket - start) * size // span)
         for key, value in values.items():
             series[key][slot] += value
     series['net'] = [a - c - f for a, c, f in zip(series['added'], series['completed'], series['forgiven'])]
+    if 'system' in series:
+        series['net'] = [a+b for a,b in zip(series['net'], series['system'])]
     return series
 
 
@@ -108,9 +121,14 @@ def board_activity(db, uid, zone, today, bounds, search, category, offset):
             deducted = reduction
 
     # Scan the selected period once for all cards. Only hydrate the requested page.
-    for row in merge(_receipts(db, uid, bounds), workouts, reverse=True,
+    for row in merge(_receipts(db, uid, bounds), workouts, _system(db, uid, bounds), reverse=True,
                      key=lambda r: (r['created'], r['workout'], r['sort_id'])):
-        if row['workout']:
+        if row['workout'] == -1:
+            if query not in 'exerfries / system':
+                continue
+            amount, group = row['amount'], 'system'
+            buckets[bucket(row['created'])][group] += amount
+        elif row['workout']:
             group, amount = 'completed', -row['selected']
         else:
             name = (row['name'] or '').strip()
@@ -127,7 +145,11 @@ def board_activity(db, uid, zone, today, bounds, search, category, offset):
         if category != 'all' and category != group:
             continue
         if offset <= total < offset + PAGE_SIZE:
-            entry = _workout(row, login) if row['workout'] else _reward(row, name, anonymous, profiles)
+            if group == 'system':
+                entry = dict(key='system:'+row['event_id'], viewer='Exerfries', kind=row['kind'],
+                             system=True, label=row['label'], twitch=False)
+            else:
+                entry = _workout(row, login) if row['workout'] else _reward(row, name, anonymous, profiles)
             # resolve_profiles fills in avatars on these same objects after the query.
             entry.update(day=local(row['created']).date().isoformat(),
                          created=int(row['created']), amount=amount, category=group)

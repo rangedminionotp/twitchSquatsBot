@@ -27,6 +27,7 @@ class Settings:
     open_beta: bool = False
     public_download_mb: int = 0
     bandwidth_guard: str = '0'
+    rollover_enabled: bool = False
 
     @property
     def events_available(self):
@@ -80,4 +81,5 @@ class Settings:
                    streamlabs_client_secret=os.environ.get('CLOUD_STREAMLABS_CLIENT_SECRET', '').strip(),
                    open_beta=os.environ.get('CLOUD_OPEN_BETA') == '1',
                    public_download_mb=int(os.environ.get('CLOUD_PUBLIC_DOWNLOAD_MB', '0')),
-                   bandwidth_guard=os.environ.get('CLOUD_BANDWIDTH_GUARD', '0'))
+                   bandwidth_guard=os.environ.get('CLOUD_BANDWIDTH_GUARD', '0'),
+                   rollover_enabled=os.environ.get('CLOUD_NEW_YEAR_DEBT_2027') == '1')

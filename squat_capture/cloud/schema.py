@@ -1,5 +1,5 @@
 """Cloud database bootstrap and idempotent upgrades."""
-from squat_capture.cloud import overlay_studio, activity_audit
+from squat_capture.cloud import overlay_studio, activity_audit, seasonal
 from squat_capture.cloud.challenges import install_capture
 from squat_capture.cloud.debt_rules import RULE_SWITCHES, UNIT_FIELDS
 
@@ -158,6 +158,7 @@ def install(db):
     overlay_studio.install(db)
     install_capture(db)
     activity_audit.install(db)
+    seasonal.install(db)
     install_subscription_reports(db)
 
 

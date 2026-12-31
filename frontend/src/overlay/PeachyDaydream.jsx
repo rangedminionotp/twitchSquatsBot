@@ -4,7 +4,7 @@ import copy from '../resourceProvider/OverlayView.js';
 import {createPlayer,signalInbox,input,legacyAllowed} from '../studio/playback.js';
 import {assets,posterPath} from '../studio/catalog.js';
 import {setInbox} from './setFX.js';
-import {clipDuration, giftTiersEnabled, subscriptionInbox, updateAlertQueue} from './daydream.js';
+import {soundDefaults, clipDuration, giftTiersEnabled, subscriptionInbox, updateAlertQueue} from './daydream.js';
 
 export function useDaydream(state, picks, preview, gifts, sets, theme) {
   const [play]=useState(createPlayer);
@@ -12,6 +12,7 @@ export function useDaydream(state, picks, preview, gifts, sets, theme) {
   const doc=theme.template;
   const [receiveSets] = useState(setInbox);
   const [receive] = useState(subscriptionInbox);
+  const seasonal = useRef(new Set());
   const [queue,setQueue] = useState([]);
   // Stabilize the selection across SSE snapshots containing equivalent new arrays.
   const selection = picks.join(',');
@@ -28,6 +29,11 @@ export function useDaydream(state, picks, preview, gifts, sets, theme) {
     };
     const fresh = receive(state?.subscriptions,true,preview,subs,gifts,tiers,doc && route);
     fresh.push(...receiveSets(state,celebrations,preview,doc && route),...receiveSignals(state,doc,play));
+    const special = state?.seasonal;
+    if (special?.kind==='seasonal' && special.id && !seasonal.current.has(special.id)) {
+      seasonal.current.add(special.id);
+      fresh.push({...special,expires:performance.now()+special.remaining_ms});
+    }
     setQueue(items=>updateAlertQueue(items,fresh,subs,preview,gifts,celebrations,tiers));
   },[receive, receiveSets, state, selection, giftSelection, setSelection, preview, tiers,doc,play,receiveSignals]);
   const current = queue[0];
@@ -48,7 +54,11 @@ function SoundClip({src,volume,duration,onFinish,onFallback}) {
     const video = ref.current;
     let cancelled = false;
     let timer = setTimeout(onFallback,2500);
-    video.play().then(()=>{
+    video.play().catch(error=>{
+      if (cancelled || error.name!=='NotAllowedError' || video.muted) throw error;
+      video.muted = true;
+      return video.play();
+    }).then(()=>{
       if (cancelled) return;
       clearTimeout(timer);
       // The media clock keeps the bounce in sync. Guard against a stalled decoder.
@@ -61,6 +71,27 @@ function SoundClip({src,volume,duration,onFinish,onFallback}) {
     };
   },[src,duration,onFinish,onFallback]);
   return <video ref={ref} src={src} playsInline aria-hidden="true" onEnded={onFinish} onError={onFallback}/>;
+}
+
+export function SeasonalClip(props) {
+  const [expired] = useState(()=>performance.now()>=props.event.expires);
+  useLayoutEffect(()=>{ if (expired) props.onFinish(); },[expired,props.onFinish]);
+  return expired ? null : <SeasonalVideo {...props}/>;
+}
+
+function SeasonalVideo({event, theme, onFinish, silent}) {
+  const gain = silent || theme.alertSounds===false ? 0 : (theme.subVolume ?? soundDefaults.subVolume)/100;
+  const [blocked,setBlocked] = useState(false);
+  const fallback = useCallback(()=>setBlocked(true),[]);
+  useEffect(()=>{
+    if (!blocked) return;
+    const timer = setTimeout(onFinish,3000);
+    return ()=>clearTimeout(timer);
+  },[blocked,onFinish]);
+  return <div className="cloud-daydream seasonal-clip" role="status">
+    {blocked ? <strong>{event.label} · +{event.amount.toLocaleString('en-US')} squats</strong> :
+      <SoundClip src={event.src} volume={gain} duration={event.ms} onFinish={onFinish} onFallback={fallback}/>}
+  </div>;
 }
 
 export function PeachyDaydream({event,onFinish,media,caption,style}) {

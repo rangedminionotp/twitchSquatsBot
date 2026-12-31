@@ -7,6 +7,7 @@ from squat_capture.cloud.oauth import TwitchOAuth
 from squat_capture.cloud.renewal_review import RenewalReview
 from squat_capture.cloud.badge_reader import BadgeService
 from squat_capture.cloud.store import Store
+from squat_capture.cloud.seasonal import Seasonal
 from squat_capture.cloud.desktop import Desktop
 from squat_capture.cloud.stream_recap import stream_recap
 from squat_capture.cloud.year_in_review import year_in_review
@@ -168,14 +169,20 @@ class CloudServer(BoundedHTTPServer):
 def main(*, bind_host='127.0.0.1'):
     settings = Settings.from_environment()
     store = Store(settings.database, settings.encryption_key)
+    # Local settlement needs no network, even during traffic maintenance.
+    store.seasonal = Seasonal(store) if settings.rollover_enabled else None
     traffic = BandwidthGuard(settings.database, settings.bandwidth_guard)
     server = CloudServer((bind_host, settings.port), partial(service_runtime, settings, store, traffic), traffic)
     print(f'Listening on {bind_host}:{settings.port}. Live events configured: {settings.events_available}. Camera preview: /camera.')
     try:
+        if store.seasonal:
+            store.seasonal.start()
         server.service_actions()
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        if store.seasonal:
+            store.seasonal.stop()
         server.stop_workers()
         server.server_close()

@@ -8,7 +8,7 @@ import {CloudRewardMascot} from './CloudRewardMascot.jsx';
 import {alertLayout, alertMedia, giftClips, selectedClips, previewClips} from './daydream.js';
 import {SetCelebration} from './SetCelebration.jsx';
 import {setClips, setGain, setPicks} from './setFX.js';
-import {PeachyDaydream, useDaydream} from './PeachyDaydream.jsx';
+import {PeachyDaydream, SeasonalClip, useDaydream} from './PeachyDaydream.jsx';
 import periodCopy from '../resourceProvider/SupporterLeaderboard.js';
 import {useOverlayRotation} from './useOverlayRotation.js';
 import interactionCopy from '../resourceProvider/InteractionChallenges.js';
@@ -135,7 +135,8 @@ export function CloudOverlayView({state, error, embedded = false, draft, editor}
     style={{'--palette':theme.numberColor,'--ef-text':theme.textColor,'--surface':theme.backgroundColor}} data-palette={theme.palette} data-font={theme.font}
     data-compact={theme.compact} data-mascot={theme.mascot}>
     {theme.palette==='sunset' && <Sunset/>}
-    {dream?.effect ? <StudioEffect key={dream.id} event={dream} theme={theme}
+    {dream?.kind==='seasonal' ? <SeasonalClip key={dream.id} event={dream} theme={theme}
+      silent={embedded} onFinish={finish}/> : dream?.effect ? <StudioEffect key={dream.id} event={dream} theme={theme}
       silent={embedded && dream===queued} onFinish={dream===queued?finish:state.preview.onFinish}/> : dream?.kind==='set' ? <div className="cloud-daydream" role="status">
       <SetCelebration key={dream.id} clip={dream.clip} gain={setGain(theme,embedded)} onFinish={finish}/>
       <div className="dream-caption"><strong>{copy.setCelebration}</strong>

@@ -13,6 +13,7 @@ const descriptions = {
 
 export function activityDescription(entry) {
   const {kind,number,complete,partial,quantity} = entry;
+  if (entry.system) return {icon:'sparkle',text:entry.label};
   if (kind==='set') {
     const label = number==null ? 'Completed reps' :
       (complete && !partial ? 'Completed set ' : 'Set ')+count(number);

@@ -117,9 +117,13 @@ MIME = {
 }
 
 
-def serve_asset(handler, path, react_entry):
+def serve_asset(handler, path, react_entry, *, seasonal=None):
     """Handle a public asset, or return the same 404 for every unknown route."""
     immutable = False
+    if path.startswith('/assets/seasonal/'):
+        if not seasonal or not seasonal.media_allowed(path):
+            return handler.reply(404)
+        return asset_response(handler, STATIC / seasonal.event.asset, 'video/webm')
     if path in CLOUD_ASSETS:
         asset = STATIC / path.removeprefix('/assets/')
     elif path in SHARED_UI:

@@ -21,6 +21,7 @@ class Store:
             db.execute('SELECT 1')
 
     def __init__(self, path, encryption_key):
+        self.seasonal = None
         self.overlay_updates = OverlayUpdates()
         self.console_updates = OverlayUpdates(capacity=6, per_owner=2)
         self.cipher = Fernet(encryption_key)

@@ -81,7 +81,7 @@ function Feed({page,offset}) {
           <time dateTime={date.toISOString()} title={zone.full}>{clock.format(date)}<small> {zone.short}</small></time>
           <SupporterAvatar person={row}/>
           <div className="board-viewer"><b title={row.viewer}>{row.viewer}</b>
-            {row.streamer && <span>Streamer</span>}
+            {row.streamer && <span>Streamer</span>}{row.system && <span>System</span>}
           </div>
           <span className="board-action"><Icon name={icon}/>{text}</span>
           <strong>{signedCount(Math.abs(row.amount),row.amount<0)}</strong>
@@ -112,6 +112,6 @@ export function BoardActivity({page,filters,list,error,onCategory,onPage,retry})
         <Feed page={page} offset={offset}/>}
       {page && <Pagination total={page.total} offset={offset} unit="events" onChange={onPage}/>}
     </div>
-    <p className="board-note">Net change = Added − Completed − Forgiven. This excludes private adjustments and can differ from the change in squats owed.</p>
+    <p className="board-note">Net change = Added − Completed − Forgiven{summary?.system ? ' + System ('+signedCount(summary.system)+')' : ''}. This excludes private adjustments and can differ from the change in squats owed.</p>
   </section>;
 }

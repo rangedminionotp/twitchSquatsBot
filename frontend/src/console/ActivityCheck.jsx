@@ -10,6 +10,7 @@ function stamp(seconds, timeZone) {
 }
 
 function origin(source) {
+  if (source==='new_year_penalty') return 'Exerfries / System';
   if (source.startsWith('manual-')) return 'Manual';
   if (source.startsWith('channel.')) return 'Twitch';
   return {streamlabs:'Streamlabs', streamelements:'StreamElements'}[source] || 'Other';
@@ -18,7 +19,7 @@ function origin(source) {
 export function EventDetails({item,timezone}) {
   const {before,after,occurred,base,rule,currency,tier} = item.details || {};
   const {bonus} = activityReason(item);
-  const manual = item.source==='manual-adjustment';
+  const manual = item.source==='manual-adjustment' || item.details?.system;
   const units = rule && !currency && Math.floor(Number(item.quantity)/rule.unit);
   const formula = units>0 && base>0 && units*rule.reps===base;
   const explanation = item.amount===0 ? item.reason.split(' · Every ')[0] : item.reason;
