@@ -88,6 +88,59 @@ class CloudTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_welcome_oauth_tabs_return_only_to_review(self):
+        def begin(tab, channel):
+            url = '/viewer/login?flow=welcome&review=redeem&reward=feed&price=3&round=1&move=arms&tab='+tab+'&channel='+channel
+            _, _, headers = self.call(url)
+            cookie = dict(headers)['Set-Cookie'].split(';')[0]
+            state = parse_qs(urlsplit(dict(headers)['Location']).query)['state'][0]
+            return '/auth/callback?state='+state, cookie
+
+        left, first = begin('play','alice')
+        right, second = begin('support','other')
+        self.assertNotEqual(first.split('=')[0], second.split('=')[0])
+        self.assertEqual(self.call(left+'&code=x',headers={'Cookie':second})[0],400)
+        cookies = {'Cookie':first+'; '+second}
+        before = self.store.profile('11')['owed']
+        cancelled = dict(self.call(right+'&error=access_denied',headers=cookies)[2])['Location']
+        self.assertTrue(cancelled.endswith('#support'))
+        self.assertIn('channel=other',cancelled)
+        self.assertNotIn('review=',cancelled)
+        self.oauth.exchange.assert_not_called()
+        dest = dict(self.call(left+'&code=x',headers=cookies)[2])['Location']
+        self.assertTrue(dest.startswith('/viewer?') and dest.endswith('#play'))
+        for key in ('review=redeem','channel=alice','move=arms','price=3','reward=feed','round=1'):
+            self.assertIn(key,dest)
+        self.assertEqual(self.call(left+'&code=x',headers=cookies)[0],400)
+        self.oauth.exchange.assert_called_once()
+        self.assertEqual(self.store.profile('11')['owed'],before)
+
+    def test_welcome_restricted_destinations_and_failure(self):
+        from squat_capture.cloud.login_view import login_view, return_url
+        for unsafe in ('//outside.invalid','https://outside.invalid','/api/me','/auth/twitch','/viewer/login'):
+            self.assertEqual(return_url(login_view(dict(flow=['welcome'],next=[unsafe]),'admin'),'ok'),'/')
+        _,_,headers = self.call('/viewer/login?flow=welcome&channel=alice&move=march&review=join')
+        cookie = dict(headers)['Set-Cookie'].split(';')[0]
+        self.oauth.exchange.side_effect = RuntimeError('private')
+        target = '/auth/callback?'+urlsplit(dict(headers)['Location']).query+'&code=test'
+        dest = dict(self.call(target,headers={'Cookie':cookie})[2])['Location']
+        self.assertEqual(dest,'/viewer?channel=alice&move=march&login=failed#play')
+        self.assertEqual(self.call('/api/community/catalog')[0],404)
+
+    def test_welcome_home_and_host_deep_link(self):
+        from squat_capture.cloud.login_view import login_view, return_url
+        self.assertEqual(return_url(login_view(dict(flow=['welcome'],tab=['home']),'viewer'),'ok'),'/')
+        location = dict(self.call('/leaderboard?type=activity&year=2026&token=private')[2])['Location']
+        query = parse_qs(urlsplit(location).query)
+        self.assertEqual(query['next'], ['/leaderboard?type=activity&year=2026'])
+        self.store.finish_onboarding('11')
+        _,_,headers = self.call('/auth/twitch?flow=welcome&'+urlsplit(location).query)
+        cookie = dict(headers)['Set-Cookie'].split(';')[0]
+        target = '/auth/callback?'+urlsplit(dict(headers)['Location']).query+'&code=test'
+        dest = dict(self.call(target,headers={'Cookie':cookie})[2])['Location']
+        self.assertEqual(dest,query['next'][0])
+        self.assertFalse(self.store.onboarding_pending('11'))
+
     def test_download_budget(self):
         from squat_capture.cloud.download_budget import DownloadBudget
         from concurrent.futures import ThreadPoolExecutor
@@ -2217,6 +2270,7 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(status,200)
         data = json.loads(raw)
         self.assertEqual(data['user'],{'login':'charlie'})
+        self.assertTrue(data['can_delete'])
         self.assertEqual(data['community']['daily_limit'],100)
         status,raw,_ = self.call('/api/viewer/start','POST',viewer,{})
         self.assertEqual(status,200)
@@ -2252,7 +2306,10 @@ class CloudTests(unittest.TestCase):
             self.store.profile('33')
 
     def test_viewer_delete_cannot_delete_channel_owner(self):
+        admin = self.store.login({'user_id':'11','login':'alice'}, {'access_token':'TEST'})
+        self.assertFalse(json.loads(self.call('/api/viewer',token=admin)[1])['can_delete'])
         viewer = self.store.login({'user_id':'11','login':'alice'}, {'access_token':'VIEWER'}, role='viewer')
+        self.assertFalse(json.loads(self.call('/api/viewer',token=viewer)[1])['can_delete'])
         self.assertEqual(self.call('/api/viewer/delete','POST',viewer,{'confirm':'DELETE'})[0],400)
         self.assertEqual(self.store.profile('11')['login'],'alice')
 

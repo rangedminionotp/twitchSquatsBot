@@ -1,3 +1,4 @@
+import {brand} from '../duo/Channel.jsx';
 import {ChevronDown, History, Layers, Radio, Sparkle, Trophy} from 'lucide-react';
 import copy from '../resourceProvider/ConsoleTopbar.js';
 import {NotificationBell} from './NotificationBell.jsx';
@@ -7,7 +8,7 @@ import {accountSettingsHref, cloudEventLogin, cloudLinks, consoleLinks, consoleS
 const navigationIcons = {live:Radio, leaderboard:Trophy, history:History, integrations:Layers};
 
 function CatLogo({cloud}) {
-  if (cloud) return <img className="brand-mascot exerfries-brand-mascot" src="/assets/exerfries-logo-4193250a61.webp" alt=""/>;
+  if (cloud) return <img className="brand-mascot exerfries-brand-mascot" src={brand.logo} alt=""/>;
   const rows = ['..##............##..','..#B#..........#B#..','..#BP#........#PB#..','..#BPP########PPB#..','..#BBBBBBBBBBBBBB#..','.#BBBBBBBBBBBBBBBB#.','.#BBBBBBBBBBBBBBBB#.','#BBBBYYBBBBBBYYBBBB#','#BBBBYYBBBBBBYYBBBB#','#BppBBBBBBBBBBBBppB#','#BBBBBBB#BB#BBBBBBB#','.#BBBBBBBwwBBBBBBB#.','..#BBBBBBBBBBBBBB#..','...##############...'];
   const colors = {'#':'#111016', B:'#25242e', P:'#b6a0ff', Y:'#ffca73', p:'#ff9daf', w:'#fff3cc'};
   return <svg className="brand-mascot" viewBox="0 0 24 24" shapeRendering="crispEdges" aria-hidden="true">
@@ -71,7 +72,7 @@ export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, o
     <header className="topbar console-topbar react-console-topbar" data-cloud={signOut}>
       <a className="sidebar-brand" href={consoleSectionHref('live', base)} onClick={event => follow(event, 'live')} aria-label={copy.brandLinkLabel}>
         <CatLogo cloud={signOut}/>
-        <span>{signOut ? <img className="brand-wordmark" src="/assets/exerfries-wordmark-a97ee9513f.webp" alt={copy.header}/> : copy.header}</span>
+        <span>{signOut ? <img className="brand-wordmark" src={brand.wordmark} alt={copy.header}/> : copy.header}</span>
         {openBeta && <small className="topbar-beta" title={copy.openBetaText}>
           <Sparkle size={14} aria-hidden="true"/>{copy.openBetaTitle}
         </small>}
@@ -99,7 +100,12 @@ export function ConsoleTopbar({page, pageLabel = copy.settingsButton, account, o
               {avatar?.startsWith('https://') && <TwitchAvatar key={avatar} src={avatar}/>}
               <div><strong>{accountName || copy.accountFallback}</strong><small>{connectionStatus}</small></div>
             </div>
-            <div className="account-dropdown-actions"><button type="button" aria-current={!signOut && page === 'settings' ? 'page' : undefined} onClick={() => { menu.current.open = false; if (signOut) location.assign(accountSettingsHref(location)); else onNavigate('settings'); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l1-2h4l1 2 2 1 2-.2 2 3.5-1.5 2v3.4l1.5 2-2 3.5-2-.2-2 1-1 2h-4l-1-2-2-1-2 .2-2-3.5 1.5-2v-3.4L3 8.3l2-3.5 2 .2z"/><circle cx="12" cy="12" r="3"/></svg>{copy.settingsButton}</button>
+            <div className="account-dropdown-actions">
+              {signOut && <>
+                <button type="button" onClick={()=>location.assign('/viewer#discover')}>Find a streamer</button>
+                <button type="button" onClick={()=>location.assign('/')}>Open streamer dashboard</button>
+              </>}
+              <button type="button" aria-current={!signOut && page === 'settings' ? 'page' : undefined} onClick={() => { menu.current.open = false; if (signOut) location.assign(accountSettingsHref(location)); else onNavigate('settings'); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l1-2h4l1 2 2 1 2-.2 2 3.5-1.5 2v3.4l1.5 2-2 3.5-2-.2-2 1-1 2h-4l-1-2-2-1-2 .2-2-3.5 1.5-2v-3.4L3 8.3l2-3.5 2 .2z"/><circle cx="12" cy="12" r="3"/></svg>{copy.settingsButton}</button>
               {!preview && account.canDisconnect && <button type="button" className="disconnect-action" disabled={busy} onClick={disconnect}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H5v14h5m3-12 5 5-5 5m-4-5h9"/></svg>{signOut ? copy.signOutButton : copy.disconnectButton}</button>}
             </div><p className="hint" role="status">{error}</p>
           </div>

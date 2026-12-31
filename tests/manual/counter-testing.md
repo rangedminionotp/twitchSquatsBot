@@ -28,6 +28,29 @@ at clip boundaries and logs process RSS and threads at the end of each pass.
 Compare the cumulative failure count and inspect the memory trend. Exit
 status is nonzero for count mismatches. Keep clips and JSON logs local.
 
+## Knee angle and hip descent regression
+
+The camera watcher and video runner both use `SquatSequence.observe`. Check
+that standing is established before descent, that the detector reaches the
+rise phase at the bottom and that it counts once on visible extension.
+Keep the angle-only demo separate from camera accuracy measurements.
+
+- All three original clips passed (2, 4 and 6 reps). The six positive
+  variants counted 72/72 in both versions. The six negative runs counted
+  zero. These are repeated views of 12 distinct reps.
+- To stress the frontal view, replay the three baseline pose tracks with
+  the image angle replaced by `180 - 0.2 * (180 - angle)` for visible legs.
+  Keep the original 3D angle and body coordinates. The prior detector
+  counted 0/12 and the new one counted 12/12 under this synthetic distortion.
+- To stress frame loss, subsample the same six positive variants at 10,
+  8 and 6.25 Hz with starting offsets of 0, 40, 80 and 120 ms. For each
+  target timestamp take the first available frame at or after it, at most
+  once per frame. Keep its original timestamp. Counts went from 278 to 287,
+  272 to 278 and 272 to 284 respectively out of 288 per rate. Some offsets
+  yield identical samples. Misses remain with short returns and occlusion.
+  This tests detector timing on recorded poses, not model performance at
+  those frame rates or the live camera.
+
 ## Offline results on 2026-12-16
 
 - Eight virtual hours, 276,719 frames, 4,800 of 4,800 reps, 1,440 interrupted

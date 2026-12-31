@@ -44,6 +44,9 @@ function SetupSteps({step, children}) {
 }
 
 export function AutoCount({snapshot:s, busy, mutate}) {
+  useEffect(()=>{
+    if (location.hash==='#windows') document.getElementById('windows')?.scrollIntoView({block:'center'});
+  },[]);
   const {paired,enabled,target,installer} = s.desktop;
   const [requested,setRequested] = useState(false);
   const [manage,setManage] = useState(false);
@@ -89,7 +92,7 @@ export function AutoCount({snapshot:s, busy, mutate}) {
       setRequested(true);
     } }}>{copy.unpair}</button>;
 
-  return <section className="card windows-counter" aria-labelledby="counter-title">
+  return <section id="windows" className="card windows-counter" aria-labelledby="counter-title">
     <div className="counter-header">
       <CounterCat state={cat}/>
       <div className="counter-heading">

@@ -12,6 +12,72 @@ from scripts.streamlabs_counter.rehearsal import dry_run
 
 
 class MovementTests(unittest.TestCase):
+    def test_spatial_bend_requires_hip_descent_and_full_return(self):
+        up = (170, 170, (.15, .43, .66))
+        bend = (168, 134, (.23, .51, .67))
+        bottom = (166, 102, (.33, .61, .69))
+        almost_up = (145, 142, (.17, .45, .66))
+        for middle, finish, expected in [
+            ([bend]*3 + [bottom]*5, [up]*5, 1),
+            ([bend]*3 + [bottom]*5, [almost_up]*8, 0),
+            ([bend]*3 + [bottom]*5, [(170, 110, up[2])]*6, 0),
+            ([bend]*3 + [bottom]*5, [(170, 170, bottom[2])]*6, 0),
+            ([bend]*3 + [bottom]*5, [(170, 170, None)] + [up]*5, 0),
+            ([bend]*3 + [(75, 170, bottom[2])]*5, [up]*5, 0),
+            ([bend]*3 + [(166, 95, up[2])]*5, [up]*5, 0),
+            ([bend]*3 + [(166, 95, (.32, .61, .84))]*5, [up]*5, 0),
+            ([bend]*3 + [(166, None, bottom[2])]*5, [up]*5, 0),
+            ([bend]*41 + [bottom]*5, [up]*5, 0),
+            ([bottom]*5, [up]*5, 0),
+        ]:
+            with self.subTest(middle=middle, finish=finish):
+                seq = SquatSequence()
+                samples = [up]*5 + middle + finish
+                self.assertEqual(sum(seq.update(a, i*.08, spatial_angle=z, body=b, frontal=True)
+                                     for i, (a, z, b) in enumerate(samples)), expected)
+
+    def test_slow_descent_keeps_reference_and_low_fps_finish_requires_extension(self):
+        for last_angle, expected in [(145, False), (170, True)]:
+            seq = SquatSequence()
+            for i in range(12):
+                delta = max(0, i - 4) * .007
+                self.assertFalse(seq.update(170, i*.16, body=(.15+delta, .43+delta, .66), spatial_angle=165))
+            self.assertAlmostEqual(seq.standing[0], .43)
+            self.assertFalse(seq.update(168, 1.92, body=(.23, .51, .67), spatial_angle=134))
+            for i in range(13, 17):
+                self.assertFalse(seq.update(166, i*.16, body=(.33, .61, .69), spatial_angle=102))
+            self.assertEqual(seq.phase, "up")
+            self.assertFalse(seq.update(145, 2.72, body=(.17, .45, .66), spatial_angle=142))
+            self.assertEqual(seq.update(last_angle, 2.88, body=(.15, .43, .66), spatial_angle=170), expected)
+
+    def test_frontal_squat_requires_descent_and_visible_return(self):
+        stand = (170, (.15, .43, .66))
+        bend = (144, (.23, .51, .67))
+        bottom = (121, (.33, .61, .69))
+        covered = (None, bottom[1])
+        chair = (95, (.42, .65, .67))
+        for samples, expected in [
+            ([bend]*4 + [bottom]*5, 1),
+            ([bend]*4 + [covered]*13, 1),
+            ([bend]*4 + [covered]*15 + [(None, None)], 0),
+            ([bend]*4 + [covered]*46, 0),
+            ([bend]*4 + [bottom]*5 + [stand]*6 + [bend]*4 + [bottom]*4, 2),
+            ([chair]*10, 0),
+            ([bend]*10, 0),
+            ([bend]*4 + [bottom]*2, 0),
+            ([bend]*4 + [bottom]*72, 0),
+            ([bend]*4 + [(None, None)]*2 + [bottom]*6, 0),
+            ([bend]*4 + [(115, (.22, .61, .69))]*6, 0),
+        ]:
+            with self.subTest(samples=samples):
+                seq = SquatSequence()
+                reps = [i for i, (a, b) in enumerate([stand]*6 + samples + [stand]*8)
+                        if seq.update(a, i*.08, body=b, frontal=b is not None,
+                                      occluded=a is None and b is not None)]
+                self.assertEqual(len(reps), expected)
+                if expected:
+                    self.assertGreaterEqual(reps[-1], 6 + len(samples) + 2)
+
     def test_finish_with_short_visible_window_no_bouncing_or_duplicate_frames(self):
         up = (170, (.20, .45, .70))
         low = (70, (.42, .68, .72))

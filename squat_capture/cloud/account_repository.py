@@ -15,7 +15,7 @@ class AccountRepository:
         self.connection = connection
         self.cipher = cipher
 
-    def start_oauth(self, purpose='admin', *, session_binding=None):
+    def start_oauth(self, purpose='admin', *, session_binding=None, return_view=None):
         if purpose not in ('admin', 'viewer', 'events', 'rewards', 'setup', 'streamlabs', 'badges'):
             raise ValueError('Invalid OAuth purpose')
         if (purpose == 'streamlabs') != bool(session_binding):
@@ -23,17 +23,19 @@ class AccountRepository:
         state, binding = secrets.token_urlsafe(32), session_binding or secrets.token_urlsafe(32)
         with self.connection() as db:
             db.execute('DELETE FROM oauth_states WHERE expires <= ?', (time.time(),))
-            db.execute('INSERT INTO oauth_states(hash,binding,expires,purpose) VALUES (?, ?, ?, ?)',
-                       (digest(state), digest(binding), time.time() + 600, purpose))
+            db.execute('INSERT INTO oauth_states(hash,binding,expires,purpose,return_view) VALUES (?, ?, ?, ?, ?)',
+                       (digest(state), digest(binding), time.time() + 600, purpose, json.dumps(return_view)))
         return state, binding
 
-    def consume_oauth(self, state, binding, *, streamlabs=False):
+    def consume_oauth(self, state, binding, *, streamlabs=False, with_view=False):
         if not state or not binding:
             return None
         with self.connection() as db:
             row = db.execute("DELETE FROM oauth_states WHERE hash=? AND binding=? AND expires>? "
-                             "AND (purpose='streamlabs')=? RETURNING purpose",
+                             "AND (purpose='streamlabs')=? RETURNING purpose,return_view",
                              (digest(state), digest(binding), time.time(), streamlabs)).fetchone()
+            if row and with_view:
+                return row['purpose'], json.loads(row['return_view'] or 'null')
             return row['purpose'] if row else None
 
     @staticmethod
@@ -167,6 +169,9 @@ class AccountRepository:
             if not user:
                 raise ValueError('Unknown viewer')
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if 'play_members' in tables:
+                db.execute('DELETE FROM play_members WHERE viewer=?', (uid,))
+                db.execute('DELETE FROM play_requests WHERE actor=? AND owner<>?', (uid,uid))
             if 'community_contributions' in tables and 'community_channels' in tables:
                 totals = db.execute(
                     'SELECT owner_id,COALESCE(SUM(amount),0) AS amount FROM community_contributions '

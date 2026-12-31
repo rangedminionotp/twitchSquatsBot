@@ -1,8 +1,10 @@
+import {createProgressQueue, runTarget} from './viewer-progress.mjs';
 import {ViewerSquatDetector} from './viewer-core.mjs';
 import {kneeAngle} from './capture-core.mjs';
 import {loadPose} from './pose.mjs';
 
 const $ = id => document.getElementById(id);
+const progress = createProgressQueue();
 const detector = new ViewerSquatDetector();
 const video = $('video'), canvas = $('skeleton'), context = canvas.getContext('2d');
 let csrf = '', stream = null, model = null, run = null, community = null;
@@ -26,7 +28,7 @@ async function request(path, body) {
   const response = await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(7000),
     ...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body)})});
   let data={}; try { data=await response.json(); } catch {}
-  if (!response.ok) throw Object.assign(Error(data.error || 'Request failed'),{status:response.status});
+  if (!response.ok) throw Object.assign(Error(data.error || 'Request failed'),{status:response.status, code:data.code});
   return data;
 }
 
@@ -37,15 +39,17 @@ function renderCommunity(value) {
   $('todayCount').textContent=`${value.today ?? 0} / ${value.daily_limit}`;
   $('remaining').textContent=value.remaining_today === 0 ? 'Daily limit reached. Come back tomorrow.' : `${value.remaining_today} contributions remaining today.`;
   $('dailyMeter').style.width=`${Math.min(100,100*(value.today ?? 0)/value.daily_limit)}%`;
-  if (run) { $('runCount').textContent=run.accepted; $('runTarget').textContent=`/ ${run.target}`; }
+  $('runCount').textContent=progress.count ?? run?.accepted ?? 0;
+  $('runTarget').textContent=`/ ${runTarget(run,value)}`;
 }
 
 function renderButtons() {
   const signedIn=!!csrf, hasCamera=!!stream, capped=community?.remaining_today===0;
-  $('startCamera').disabled=busy || !signedIn || hasCamera;
+  $('startCamera').disabled=busy || !signedIn || hasCamera || sending || !!pending;
   $('devices').disabled=busy || hasCamera;
   $('stopCamera').disabled=!hasCamera;
-  $('calibrate').disabled=busy || !signedIn || !hasCamera || capped || !!pending;
+  $('calibrate').disabled=busy || !signedIn || !hasCamera || mode==='calibration-submit' || capped || sending || !!pending;
+  $('deleteData').disabled=$('logout').disabled=busy || sending;
   $('retry').hidden=!pending;
   $('retry').disabled=busy || sending;
   $('cameraBadge').textContent=hasCamera ? (mode==='tracking'?'Counting':mode.startsWith('calibrat')?'Calibrating':'Camera on') : 'Camera off';
@@ -66,14 +70,24 @@ function renderDetector(result, angle=null) {
 async function identity() {
   try {
     const data=await request('/api/viewer'); csrf=data.csrf;
-    $('account').textContent=`${data.user.login} · signed in`; $('logout').hidden=false; $('deleteData').hidden=false; $('loginPanel').hidden=true;
-    run=data.community.run; renderCommunity(data.community);
-    if (run) { $('runCount').textContent=run.accepted; $('runTarget').textContent=`/ ${run.target}`; }
+    $('account').textContent=`${data.user.login} · signed in`; $('logout').hidden=false; $('deleteData').hidden=data.can_delete!==true; $('loginPanel').hidden=true;
+    run=data.community.run;
+    progress.restore(data.progress_scope,run);
+    renderCommunity(data.community);
+    if(progress.count!=null) {
+      pending=true;
+      if (location.search && new URLSearchParams(location.search).has('login')) {
+        status('Saved reps waiting. Choose Retry to submit them.');
+        renderButtons();
+      } else await sendProgress();
+      return;
+    }
+    if(progress.warning) { status(progress.warning,true); return; }
     status('Camera processing is local. Nothing is counted until calibration succeeds.');
   } catch (error) {
     if (error.status!==401) throw error;
     csrf=''; $('account').textContent='Guest'; $('logout').hidden=true; $('deleteData').hidden=true; $('loginPanel').hidden=false;
-    try { const data=await request('/api/community'); $('channel').textContent=data.channel; $('communityTotal').textContent=format(data.community_total); }
+    try { const data=await request('/api/community'); $('runTarget').textContent=`/ ${runTarget(null,data)}`; $('channel').textContent=data.channel; $('communityTotal').textContent=format(data.community_total); }
     catch { $('communityTotal').textContent='—'; }
     status('Sign in with Twitch to contribute.');
   } finally { renderButtons(); }
@@ -104,45 +118,65 @@ async function startCamera() {
 function stopCamera() {
   stream?.getTracks().forEach(track=>track.stop()); stream=null; video.srcObject=null; context.clearRect(0,0,canvas.width,canvas.height);
   $('placeholder').hidden=false; detector.reset(); renderDetector(detector.snapshot()); setMode('idle');
-  status('Camera off. Server totals are unchanged.');
+  status('Camera off.');
 }
 
 async function beginCalibration() {
-  const data=await request('/api/viewer/start',{}); run=data.run; renderCommunity(data.community);
+  if(!stream || sending || pending || mode==='calibration-submit') return;
+  const camera=stream;
+  setMode('camera');
+  const data=await request('/api/viewer/start',{});
+  if(stream!==camera) return;
+  run=data.run;
+  renderCommunity(data.community);
   $('runCount').textContent=run.accepted; $('runTarget').textContent=`/ ${run.target}`;
   status('Loading the on-device pose model…');
   try { model ||= await loadPose(); } catch { throw Error('Could not load the pose model. Check your connection and try again.'); }
+  if(stream!==camera) return;
   detector.beginCalibration(performance.now()); renderDetector(detector.snapshot()); setMode('calibrating');
   status('Stand tall and hold still. Calibration normally takes a few seconds.');
 }
 
 async function submitCalibration(result) {
+  const camera=stream;
   setMode('calibration-submit');
   try {
     const data=await request('/api/viewer/calibrate',{run_id:run.id,standing_angle:result.standing_angle,squat_angle:result.squat_angle,duration_ms:result.duration_ms});
+    if(stream!==camera) return;
     run=data.run; elapsedBase=run.elapsed_ms; trackingStarted=performance.now(); renderCommunity(data.community); setMode('tracking');
     status('Calibration accepted. Complete a full squat to contribute.');
-  } catch (error) { setMode('paused'); status(error.message+' Select Calibrate & play to try again.',true); }
+  } catch (error) { if(stream!==camera) return; setMode('paused'); status(error.message+' Select Calibrate & play to try again.',true); }
 }
 
-async function sendProgress(payload) {
+async function sendProgress() {
   const wasRetry=!!pending;
   sending=true; renderButtons();
   try {
-    const data=await request('/api/viewer/progress',payload); run=data.run; pending=null; renderCommunity(data.community);
+    const camera=stream;
+    await progress.drain(payload=>request('/api/viewer/progress',payload),data=>{
+      run=data.run; renderCommunity(data.community);
+    });
+    pending=null;
+    if(wasRetry && !stream) status('Saved reps confirmed. Start the camera to continue.');
+    if (!stream || stream!==camera || (mode==='paused' && !wasRetry)) return;
     if (run.status==='completed') { setMode('complete'); status(`Run complete — ${run.accepted} squats added. Start another round if you still have allowance.`); }
     else if (wasRetry) { setMode('camera'); status(`Saved rep accepted: ${run.accepted} / ${run.target}. Recalibrate to continue safely.`); }
     else status(`Accepted: ${run.accepted} / ${run.target}. Keep going.`);
-  } catch (error) { pending=payload; setMode('paused'); status(`Rep saved for retry: ${error.message}`,true); }
+  } catch (error) {
+    if (progress.count==null) {
+      pending=null; stopCamera(); renderCommunity(community);
+      status(error.message+' Reload to check your confirmed progress.',true);
+      return;
+    }
+    pending=true; setMode(stream?'paused':'idle'); status(`Rep saved for retry: ${error.message}`,true); }
   finally { sending=false; renderButtons(); }
 }
 
 function acceptRep(now) {
-  if (sending || pending || !run) { status('Waiting for the previous rep to be accepted…'); return; }
-  const count=run.accepted+1, sequence=run.seq+1;
-  const elapsed=Math.round(elapsedBase+now-trackingStarted);
-  $('runCount').textContent=count;
-  void sendProgress({run_id:run.id,sequence,count,elapsed_ms:elapsed});
+  if (pending || !progress.enqueue(run,elapsedBase,trackingStarted,now)) return;
+  if(progress.warning) status(progress.warning,true);
+  $('runCount').textContent=progress.count;
+  if (!sending) void sendProgress();
 }
 
 function drawPose(points) {
@@ -173,11 +207,11 @@ async function action(task) { if (busy) return; busy=true;renderButtons();try{aw
 $('startCamera').onclick=()=>action(startCamera);
 $('stopCamera').onclick=stopCamera;
 $('calibrate').onclick=()=>action(beginCalibration);
-$('retry').onclick=()=>action(async()=>{if(!pending)return;await sendProgress(pending);});
-$('logout').onclick=()=>action(async()=>{await request('/api/logout',{});stopCamera();location.reload();});
+$('retry').onclick=()=>action(async()=>{if(!pending)return;await sendProgress();});
+$('logout').onclick=()=>action(async()=>{await request('/api/logout',{});progress.clear();stopCamera();location.reload();});
 $('deleteData').onclick=()=>action(async()=>{
-  if (!confirm('Delete your Community Squats viewer account, calibration history, flags, and contributions? Your accepted reps will be removed from the community total. This cannot be undone.')) return;
-  await request('/api/viewer/delete',{confirm:'DELETE'}); stopCamera(); location.assign('/viewer');
+  if (!confirm('Delete your Community Squats viewer account, calibration history, flags, contributions, Play wallet and challenges? Your accepted reps will be removed from the community total. This cannot be undone.')) return;
+  await request('/api/viewer/delete',{confirm:'DELETE'}); progress.clear(); stopCamera(); location.assign('/viewer');
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='tracking'){setMode('paused');status('Counting paused while this tab is hidden. Recalibrate to continue.',true);}});
 window.addEventListener('pagehide',()=>stream?.getTracks().forEach(track=>track.stop()));

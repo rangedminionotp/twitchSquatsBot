@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {createViewer} from './controller.js';
 import {viewerData} from './data.js';
 
@@ -13,5 +13,6 @@ export function useViewer() {
     controller.current = instance;
     return () => { controller.current = null; instance.dispose(); };
   }, []);
-  return {data:viewerData(state), video, canvas, device, setDevice, invoke: (action, ...args) => controller.current?.[action](...args)};
+  const invoke = useCallback((action, ...args) => controller.current?.[action](...args), []);
+  return {data:viewerData(state), video, canvas, device, setDevice, invoke};
 }

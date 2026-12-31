@@ -50,11 +50,11 @@ class Store:
         finally:
             db.close()
 
-    def start_oauth(self, purpose='admin', *, session_binding=None):
-        return self.accounts.start_oauth(purpose, session_binding=session_binding)
+    def start_oauth(self, purpose='admin', *, session_binding=None, return_view=None):
+        return self.accounts.start_oauth(purpose, session_binding=session_binding, return_view=return_view)
 
-    def consume_oauth(self, state, binding, *, streamlabs=False):
-        return self.accounts.consume_oauth(state, binding, streamlabs=streamlabs)
+    def consume_oauth(self, state, binding, *, streamlabs=False, with_view=False):
+        return self.accounts.consume_oauth(state, binding, streamlabs=streamlabs, with_view=with_view)
 
     def registration_open(self):
         return self.accounts.registration_open()

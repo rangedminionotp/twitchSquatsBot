@@ -1,5 +1,7 @@
 {
   "header": "Exerfries",
+  "viewerName": "",
+  "viewerCsrf": "",
   "openBetaTitle": "Exerfries is in Open Beta!",
   "openBetaText": "Enjoy all Pro features for free during the beta.",
   "loginButton": "Log in",

@@ -42,6 +42,7 @@ const context=vm.createContext({console,AbortSignal,setTimeout,clearTimeout,isSe
 
 const module=new vm.SourceTextModule(source,{context});
 await module.link(async name=>{
+  if(name.includes('viewer-progress')) return new vm.SourceTextModule(await readFile(new URL('../../static/cloud/viewer-progress.mjs',import.meta.url),'utf8'),{context});
   if(name.includes('viewer-core')) return new vm.SourceTextModule(`
     export class ViewerSquatDetector {
       snapshot(){return {stage:'idle',calibration_progress:0,standing_angle:null,squat_angle:null,duration_ms:0};}

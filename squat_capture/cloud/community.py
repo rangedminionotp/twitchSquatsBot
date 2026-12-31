@@ -9,6 +9,10 @@ class CommunityConflict(Exception):
     """The request is valid JSON but conflicts with the run or daily ledger."""
 
 
+class RepTooEarly(CommunityConflict):
+    """The original payload can succeed after the server clock catches up."""
+
+
 class Community:
     DAILY_LIMIT = 100
     RUN_TARGET = 20
@@ -16,6 +20,7 @@ class Community:
     MIN_SERVER_REP_SECONDS = 0.55
 
     def __init__(self, store, owner_id, timezone='America/Los_Angeles', clock=time.time):
+        self.play = None
         self.store = store
         self.owner_id = owner_id.strip() if isinstance(owner_id, str) else ''
         try:
@@ -65,7 +70,7 @@ class Community:
                     PRIMARY KEY(owner_id,viewer_id,day,reason));
             ''')
 
-    def _day(self, now):
+    def day(self, now):
         return datetime.fromtimestamp(now, self.timezone).date().isoformat()
 
     def _channel(self, db):
@@ -98,7 +103,7 @@ class Community:
             login, channel = self._channel(db)
             return {'channel': login, 'community_total': channel['total'],
                     'daily_limit': channel['daily_limit'], 'run_target': channel['run_target'],
-                    'day': self._day(now)}
+                    'day': self.day(now)}
 
     def admin(self, owner_id, limit=30):
         if owner_id != self.owner_id:
@@ -123,7 +128,7 @@ class Community:
         now, day = self.clock(), None
         with self.store.connection() as db:
             login, channel = self._channel(db)
-            day = self._day(now)
+            day = self.day(now)
             accepted = self._daily(db, viewer_id, day)
             run = db.execute("SELECT * FROM community_runs WHERE owner_id=? AND viewer_id=? AND day=? "
                              "AND status IN ('calibrating','active') ORDER BY started DESC LIMIT 1",
@@ -140,7 +145,7 @@ class Community:
             _login, channel = self._channel(db)
             if not db.execute('SELECT 1 FROM users WHERE id=?', (viewer_id,)).fetchone():
                 raise ValueError('Unknown viewer')
-            day = self._day(now)
+            day = self.day(now)
             db.execute("UPDATE community_runs SET status='expired',updated=? WHERE owner_id=? AND viewer_id=? "
                        "AND day<>? AND status IN ('calibrating','active')", (now,self.owner_id,viewer_id,day))
             current = db.execute("SELECT * FROM community_runs WHERE owner_id=? AND viewer_id=? AND day=? "
@@ -171,7 +176,7 @@ class Community:
             db.execute('BEGIN IMMEDIATE')
             row = db.execute('SELECT * FROM community_runs WHERE id=? AND owner_id=? AND viewer_id=?',
                              (run_id,self.owner_id,viewer_id)).fetchone()
-            if not row or row['day'] != self._day(now):
+            if not row or row['day'] != self.day(now):
                 raise CommunityConflict('Contribution run not found or expired')
             if row['status'] not in ('calibrating','active'):
                 raise CommunityConflict('Contribution run is no longer active')
@@ -181,7 +186,9 @@ class Community:
                            (standing_angle,squat_angle,now,now,run_id))
             return self._run(db.execute('SELECT * FROM community_runs WHERE id=?',(run_id,)).fetchone())
 
-    def progress(self, viewer_id, run_id, sequence, count, elapsed_ms):
+    def progress(self, viewer_id, run_id, sequence, count, elapsed_ms, *, reward=True, invite_id=None):
+        if invite_id is not None and (type(invite_id) is not str or not 1 <= len(invite_id) <= 80):
+            raise ValueError('Invalid invitation')
         if any(type(value) is not int for value in (sequence,count,elapsed_ms)):
             raise ValueError('Progress values must be whole numbers')
         if sequence < 1 or count < 1 or elapsed_ms < 0:
@@ -193,7 +200,7 @@ class Community:
             _login, channel = self._channel(db)
             row = db.execute('SELECT * FROM community_runs WHERE id=? AND owner_id=? AND viewer_id=?',
                              (run_id,self.owner_id,viewer_id)).fetchone()
-            if not row or row['day'] != self._day(now):
+            if not row or row['day'] != self.day(now):
                 raise CommunityConflict('Contribution run not found or expired')
             if (sequence == row['seq'] and count == row['accepted'] and
                     elapsed_ms == row['client_elapsed_ms']):
@@ -205,9 +212,9 @@ class Community:
             if count > row['target'] or elapsed_ms <= row['client_elapsed_ms']:
                 raise CommunityConflict('Progress exceeds this run')
             if elapsed_ms < count * self.MIN_CLIENT_REP_MS:
-                speed_error = 'Reported movement is too fast'
+                speed_error = CommunityConflict('Reported movement is too fast')
             elif now - row['calibrated_at'] < count * self.MIN_SERVER_REP_SECONDS:
-                speed_error = 'Contribution arrived too quickly'
+                speed_error = RepTooEarly('Contribution arrived too quickly')
             if speed_error:
                 db.execute('INSERT INTO community_flags(owner_id,viewer_id,day,reason,first_seen,last_seen) '
                            'VALUES(?,?,?,?,?,?) ON CONFLICT(owner_id,viewer_id,day,reason) '
@@ -225,11 +232,14 @@ class Community:
                            'ON CONFLICT(owner_id,viewer_id,day) DO UPDATE SET accepted=accepted+excluded.accepted',
                            (self.owner_id,viewer_id,row['day'],delta))
                 db.execute('UPDATE community_channels SET total=total+? WHERE owner_id=?',(delta,self.owner_id))
-                db.execute('INSERT INTO community_contributions(owner_id,viewer_id,run_id,seq,day,amount,created) '
+                contribution = db.execute('INSERT INTO community_contributions(owner_id,viewer_id,run_id,seq,day,amount,created) '
                            'VALUES(?,?,?,?,?,?,?)',(self.owner_id,viewer_id,run_id,sequence,row['day'],delta,now))
+                if self.play and reward:
+                    self.play.contribution(db, viewer_id, {'id':contribution.lastrowid,
+                                           'day':row['day'], 'amount':delta}, now, invite_id)
                 result = self._run(db.execute('SELECT * FROM community_runs WHERE id=?',(run_id,)).fetchone())
         if speed_error:
-            raise CommunityConflict(speed_error)
+            raise speed_error
         return result
 
     def revoke(self, owner_id, contribution_id):
@@ -246,6 +256,8 @@ class Community:
             if not row:
                 raise CommunityConflict('Contribution not found')
             if not row['revoked']:
+                if self.play:
+                    self.play.revoke(db, row, now)
                 db.execute('UPDATE community_contributions SET revoked=1 WHERE id=?',(contribution_id,))
                 db.execute('UPDATE community_channels SET total=MAX(0,total-?) WHERE owner_id=?',
                            (row['amount'],self.owner_id))

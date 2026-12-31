@@ -61,7 +61,7 @@ def build_handler(settings, session_lookup, get_routes, actions, eventsub, actio
                 return False
             if path.startswith('/downloads/'):
                 self.cutoff = MEDIA
-            elif (path.startswith(('/leaderboard/', '/api/leaderboard/', '/viewer', '/api/viewer',
+            elif (path.startswith(('/leaderboard/', '/api/leaderboard/', '/viewer', '/api/viewer', '/play',
                                    '/api/community', '/auth/', '/overlay/'))
                   or path in ('/privacy', '/rules')):
                 self.cutoff = PUBLIC
@@ -130,7 +130,7 @@ def build_handler(settings, session_lookup, get_routes, actions, eventsub, actio
                 policy = ("script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' "
                           "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task; "
                           "media-src 'self' blob:; ")
-            if path.startswith('/overlay/') and mime.startswith('text/html'):
+            if (landing_page or path.startswith('/overlay/')) and mime.startswith('text/html'):
                 policy += "media-src 'self'; "
             if path == '/camera-feed':
                 policy += "media-src 'self' blob:; "
@@ -138,7 +138,7 @@ def build_handler(settings, session_lookup, get_routes, actions, eventsub, actio
                 self.send_header('X-Robots-Tag', 'noindex, nofollow')
             avatars = (path in DASHBOARD_PATHS and not landing_page) or path == '/camera' or path.startswith('/leaderboard/')
             images = "'self' https://static-cdn.jtvnw.net" if avatars else "'self'"
-            fonts = "font-src 'self'; " if path in DASHBOARD_PATHS or path == '/camera' else ''
+            fonts = "font-src 'self'; " if path in DASHBOARD_PATHS or camera_page else ''
             self.send_header('Content-Security-Policy', "default-src 'none'; " + policy + fonts + f"style-src 'self'; img-src {images}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
             self.send_header('Permissions-Policy', 'camera=(self), microphone=()' if camera_page or console else 'camera=(), microphone=()')
             if not settings.development:

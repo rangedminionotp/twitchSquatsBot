@@ -1,0 +1,47 @@
+{
+  "viewer": "PixelPaws",
+  "channel": "nannersowo",
+  "openingDebt": 1070,
+  "support": {
+    "goal": 50,
+    "raised": 37,
+    "prize": "golden-kitten",
+    "volume": 35,
+    "maximum": 1000000,
+    "tiers": [
+      {
+        "min": 1,
+        "picks": [
+          "choco-rush"
+        ],
+        "tone": "berry"
+      },
+      {
+        "min": 5,
+        "group": "subscriptions",
+        "tone": "violet"
+      },
+      {
+        "min": 10,
+        "picks": [
+          "spinach-overdrive"
+        ],
+        "tone": "mint"
+      },
+      {
+        "min": 20,
+        "picks": [
+          "night-shift"
+        ],
+        "tone": "blue"
+      },
+      {
+        "min": 50,
+        "picks": [
+          "golden-kitten"
+        ],
+        "tone": "sun"
+      }
+    ]
+  }
+}

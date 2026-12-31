@@ -80,8 +80,7 @@ async def watch(device_id, stopped, report, running, open_reader, make_pose,
                         angle = pose.angle(frame, now)
                         if stopped() or (gate and not gate.allowed()):
                             break
-                        if sequence.update(angle, now, occluded=getattr(pose, "occluded", False),
-                                           body=getattr(pose, "body", None)):
+                        if sequence.observe(pose, angle, now):
                             if gate and (not running() or not getattr(gate, "connected", True)):
                                 break
                             reps += 1
@@ -91,7 +90,7 @@ async def watch(device_id, stopped, report, running, open_reader, make_pose,
                                 emit_rep(reps)
                         hint = {"stand": "Stand tall", "down": "Ready · Squat down",
                                 "up": "Rise to finish the rep"}[sequence.phase]
-                        if angle is None:
+                        if angle is None and not (sequence.phase == "up" and getattr(pose, "frontal", False)):
                             hint = ("Keep one full leg in view" if sequence.last_valid is not None
                                     else "Show both shoulders and one full leg")
                         report(hint, reps)

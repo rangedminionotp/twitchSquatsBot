@@ -138,6 +138,8 @@ def install(db):
     if 'role' not in session_columns:
         db.execute("ALTER TABLE sessions ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'")
     oauth_columns = {row['name'] for row in db.execute('PRAGMA table_info(oauth_states)')}
+    if 'return_view' not in oauth_columns:
+        db.execute('ALTER TABLE oauth_states ADD COLUMN return_view TEXT')
     if 'purpose' not in oauth_columns:
         db.execute("ALTER TABLE oauth_states ADD COLUMN purpose TEXT NOT NULL DEFAULT 'admin'")
     user_columns = {row['name'] for row in db.execute('PRAGMA table_info(users)')}

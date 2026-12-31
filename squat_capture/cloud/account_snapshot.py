@@ -26,6 +26,7 @@ def account_reader(settings, store, rewards, challenges, studio, registration,
         warning = traffic.notice() if studio.access.is_owner(uid) else None
         return {'user': store.profile(uid, include_completion=True), 'csrf': session['csrf'],
                 **({'bandwidth': warning} if warning else {}),
+                **({'community_play': True} if settings.community_play and uid==settings.community_owner_id else {}),
                 **registration.controls(uid),
                 'event_permissions': None if scopes is None else sorted(set(scopes) & set(SCOPES.values())),
                 'required_event_permissions': sorted({SCOPES[kind] for kind in kinds}),

@@ -27,6 +27,10 @@ class Settings:
     open_beta: bool = False
     public_download_mb: int = 0
     bandwidth_guard: str = '0'
+    viewer_share_board: bool = False
+    viewer_tip_url: str = ''
+    community_play: bool = False
+    viewer_share_rules: bool = False
 
     @property
     def events_available(self):
@@ -37,6 +41,8 @@ class Settings:
 
     def __post_init__(self):
         parse_guard(self.bandwidth_guard)
+        if self.community_play and not (self.development and self.community_owner_id):
+            raise ValueError('Play requires an isolated local community')
         if not 0 <= self.public_download_mb <= (2**63 - 1) // 1_000_000:
             raise ValueError('CLOUD_PUBLIC_DOWNLOAD_MB must be a non-negative monthly budget')
         url = urlsplit(self.origin)
@@ -78,6 +84,9 @@ class Settings:
                    os.environ.get('CLOUD_PUBLIC_REGISTRATION') == '1',
                    streamlabs_client_id=os.environ.get('CLOUD_STREAMLABS_CLIENT_ID', '').strip(),
                    streamlabs_client_secret=os.environ.get('CLOUD_STREAMLABS_CLIENT_SECRET', '').strip(),
+                   viewer_share_rules=os.environ.get('CLOUD_VIEWER_SHARE_RULES') == '1',
+                   viewer_share_board=os.environ.get('CLOUD_VIEWER_SHARE_BOARD') == '1',
+                   viewer_tip_url=os.environ.get('CLOUD_VIEWER_TIP_URL', '').strip(),
                    open_beta=os.environ.get('CLOUD_OPEN_BETA') == '1',
                    public_download_mb=int(os.environ.get('CLOUD_PUBLIC_DOWNLOAD_MB', '0')),
                    bandwidth_guard=os.environ.get('CLOUD_BANDWIDTH_GUARD', '0'))

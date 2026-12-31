@@ -168,6 +168,17 @@ class Donations:
                 self.store.record_support_quantity(db, uid, event_key, amount, currency)
             return True
 
+    def daily_total(self, uid, source, now):
+        with self.store.connection() as db:
+            return self._daily_total(db, uid, source, now)
+
+    def receipt(self, uid, source, event_id):
+        with self.store.connection() as db:
+            row = db.execute(
+                'SELECT amount, facts FROM event_receipts JOIN activity_ledger USING(user_id,event_key) '
+                'WHERE user_id=? AND event_key=?', (uid, source + ':' + event_id)).fetchone()
+        return (row['amount'], json.loads(row['facts'])) if row else None
+
     @staticmethod
     def _daily_total(db, uid, source, now):
         """Read under the receipt write lock so concurrent tips share one allowance."""

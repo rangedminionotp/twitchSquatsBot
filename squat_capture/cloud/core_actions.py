@@ -1,5 +1,5 @@
 """Built-in cloud command routes and domain error mappings."""
-from squat_capture.cloud.community import CommunityConflict
+from squat_capture.cloud.community import CommunityConflict, RepTooEarly
 from squat_capture.cloud.rep_rules import ChallengeConflict, DailyLimitReached
 from squat_capture.cloud.reward_rates import RewardConflict
 from squat_capture.cloud.subscriptions import has_points, SCOPES, desired
@@ -10,6 +10,8 @@ def action_error(error):
         return 409, {'error': str(error), 'code': 'rules_conflict'}
     if isinstance(error, DailyLimitReached):
         return 409, {'error': str(error), 'code': 'daily_rep_limit'}
+    if isinstance(error, RepTooEarly):
+        return 409, {'error': str(error), 'code':'retry_progress'}
     if isinstance(error, (ChallengeConflict, CommunityConflict)):
         return 409, {'error': str(error)}
     return None
@@ -96,6 +98,13 @@ def register_core_actions(actions, settings, store, challenges, rewards, communi
     ok('/api/viewer/start', viewer_run(community.start), allow_viewer=True)
     ok('/api/viewer/calibrate', viewer_run(community.calibrate),
        fields=('run_id', 'standing_angle', 'squat_angle', 'duration_ms'), allow_viewer=True)
-    ok('/api/viewer/progress', viewer_run(community.progress),
-       fields=('run_id', 'sequence', 'count', 'elapsed_ms'), allow_viewer=True)
+    def progress(session, payload, _token):
+        uid = session['user_id']
+        run = community.progress(uid, **payload, reward=session['role']=='viewer')
+        return 200, {'run':run, 'community':community.viewer(uid)}, False
+
+    progress_fields = {'run_id', 'sequence', 'count', 'elapsed_ms'}
+    actions.add('/api/viewer/progress', progress, allow_viewer=True,
+                accepts=lambda body: body.keys() == progress_fields or
+                (community.play is not None and body.keys() == progress_fields | {'invite_id'}))
     actions.add('/api/viewer/delete', delete_viewer, accepts=confirmed, allow_viewer=True)

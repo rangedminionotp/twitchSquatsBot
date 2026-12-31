@@ -64,7 +64,7 @@ def replay(pose, path, offset, case):
             continue
         now = (offset+i) * .08
         angle = pose.angle(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB), now)
-        if sequence.update(angle, now, body=pose.body, occluded=pose.occluded):
+        if sequence.observe(pose, angle, now):
             events.append(i)
     return i + 1, events
 

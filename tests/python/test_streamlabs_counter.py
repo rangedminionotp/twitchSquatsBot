@@ -5,7 +5,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from scripts.streamlabs_counter.detector import SquatSequence, knee_angle, leg_occluded
+from scripts.streamlabs_counter.detector import SquatSequence, knee_angle, knee_angles, leg_occluded
 from scripts.streamlabs_counter.sync import Sync
 from scripts.streamlabs_counter.watcher import streamlabs_running, watch
 from scripts.streamlabs_counter import session
@@ -112,6 +112,19 @@ class StreamlabsProcessTests(unittest.TestCase):
 
 
 class DetectorTests(unittest.TestCase):
+    def test_depth_angle_uses_the_same_visible_leg_as_image_angle(self):
+        points = [SimpleNamespace(x=.5, y=.5, visibility=.9) for _ in range(29)]
+        world = [SimpleNamespace(x=0, y=0, z=0) for _ in points]
+        points[23].y, points[27].y = .35, .75
+        points[24].visibility = .65
+        world[23].z, world[27].y = 1, 1
+        self.assertEqual(knee_angles(points, 720, 480, world), (180, 90))
+        self.assertEqual(knee_angles(points, 720, 480), (180, None))
+        world[23].z = float("nan")
+        self.assertEqual(knee_angles(points, 720, 480, world), (180, None))
+        points[27].visibility = points[28].visibility = .1
+        self.assertEqual(knee_angles(points, 720, 480, world), (None, None))
+
     def test_partial_leg_loss_requires_visible_torso_and_knee(self):
         points = [SimpleNamespace(x=.5, y=.5, visibility=.9) for _ in range(29)]
         self.assertFalse(leg_occluded([]))
@@ -228,12 +241,15 @@ class WatcherTests(unittest.IsolatedAsyncioTestCase):
             if phase() == "busy":
                 raise OSError("in use")
             try:
-                yield lambda: phase() if isinstance(phase(), int) or phase() in ("leg", "gone") else None
+                yield lambda: phase() if isinstance(phase(), (int, tuple)) or phase() in ("leg", "gone") else None
             finally:
                 log.append("close")
 
         class Pose:
             def angle(self, frame, timestamp):
+                if isinstance(frame, tuple):
+                    angle, self.spatial_angle, self.body = frame
+                    return angle
                 self.occluded = frame == "leg"
                 return frame if isinstance(frame, int) else None
 
@@ -252,6 +268,16 @@ class WatcherTests(unittest.IsolatedAsyncioTestCase):
                     lambda: phase() not in ("off", "end"), open_reader, Pose,
                     clock=lambda: now, sleep=sleep, gate=Gate() if paired else None)
         return log, reports
+
+    async def test_nearly_straight_projection_still_reaches_rise_and_counts_once(self):
+        stand = (170, 170, (.15, .43, .66))
+        bend = (168, 134, (.23, .51, .67))
+        bottom = (166, 102, (.33, .61, .69))
+        _, reports = await self.simulate([(.5, stand), (.8, bend), (1.3, bottom), (2, stand)])
+        self.assertIn(("Ready · Squat down", 0), reports)
+        self.assertIn(("Rise to finish the rep", 0), reports)
+        self.assertIn(("Ready · Squat down", 1), reports)
+        self.assertEqual(reports[-1][1], 1)
 
     async def test_leg_occlusion_pauses_but_leaving_the_frame_resets(self):
         for loss, expected in [("leg", 1), ("gone", 0)]:

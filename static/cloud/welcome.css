@@ -1,0 +1,115 @@
+body.ef-home {
+  background: radial-gradient(ellipse 75% 750px at 50% 4%,#2d2148, #181521 58%,var(--bg));
+}
+.ef-home header { gap:16px; padding-inline:clamp(16px,4.2vw,64px) }
+.ef-home nav, .ef-home footer, #practice-picker {display:flex; gap:clamp(12px,2.5vw,36px); align-items:center; flex-wrap:wrap}
+.ef-home nav a {font:500 .9375rem/1.47 var(--sans);padding-block:12px}
+.ef-home nav a:hover, .ef-home summary:hover {color:var(--mint)}
+.ef-home .login {background:#8145df;color:white;border:0;min-height:44px;gap:0}
+.ef-home main {max-width:954px}
+.welcome {text-align:center;padding:clamp(28px,4vh,56px) 0 58px;position:relative;isolation:isolate}
+.welcome::before, .welcome-scene::after {content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle at 16% 37%,#fff 1px,transparent 1.3px),radial-gradient(circle at 68% 20%,#ffd589 1px,transparent 1.2px),radial-gradient(circle at 92% 91%,#d7c7ff 1px,transparent 1.3px);background-size:251px 191px, 313px 157px, 137px 103px;opacity:.5;z-index:-1}
+.welcome::before {opacity:.26}
+.ef-home {overflow-x:clip}
+.welcome .ef-beta-banner:not([hidden]) {background:none;border:0;padding:0 0 16px;font:var(--body-font)}
+.welcome h1 {font-size:clamp(1.85rem,4vw,3.3rem);letter-spacing:-.05em;line-height:1.16}
+.welcome>p {color:#c3bed3;font-size:1.1rem;margin-top:15px}
+.welcome small {display:block;font:var(--body-font);color:var(--muted);margin-top:24px}
+.welcome-roles {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px;margin-top:clamp(22px,3.5vh,40px)}
+.welcome-card {--accent:#adbcff;display:flex;flex-direction:column;border:1px solid #494462;border-radius:22px;overflow:hidden;background:linear-gradient(150deg,#28283b,var(--panel));text-align:left;box-shadow:0 16px 44px #06041044;transition:.2s}
+.welcome-host {--accent:#cdaaff;border-color:#594569;background:linear-gradient(150deg,#34263f,#211b29)}
+.welcome-card:hover {transform:translateY(-3px);border-color:var(--accent)}
+.welcome-scene {display:grid;place-items:center;isolation:isolate;position:relative;aspect-ratio:2.12;overflow:hidden;background:#29194c}
+.welcome-scene::before {content:'';position:absolute;inset:0;background:linear-gradient(#00146655,transparent,#070d4155),url(/assets/welcome-sky.webp) 90% center/cover;transform:scaleX(-1);filter:hue-rotate(-49deg) saturate(1.65);z-index:-2}
+.welcome-host .welcome-scene::before {background:url(/assets/welcome-sky.webp) 90% center/cover;transform:none;filter:saturate(1.65) brightness(1.06)}
+.welcome-scene img {position:absolute;height:77%;width:76%;object-fit:contain;bottom:9%;left:12%;image-rendering:pixelated;filter:drop-shadow(0 5px #240f3788)}
+.welcome-card strong,.welcome-card b {display:flex;align-items:center;gap:10px;margin-inline:clamp(16px,2vw,28px)}
+.welcome-card strong {font:800 1.66rem/1.25 var(--heading);letter-spacing:-.035em;margin-top:22px}
+.welcome-card svg:not(:has([fill])) {fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.welcome-card strong svg {color:var(--accent);width:23px;height:23px}
+.welcome-card>span+strong+span {margin:9px clamp(16px,2vw,28px) 22px;font-size:.98rem;color:#c5c1d3;line-height:1.56}
+.welcome-card b {margin-block:auto 26px;justify-content:center;min-height:49px;border-radius:11px;background:var(--accent);font-size:1rem;color:var(--on-primary)}
+.ef-home section[id] {scroll-margin-top:100px}
+.welcome-block, .ef-home footer {padding-block:42px;border-top:1px solid var(--line)}
+.welcome-block h2, .copy h2 {font:800 1.75rem/1.25 var(--heading);margin-bottom:12px}
+.copy img {height:1em;vertical-align:middle}
+.copy label {display:flex;align-items:center;gap:10px;margin:22px 0}
+.copy select {padding:10px;border-radius:9px;background:var(--panel2);color:var(--text);font:inherit}
+.studio[data-scene=night] canvas {filter:hue-rotate(-55deg) brightness(.55)}
+.studio[data-scene=mint] canvas {filter:hue-rotate(-125deg)}
+.welcome-block details {padding:16px 0;border-bottom:1px solid var(--line);line-height:1.6;color:var(--muted)}
+.welcome-block summary {cursor:pointer;min-height:32px;font-weight:600;color:var(--text)}
+#practice-picker {gap:10px;margin-top:20px}
+.ef-home footer {justify-content:center}
+
+.ef-home .brand-logo {width:56px}
+.ef-home .brand-wordmark {height:40px;image-rendering:pixelated}
+.ef-home .login svg {margin-right:8px}
+.ef-home .login span {white-space:pre}
+.ef-home .login {white-space:nowrap}
+.ef-home .home-profile {min-width:0;max-width:min(210px,36vw)}
+.home-profile summary {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.welcome h1 em span {white-space:nowrap}
+.welcome .intro {margin:16px auto 0;max-width:65ch;font-size:1rem}
+.ef-home :focus-visible {outline:2px solid var(--mint);outline-offset:3px}
+.explore-toggle {display:none}
+@media(max-width:1060px){
+  .ef-home header {padding:0 16px;gap:8px}
+  .ef-home .brand {margin-right:auto}
+  .ef-home nav {display:none;position:absolute;inset:100% 12px auto auto;padding:8px;
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-card);
+    width:min(260px,92vw);box-shadow:0 12px 24px #0005;max-height:70dvh;overflow:auto}
+  .ef-home nav.expanded {display:grid;gap:0}
+  .ef-home nav a {padding:12px;border-radius:8px}
+  .ef-home nav a:hover {background:var(--selected)}
+  .explore-toggle {display:flex;background:none;width:44px;padding:0}
+  .ef-home .home-profile>div {right:-44px}
+}
+@media(max-width:680px){
+  .welcome-roles {grid-template-columns:1fr;gap:16px}
+  .ef-home .brand-logo {width:39px}
+  .ef-home .brand-wordmark {height:29px}
+  .ef-home .login {font-size:.8rem;padding:8px}
+  .ef-home header {padding-inline:12px;gap:4px}
+  .ef-home .brand {gap:4px}
+  .welcome {padding:32px 0}
+  .welcome h1 {text-wrap:balance}
+  .welcome .intro {font-size:.9375rem}
+  .welcome-card strong {margin-top:16px;font-size:1.35rem}
+  .welcome-card b {margin-bottom:16px}
+  .copy select {font-size:16px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .welcome-scene img {animation:welcome-float 4s ease-in-out infinite alternate}
+  @keyframes welcome-float {to{transform:translateY(-2px)}}
+}
+@media(prefers-reduced-motion:reduce){.welcome-card:hover{transform:none;transition:none}}
+
+.ef-home main {container-type:inline-size}
+@container (max-width:780px) {
+  .ef-home .hero {grid-template-columns:minmax(0,1fr)}
+  .ef-home .steps {grid-template-columns:minmax(0,1fr)}
+  .ef-home .steps>div+div {border:0;padding:16px 0 0}
+}
+
+.home-profile {position:relative;max-width:42%;overflow-wrap:anywhere}
+.home-profile summary {cursor:pointer;color:var(--mint);padding:10px;min-height:44px}
+.home-profile>div {position:absolute;right:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;width:min(246px,86vw)}
+.home-profile :is(a,button) {display:block;text-align:left;padding:12px;width:100%;border-radius:8px}
+.home-profile a:hover {background:var(--selected)}
+
+.welcome-host picture {display:contents}
+.welcome-host img {height:90%;bottom:5%}
+
+@media(max-width:409px) {
+  .ef-home .login {padding-inline:6px}
+  .ef-home .home-profile {max-width:26vw}
+  .ef-home .brand-logo {width:36px}
+  .ef-home .brand-wordmark {height:27px}
+}
+@media(max-width:369px) {
+  .ef-home .login span {display:none}
+  .ef-home header {padding-inline:6px}
+  .ef-home .brand-wordmark {height:24px}
+  .ef-home .brand-logo {width:32px}
+}

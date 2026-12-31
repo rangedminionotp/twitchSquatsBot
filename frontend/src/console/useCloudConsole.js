@@ -13,6 +13,12 @@ export function useCloudConsole(includeOverlay = false, settings) {
   const lastRead = useRef({});
   const maintenance = useRef(null);
 
+  useEffect(()=>{
+    const check = event=>{ if (event.persisted) location.reload(); };
+    window.addEventListener('pageshow',check);
+    return ()=>window.removeEventListener('pageshow',check);
+  },[]);
+
   async function refresh() {
     if (settings) return settings.refresh();
     const version = ++revision.current;

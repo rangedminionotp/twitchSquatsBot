@@ -1,0 +1,117 @@
+/* Exerfries UI v1.0. Share tokens between the landing page and cloud shell.
+   The public overlay and exported artwork use their own typography. */
+.react-console, .ef-home {
+  --bg: #111115;
+  --panel: #1b1b22;
+  --panel2: #292831;
+  --line: #373740;
+  --text: #f6f5fa;
+  --muted: #b8b6c5;
+  --mint: #c4a7ff;
+  --selected: #332a43;
+  --on-primary: #1b1329;
+  --warning: #ffcc75;
+  --success: #71e2b8;
+  --danger: #ff9ca8;
+  --radius-card: 1rem;
+  --radius-control: .625rem;
+  --control-height: 2.75rem;
+  --gutter: 1.5rem;
+  --sans: Inter, system-ui, "Segoe UI", sans-serif;
+  --heading: Manrope, var(--sans);
+  --body-font: 500 .875rem/1.5 var(--sans);
+  --caption-font: 400 .8125rem/1.385 var(--sans);
+  --button-font: 600 .875rem/1.429 var(--sans);
+  --card-font: 700 1.25rem/1.4 var(--heading);
+  --count-size: 8rem;
+  --goal-size: 3.5rem;
+  color-scheme: dark;
+  color: var(--text);
+  font: var(--body-font);
+  background: var(--bg);
+}
+.react-console :is(button, input, select, textarea) { font-family: inherit; }
+:is(.react-console, .ef-home) :focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+.react-console :is(.workspace h1, .ef-title) {
+  margin: 0;
+  font: 800 2.125rem/1.2353 var(--heading);
+  letter-spacing: -.03em;
+}
+.react-console .ef-heading { margin: 0; font: var(--card-font); letter-spacing: -.03em; }
+.react-console :is(.ef-nav, .console-topbar[data-cloud=true] .nav-item) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: var(--control-height);
+  font: 500 .9375rem/1.467 var(--sans);
+  text-decoration: none;
+  color: var(--muted);
+}
+.react-console :is(.ef-nav, .console-topbar[data-cloud=true] .nav-item):hover { color: var(--text); }
+.react-console :is(.ef-nav, .console-topbar[data-cloud=true] .nav-item)[aria-current="page"] { color: var(--mint); font-weight: 600; }
+.react-console :is(.ef-nav, .console-topbar[data-cloud=true] .nav-item)[aria-current="page"]::after {
+  content: '';
+  position: absolute;
+  inset-inline: 6px;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--mint);
+}
+@media(max-width:40rem){
+  .react-console,.ef-home {--gutter:1rem;--count-size:5rem;--goal-size:2.5rem}
+  .react-console :is(.workspace h1,.ef-title){font-size:1.75rem}
+}
+/* Channel navigation and landscape shared by Play and Live control. */
+.duo-top,.duo-brand,.duo-user,.duo-nav,.duo-id,.duo-total,.duo-sections,.duo-sections [role=navigation] {
+  display:flex;align-items:center;gap:.625rem;min-width:0;
+}
+.duo-top {padding:0 2rem;min-height:4.5rem;gap:1.5rem;border-bottom:1px solid var(--line);background:var(--bg)}
+.duo-brand {flex:none;padding-right:1.5rem;border-right:1px solid var(--line)}
+.duo-brand img {height:2rem;width:auto;image-rendering:pixelated}
+.duo-nav {align-self:stretch;gap:1.5rem}
+.duo-nav .ef-nav,.duo-sections .ef-nav {align-self:stretch}
+.duo-user {margin-left:auto;overflow-wrap:anywhere;font:var(--caption-font);color:var(--muted)}
+.duo-banner {
+  position:relative;isolation:isolate;display:flex;align-items:center;min-height:11.5rem;overflow:hidden;
+  border:1px solid color-mix(in srgb,var(--mint) 34%,var(--bg));border-radius:var(--radius-card);
+  background:#211932;margin-bottom:1.25rem;padding:1.5rem 2rem;
+}
+.duo-banner canvas,.duo-banner:after {position:absolute;inset:0;width:100%;height:100%;z-index:-1;image-rendering:pixelated}
+.duo-banner:after {content:'';background:linear-gradient(90deg,#211932 12%,#211932ec 34%,#21193200 72%)}
+.duo-copy {width:61%;overflow-wrap:anywhere}
+.duo-id {font-weight:600;color:#e7dbff;margin-bottom:.5rem}
+.duo-id img {width:1.625rem;height:1.625rem;border-radius:50%;object-fit:cover}
+.duo-id b {padding:.125rem .5rem;border-radius:.375rem;background:var(--selected);color:var(--mint);font:var(--caption-font)}
+.duo-copy p {margin:.25rem 0;color:#e2daef}
+.duo-total {flex-wrap:wrap;gap:.375rem; margin-top:.75rem;font-size:.875rem}
+.duo-total svg {color:var(--mint)}
+.duo-total strong {font-variant-numeric:tabular-nums}
+.duo-total span:not(:first-of-type),.duo-total strong+span {border-left:1px solid var(--line);padding-left:.75rem;margin-left:.375rem}
+.duo-art {position:absolute;right:4%;width:24%;height:93%;top:3%;display:grid;place-items:center}
+.duo-art :is(picture,img,.cat) {position:absolute;inset:0;height:100%;width:100%;object-fit:contain;image-rendering:pixelated}
+.duo-sections {flex-wrap:wrap;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:.5rem;margin-bottom:1.25rem}
+.duo-sections [role=navigation] {gap:1.5rem;margin-bottom:-.5rem}
+@media(max-width:70rem){
+  .duo-top {flex-wrap:wrap;gap:0 .5rem;padding:0 var(--gutter)}
+  .duo-brand {min-height:3.5rem;border:0;padding:0}
+  .duo-nav {order:3;flex:1 0 100%;justify-content:center;flex-wrap:wrap;gap:0 1.5rem}
+}
+@media(max-width:40rem){
+  .duo-banner {padding:1rem;min-height:9rem;margin-bottom:1rem}
+  .duo-banner:after {background:linear-gradient(90deg,#211932 2%,#211932de 48%,transparent)}
+  .duo-copy {width:69%}
+  .duo-id {gap:.375rem;flex-wrap:wrap;font-size:.8125rem}
+  .duo-id b {white-space:nowrap;font-size:.6875rem}
+  .duo-id img {width:1.25rem;height:1.25rem}
+  .duo-copy p,.duo-total {font-size:.8125rem}
+  .duo-total span,.duo-total strong+span {flex-basis:100%;border:0;padding:0;margin:0}
+  .duo-art {width:32%;right:0}
+  .duo-brand {gap:.25rem}
+  .duo-brand img {height:1.5rem}
+  .duo-nav,.duo-sections [role=navigation] {justify-content:space-between;gap:.25rem;width:100%}
+  .react-console :is(.duo-nav,.duo-sections) a.ef-nav {font-size:.8125rem;gap:.25rem}
+  .duo-nav .ef-nav {flex-direction:column;justify-content:center;padding:.375rem .125rem}
+  .duo-user {max-width:60%;gap:.25rem}
+}

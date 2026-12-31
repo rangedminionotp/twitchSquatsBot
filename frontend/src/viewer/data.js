@@ -1,3 +1,5 @@
+import {runTarget} from '../../../static/cloud/viewer-progress.mjs';
+export {progressPayload} from '../../../static/cloud/viewer-progress.mjs';
 export const coach = {
   standing:['1','Stand tall and hold','Keep both shoulders and one full leg visible.'],
   squat:['2','Show your squat depth','Lower to a comfortable depth and hold briefly.'],
@@ -6,21 +8,17 @@ export const coach = {
   idle:['0','Ready to begin','Start the camera, then follow the calibration prompts.'],
 };
 
-export function progressPayload(run, elapsedBase, started, now) {
-  return {run_id:run.id, sequence:run.seq + 1, count:run.accepted + 1, elapsed_ms:Math.round(elapsedBase + now - started)};
-}
-
 export function viewerData(state) {
   const {community, run, result, mode} = state;
   const signedIn = !!state.user;
   const cameraOn = mode !== 'idle' && mode !== 'opening';
   return {...state, signedIn, cameraOn,
     total:community ? Number(community.community_total).toLocaleString() : '—',
-    allowance:community?.daily_limit ? `${community.today ?? 0} / ${community.daily_limit}` : '— / 100',
+    allowance:community?.daily_limit ? `${community.today ?? 0} / ${community.daily_limit}` : '—',
     dailyPercent:community?.daily_limit ? Math.min(100, 100 * (community.today ?? 0) / community.daily_limit) : 0,
     cap:community?.remaining_today === 0,
     count:state.optimistic ?? run?.accepted ?? 0,
-    target:run?.target ?? 20,
+    target:runTarget(run,community),
     coaching:coach[result?.stage] || coach.idle,
   };
 }

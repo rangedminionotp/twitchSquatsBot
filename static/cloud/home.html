@@ -3,19 +3,77 @@
 <title>{{header}}</title>
 <link rel="icon" type="image/webp" href="/assets/exerfries-logo-4193250a61.webp">
 <link rel="stylesheet" href="/assets/exerfries.css">
-<link rel="stylesheet" href="/assets/home.css"></head><body class="ef-home">
-<header><div class="brand"><img class="brand-logo" src="/assets/exerfries-logo-4193250a61.webp" alt=""><img class="brand-wordmark" src="/assets/exerfries-wordmark-a97ee9513f.webp" alt="{{header}}"></div><a href="/auth/twitch" class="login">{{loginButton}}</a></header>
-<div class="ef-beta-banner" hidden><strong><span aria-hidden="true">✦</span> {{openBetaTitle}}</strong><span>{{openBetaText}}</span></div>
+<link rel="stylesheet" href="/assets/home.css"><link rel="stylesheet" href="/assets/guest.css"><link rel="stylesheet" href="/assets/welcome.css"></head><body class="ef-home">
+<header><div class="brand"><img class="brand-logo" src="/assets/exerfries-logo-4193250a61.webp" alt=""><img class="brand-wordmark" src="/assets/exerfries-wordmark-a97ee9513f.webp" alt="{{header}}"></div><nav id="explore" aria-label="Explore">
+<a href="#how">How it works</a><a href="#streamers">For streamers</a><a href="#kittens">Meet the kittens</a><a href="#faq">FAQ</a>
+</nav><a href="/viewer/login?flow=welcome&amp;tab=home" class="login" aria-label="Log in with Twitch"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11.57 4.71h1.72v5.15h-1.72zm4.72 0H18v5.15h-1.71zM6 0 1.71 4.29v15.42h5.15V24l4.28-4.29h3.43l7.72-7.71V0zm14.57 11.14-3.43 3.43h-3.43l-3 3v-3H6V1.71h14.57z"/></svg>Log in<span> with Twitch</span></a>
+<details class="home-profile" data-csrf="{{viewerCsrf}}" hidden>
+  <summary>{{viewerName}}</summary>
+  <div>
+    <a href="/viewer#discover">Find a streamer</a>
+    <a href="/auth/twitch?flow=welcome&amp;next=/">Open streamer dashboard</a>
+    <a href="/auth/twitch?flow=welcome&amp;next=/dashboard/settings">Account settings</a>
+    <button type="button">Log out</button>
+  </div>
+</details>
+<button type="button" class="explore-toggle" aria-controls="explore" aria-expanded="false" aria-label="Explore menu">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+</button></header>
 <main data-registration="{{registrationStatus}}">
 <p class="session-notice" role="status" hidden>{{sessionExpired}} {{registrationPaused}}</p>
-<section class="hero">
-  <div class="copy">
-    <h1>{{title1}}<br><em>{{title2}}<br>{{title3}} <img src="/assets/home-sweat-cat-8044eeeabe.webp" alt="{{heroImageAlt}}"></em></h1>
-    <p class="intro"><strong>{{descriptionLead}}</strong> {{description}}</p>
-    <a href="/auth/twitch" class="primary">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11.57 4.71h1.72v5.15h-1.72zm4.72 0H18v5.15h-1.71zM6 0 1.71 4.29v15.42h5.15V24l4.28-4.29h3.43l7.72-7.71V0zm14.57 11.14-3.43 3.43h-3.43l-3 3v-3H6V1.71h14.57z"/></svg>
-      {{primaryButton}}
+<section class="welcome">
+  <div class="ef-beta-banner" hidden><strong><span aria-hidden="true">✦</span> {{openBetaTitle}}</strong><span>{{openBetaText}}</span></div>
+  <h1>{{title1}}<br><em>{{title2}} <span>{{title3}} <img src="/assets/home-sweat-cat-8044eeeabe.webp" alt="{{heroImageAlt}}"></span></em></h1>
+  <p class="intro"><strong>{{descriptionLead}}</strong> {{description}}</p>
+  <div class="welcome-roles">
+    <a href="/viewer#discover" class="welcome-card">
+      <span class="welcome-scene"><img src="/assets/welcome-coin.svg" alt=""></span>
+      <strong><svg viewBox="0 0 24 24"><path d="M7 6h10q3 0 4 6l1 6q0 4-5-1l-1-1H8l-1 1q-5 5-5 1l1-6q1-6 4-6ZM6 11h4M8 9v4m7-1h1m1-2h1"/></svg>Viewer</strong>
+      <span>Exercise to earn Paw Coins on participating channels. Help your streamer or give them more squats.</span>
+      <b><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg> Find a streamer</b>
     </a>
+    <a href="/auth/twitch" class="welcome-card welcome-host">
+      <span class="welcome-scene"><picture><source media="(prefers-reduced-motion: reduce)" srcset="/assets/welcome-still.webp"><img src="/assets/welcome-devil.webp" alt=""></picture></span>
+      <strong><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M7 7q-4 5 0 10m10-10q4 5 0 10M4 4q-7 8 0 16M20 4q7 8 0 16"/></svg>Streamer</strong>
+      <span>Turn subs, Bits and tips into workouts. Challenge chat right back.</span>
+      <b><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11.57 4.71h1.72v5.15h-1.72zm4.72 0H18v5.15h-1.71zM6 0 1.71 4.29v15.42h5.15V24l4.28-4.29h3.43l7.72-7.71V0zm14.57 11.14-3.43 3.43h-3.43l-3 3v-3H6V1.71h14.57z"/></svg> Connect with Twitch</b>
+    </a>
+  </div>
+  <small>Browse as a guest. One Twitch login works for both roles.</small>
+</section>
+<section class="how" id="how">
+  <h2>{{instructionsTitle}}</h2>
+  <div class="steps">
+    <div>
+      <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4m6 0h8M3 18h8m6 0h4"/><circle cx="10" cy="6" r="3"/><circle cx="14" cy="18" r="3"/></svg>{{step1Title}}</h3>
+      <p class="step-rule"><span class="step-icon" aria-hidden="true">{{step1AddIcon}}</span><span><strong>{{step1AddLabel}}</strong>{{step1Separator}}{{step1Description}}</span></p>
+      <p class="step-rule"><span class="step-icon"><img class="pixel-fries" src="/assets/home-fries-e7885d94a6.webp" alt=""></span><span><strong>{{step1RewardName}}</strong>{{step1Separator}}{{step1FriesDescription}}</span></p>
+    </div>
+    <div>
+      <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="m16 10 6-4v12l-6-4"/></svg>{{step2Title}}</h3>
+      <p>{{step2Description}}</p>
+    </div>
+    <div>
+      <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>{{step3Title}}</h3>
+      <p>{{step3Description}}</p>
+      <ul class="step-platforms">
+        <!-- Platform marks from Simple Icons. -->
+        <li><a href="https://obsproject.com/download" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12,24C5.383,24,0,18.617,0,12S5.383,0,12,0s12,5.383,12,12S18.617,24,12,24z M12,1.109 C5.995,1.109,1.11,5.995,1.11,12C1.11,18.005,5.995,22.89,12,22.89S22.89,18.005,22.89,12C22.89,5.995,18.005,1.109,12,1.109z M6.182,5.99c0.352-1.698,1.503-3.229,3.05-3.996c-0.269,0.273-0.595,0.483-0.844,0.78c-1.02,1.1-1.48,2.692-1.199,4.156 c0.355,2.235,2.455,4.06,4.732,4.028c1.765,0.079,3.485-0.937,4.348-2.468c1.848,0.063,3.645,1.017,4.7,2.548 c0.54,0.799,0.962,1.736,0.991,2.711c-0.342-1.295-1.202-2.446-2.375-3.095c-1.135-0.639-2.529-0.802-3.772-0.425 c-1.56,0.448-2.849,1.723-3.293,3.293c-0.377,1.25-0.216,2.628,0.377,3.772c-0.825,1.429-2.315,2.449-3.932,2.756 c-1.244,0.261-2.551,0.059-3.709-0.464c1.036,0.302,2.161,0.355,3.191-0.011c1.381-0.457,2.522-1.567,3.024-2.935 c0.556-1.49,0.345-3.261-0.591-4.54c-0.7-1.007-1.803-1.717-3.002-1.969c-0.38-0.068-0.764-0.098-1.148-0.134 c-0.611-1.231-0.834-2.66-0.528-3.996L6.182,5.99z"/></svg>{{step3ObsLabel}}</a></li>
+        <li><a href="https://streamlabs.com/desktop-app" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6878 1.3459a1.365 1.365 0 0 0-.2734.0058c-.528.066-1.0133.1616-1.4843.3086A10.0568 10.0568 0 0 0 .3208 8.2697c-.147.471-.2445.9583-.3105 1.4863-.091.734.431 1.4041 1.166 1.4961.734.091 1.404-.43 1.496-1.164.05-.406.119-.7316.209-1.0196A7.3736 7.3736 0 0 1 7.727 4.221c.288-.09.6145-.157 1.0195-.207.735-.092 1.255-.7631 1.164-1.4981a1.3394 1.3394 0 0 0-1.2226-1.17Zm4.0488 5.2226c-2.629 0-3.9432.0007-4.9472.5117A4.684 4.684 0 0 0 5.7406 9.131c-.512 1.004-.5117 2.3183-.5117 4.9473v4.289c0 1.502-.001 2.2542.291 2.8282.257.505.6679.9149 1.1719 1.1719.574.292 1.326.291 2.828.291h6.9706c2.628 0 3.9442.0012 4.9472-.5098a4.6883 4.6883 0 0 0 2.0507-2.0508c.512-1.004.5117-2.3182.5117-4.9472v-1.0723c0-2.629.0003-3.9433-.5117-4.9473a4.6883 4.6883 0 0 0-2.0507-2.0508c-1.003-.511-2.3193-.5117-4.9472-.5117zm.537 6.7051c.741 0 1.3399.5998 1.3399 1.3398v2.6836c0 .74-.5988 1.3399-1.3398 1.3399-.74 0-1.3418-.5999-1.3418-1.3399v-2.6836c0-.74.6018-1.3398 1.3418-1.3398zm5.3632 0c.74 0 1.3399.5998 1.3399 1.3398v2.6836c0 .74-.5999 1.3399-1.3399 1.3399-.741 0-1.3398-.5999-1.3398-1.3399v-2.6836c0-.74.5989-1.3398 1.3398-1.3398z"/></svg>{{step3StreamlabsLabel}}</a></li>
+      </ul>
+    </div>
+  </div>
+</section>
+<section id="practice" class="welcome-block">
+  <h2>Try a practice set</h2><p>Pick a move and follow the pace. No login or camera needed.</p>
+  <div id="practice-picker"></div>
+</section>
+<section class="hero" id="streamers">
+  <div class="copy">
+    <h2>For streamers</h2>
+    <p>Preview only. Nothing here changes your stream or sends a payment.</p>
+    <label>Overlay theme <select id="theme-preview"><option value="sunset">Pixel Sunset</option><option value="night">Midnight</option><option value="mint">Mint</option></select></label>
+    <a href="/auth/twitch" class="primary">Connect with Twitch</a>
   </div>
 <div class="studio">
   <div class="studio-head"><h2>{{previewTitle}}</h2><small>{{previewBadge}}</small></div>
@@ -77,28 +135,19 @@
     <button type="button" id="log-demo-rep">{{logRepButton}}</button>
   </section>
 </div></div></section>
-<section class="how" id="how">
-  <h2>{{instructionsTitle}}</h2>
-  <div class="steps">
-    <div>
-      <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4m6 0h8M3 18h8m6 0h4"/><circle cx="10" cy="6" r="3"/><circle cx="14" cy="18" r="3"/></svg>{{step1Title}}</h3>
-      <p class="step-rule"><span class="step-icon" aria-hidden="true">{{step1AddIcon}}</span><span><strong>{{step1AddLabel}}</strong>{{step1Separator}}{{step1Description}}</span></p>
-      <p class="step-rule"><span class="step-icon"><img class="pixel-fries" src="/assets/home-fries-e7885d94a6.webp" alt=""></span><span><strong>{{step1RewardName}}</strong>{{step1Separator}}{{step1FriesDescription}}</span></p>
-    </div>
-    <div>
-      <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="m16 10 6-4v12l-6-4"/></svg>{{step2Title}}</h3>
-      <p>{{step2Description}}</p>
-    </div>
-    <div>
-      <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>{{step3Title}}</h3>
-      <p>{{step3Description}}</p>
-      <ul class="step-platforms">
-        <!-- Platform marks from Simple Icons. -->
-        <li><a href="https://obsproject.com/download" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12,24C5.383,24,0,18.617,0,12S5.383,0,12,0s12,5.383,12,12S18.617,24,12,24z M12,1.109 C5.995,1.109,1.11,5.995,1.11,12C1.11,18.005,5.995,22.89,12,22.89S22.89,18.005,22.89,12C22.89,5.995,18.005,1.109,12,1.109z M6.182,5.99c0.352-1.698,1.503-3.229,3.05-3.996c-0.269,0.273-0.595,0.483-0.844,0.78c-1.02,1.1-1.48,2.692-1.199,4.156 c0.355,2.235,2.455,4.06,4.732,4.028c1.765,0.079,3.485-0.937,4.348-2.468c1.848,0.063,3.645,1.017,4.7,2.548 c0.54,0.799,0.962,1.736,0.991,2.711c-0.342-1.295-1.202-2.446-2.375-3.095c-1.135-0.639-2.529-0.802-3.772-0.425 c-1.56,0.448-2.849,1.723-3.293,3.293c-0.377,1.25-0.216,2.628,0.377,3.772c-0.825,1.429-2.315,2.449-3.932,2.756 c-1.244,0.261-2.551,0.059-3.709-0.464c1.036,0.302,2.161,0.355,3.191-0.011c1.381-0.457,2.522-1.567,3.024-2.935 c0.556-1.49,0.345-3.261-0.591-4.54c-0.7-1.007-1.803-1.717-3.002-1.969c-0.38-0.068-0.764-0.098-1.148-0.134 c-0.611-1.231-0.834-2.66-0.528-3.996L6.182,5.99z"/></svg>{{step3ObsLabel}}</a></li>
-        <li><a href="https://streamlabs.com/desktop-app" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6878 1.3459a1.365 1.365 0 0 0-.2734.0058c-.528.066-1.0133.1616-1.4843.3086A10.0568 10.0568 0 0 0 .3208 8.2697c-.147.471-.2445.9583-.3105 1.4863-.091.734.431 1.4041 1.166 1.4961.734.091 1.404-.43 1.496-1.164.05-.406.119-.7316.209-1.0196A7.3736 7.3736 0 0 1 7.727 4.221c.288-.09.6145-.157 1.0195-.207.735-.092 1.255-.7631 1.164-1.4981a1.3394 1.3394 0 0 0-1.2226-1.17Zm4.0488 5.2226c-2.629 0-3.9432.0007-4.9472.5117A4.684 4.684 0 0 0 5.7406 9.131c-.512 1.004-.5117 2.3183-.5117 4.9473v4.289c0 1.502-.001 2.2542.291 2.8282.257.505.6679.9149 1.1719 1.1719.574.292 1.326.291 2.828.291h6.9706c2.628 0 3.9442.0012 4.9472-.5098a4.6883 4.6883 0 0 0 2.0507-2.0508c.512-1.004.5117-2.3182.5117-4.9472v-1.0723c0-2.629.0003-3.9433-.5117-4.9473a4.6883 4.6883 0 0 0-2.0507-2.0508c-1.003-.511-2.3193-.5117-4.9472-.5117zm.537 6.7051c.741 0 1.3399.5998 1.3399 1.3398v2.6836c0 .74-.5988 1.3399-1.3398 1.3399-.74 0-1.3418-.5999-1.3418-1.3399v-2.6836c0-.74.6018-1.3398 1.3418-1.3398zm5.3632 0c.74 0 1.3399.5998 1.3399 1.3398v2.6836c0 .74-.5999 1.3399-1.3399 1.3399-.741 0-1.3398-.5999-1.3398-1.3399v-2.6836c0-.74.5989-1.3398 1.3398-1.3398z"/></svg>{{step3StreamlabsLabel}}</a></li>
-      </ul>
-    </div>
-  </div>
-</section></main>
 
+<section id="kittens" class="welcome-block">
+  <h2>Meet the kittens</h2><p>Choose a kitten to preview a subscription alert. Sound starts muted.</p>
+  <div class="kitten-grid"></div>
+</section>
+<section id="faq" class="welcome-block">
+<h2>FAQ</h2>
+<details><summary>Can I play without logging in?</summary>Browse public channels and try a practice set. Sign in to contribute verified squats. Paw Coins and Revenge Mode are available on participating channels.</details>
+<details><summary>Do I need a camera?</summary>Practice works without one. Verified viewer reps use local camera tracking. Streamers can also log reps manually.</details>
+<details><summary>Does logging in change a stream?</summary>No. Choose a reward or join a round and review it first. Play has a separate balance.</details>
+<details><summary>What is Open Beta?</summary>{{openBetaText}} Availability is shown in Overlay Studio.</details>
+</section>
+<footer><a href="/privacy">Privacy</a><a href="/rules">Game rules</a></footer>
+</main>
+<script type="module" src="/assets/welcome.js"></script>
 <script type="module" src="/assets/home.js"></script></body></html>

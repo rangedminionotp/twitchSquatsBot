@@ -27,6 +27,8 @@ from squat_capture.cloud.donation_workers import DonationWorkers
 from squat_capture.cloud.streamlabs_oauth import StreamlabsConnection
 from squat_capture.cloud.http_safety import BoundedHTTPServer
 from squat_capture.cloud.community import Community
+from squat_capture.cloud.play_service import PlayService
+from squat_capture.cloud.play_routes import register_play
 from squat_capture.cloud.http_handler import build_handler
 from squat_capture.cloud.actions import ActionRegistry
 from squat_capture.cloud.core_actions import action_error, register_core_actions
@@ -34,6 +36,7 @@ from squat_capture.cloud.account_snapshot import account_reader
 from squat_capture.cloud.public_board_routes import leaderboard_reader
 from squat_capture.cloud.overlay_stream import OverlayReader
 from squat_capture.cloud.read_routes import read_routes
+from squat_capture.cloud.viewer_navigation import viewer_navigation
 from squat_capture.cloud.registration import Registration, RegistrationDenied
 from squat_capture.cloud.settings import Settings
 from squat_capture.cloud.local_eventsub import LocalEventSub
@@ -54,6 +57,11 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     donations = donation_workers.repository if donation_workers else Donations(store)
     community = community or Community(store, settings.community_owner_id, settings.community_timezone)
     actions = ActionRegistry()
+    if settings.community_play:
+        if community.owner_id != settings.community_owner_id:
+            raise ValueError('Community owner mismatch')
+        community.play = PlayService(community)
+        register_play(actions, community.play)
     studio = OverlayStudio(store.connection, store.overlays,
                            access=ProAccess(settings.community_owner_id, settings.open_beta))
     actions.command('/api/studio/open-beta', studio.set_beta, fields=('enabled',),
@@ -109,6 +117,7 @@ def make_handler(settings, store, oauth, token_service=None, twitch_data=None, d
     reads = read_routes(settings, store, oauth, token_service, twitch_data, community, challenges,
                         lambda: REACT_ENTRY, registration, streamlabs, account=account,
                         shared_board=leaderboard_reader(boards, avatars),
+                        viewer_links=viewer_navigation(settings, boards, store, donations),
                         overlays=OverlayReader(store, overlay_previews, access=studio.access),
                         beta_enabled=studio.beta_enabled)
     return build_handler(settings, store.session, reads, actions,

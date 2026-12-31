@@ -1,3 +1,5 @@
+import {ChannelWelcome} from './ChannelWelcome.jsx';
+import {HostPlay} from '../duo/ServerPlay.jsx';
 import copy from '../resourceProvider/CloudConsole.js';
 import {showDonations} from '../../../static/cloud/resourceProvider/rewardRules.js';
 import {Activity, lazy, Suspense, useEffect, useState} from 'react';
@@ -32,6 +34,13 @@ export function CloudConsole() {
   }, [page]);
   const [previewing, setPreviewing] = useState(false);
   const {snapshot, error, busy, mutate, refresh, loadRewards, loadHistory, loadRecap, loadActivity, loadLeaderboard, shareLeaderboard} = useCloudConsole(page === 'integrations' || previewing);
+  const [fragment, setFragment] = useState(location.hash);
+  useEffect(() => {
+    const change = () => setFragment(location.hash);
+    window.addEventListener('hashchange', change);
+    change();
+    return () => window.removeEventListener('hashchange', change);
+  }, [page]);
   const [focus, setFocus] = useState(false);
   const [completedDemo, setCompletedDemo] = useState(null);
   const [overlayCopyStatus, setOverlayCopyStatus] = useState('');
@@ -55,7 +64,8 @@ export function CloudConsole() {
 
   const data = cloudConsoleData(snapshot);
   const live = page === 'live' || page === 'settings';
-  const focused = live && focus;
+  const revenge = live && snapshot.community_play && fragment === '#revenge';
+  const focused = live && focus && !revenge;
   const inHistory = page === 'history' || page === wrappedSection || page === recapSection;
   const integrations = consoleSectionHref('integrations', cloudLinks.console);
   const saveDaily = settings => mutate('/api/daily-reps', settings);
@@ -96,6 +106,9 @@ export function CloudConsole() {
   const activityRevision = [snapshot.user.support_revision,snapshot.user.owed,snapshot.user.lifetime,
     snapshot.challenge?.id,snapshot.challenge?.status,snapshot.challenge?.target,snapshot.daily_reps?.timezone].join(':');
   return <div className="shell react-console" data-focus={focused}>
+    {live && snapshot.onboarding_pending && !setupProgress(snapshot).configured &&
+      new URLSearchParams(location.search).get('setup')==='channel' &&
+      <ChannelWelcome busy={busy} mutate={mutate} error={error}/>}
     {!isOfflinePreview() && <Suspense fallback={null}>
       <StreamComplete key={accountId} account={accountId} login={snapshot.user.login}
         stream={snapshot.stream} load={loadRecap}/>
@@ -106,7 +119,9 @@ export function CloudConsole() {
       sections={sections} signOut onDisconnect={() => mutate('/api/logout', {})}
       authorization={snapshot.authorization?.state ?? 'checking'} eventsAvailable={snapshot.events_available} onRetry={refresh}/>}
     <Activity mode={live ? 'visible' : 'hidden'}>
-      <ConsoleView data={data} error={error} busy={busy} cloud focus={focused} setFocus={setFocus}
+      <ConsoleView visible={live}
+      playTabs={snapshot.community_play && {live:'#squats', revenge:'#revenge', active:revenge}}
+      playPanel={revenge && <HostPlay key={snapshot.csrf} csrf={snapshot.csrf}/>} data={data} error={error} busy={busy} cloud focus={focused} setFocus={setFocus}
       cameraLink={cloudLinks.camera} settingsLink={integrations} overlayLink={integrations}
       onCopyOverlay={snapshot.overlay_link?.url ? ()=>copyOverlay() : undefined} overlayCopyStatus={overlayCopyStatus}
       viewerRewards={<><ViewerRewards key={accountId} editor={rewardEditor}/>

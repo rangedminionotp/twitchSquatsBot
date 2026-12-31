@@ -1,0 +1,40 @@
+.react-console :is(.server-play,.guest-play) {
+  display:grid; gap:1rem; margin-bottom:var(--gutter); min-width:0;
+  font:var(--body-font); overflow-wrap:anywhere;
+}
+:is(.server-play,.guest-play) .play-grid {display:grid;grid-template-columns:1fr 1.18fr 1fr;gap:1rem}
+:is(.server-play,.guest-play) .panel {min-width:0;padding:1.25rem;border-radius:var(--radius-card);background:var(--panel);border:1px solid var(--line)}
+:is(.server-play,.guest-play) :is(.spread,.row,button,.badge) {display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+:is(.server-play,.guest-play) .spread {justify-content:space-between}
+:is(.server-play,.guest-play) .summary {color:var(--mint)}
+:is(.server-play,.guest-play) h2 {font:var(--card-font);letter-spacing:-.03em;color:var(--text);margin:0}
+:is(.server-play,.guest-play) :is(small,p) {display:block;font:var(--caption-font);color:var(--muted);margin:.25rem 0}
+:is(.server-play,.guest-play) .panel p {margin:.75rem 0}
+:is(.server-play,.guest-play) svg {width:1.125rem;height:1.125rem;flex:none}
+:is(.server-play,.guest-play) :is(button,input) {padding:.5rem .75rem;min-height:var(--control-height);border-radius:var(--radius-control);font:var(--button-font);background:var(--panel2);color:var(--text);border:1px solid var(--line);max-width:100%}
+:is(.server-play,.guest-play) button {cursor:pointer;justify-content:center}
+:is(.server-play,.guest-play) input {font-size:1rem}
+:is(.server-play,.guest-play) button.flat {background:transparent;color:var(--mint);border-color:transparent}
+:is(.server-play,.guest-play) button:disabled {opacity:.72;cursor:not-allowed}
+:is(.server-play,.guest-play) button:focus-visible {outline:2px solid var(--mint);outline-offset:2px}
+:is(.server-play,.guest-play) button:is(:hover:not(:disabled),[aria-pressed=true]) {background:var(--selected);border-color:var(--mint)}
+:is(.server-play,.guest-play) .gold {color:var(--warning);margin:.875rem 0}
+:is(.server-play,.guest-play) .gold strong {font:800 2rem/1.2 var(--heading)}
+:is(.server-play,.guest-play) .meter {margin:.75rem 0;background:var(--line);height:.5rem;border-radius:.25rem;overflow:hidden}
+:is(.server-play,.guest-play) .meter div {height:100%;background:var(--warning)}
+:is(.server-play,.guest-play) .shop button {display:grid;grid-template-columns:2rem 1fr auto auto;text-align:left;padding:.25rem;gap:.5rem;color:var(--text);margin-top:.25rem}
+:is(.server-play,.guest-play) .shop .badge {padding:.25rem .5rem;color:var(--warning);background:var(--panel2);border:0;gap:.25rem;font:var(--button-font)}
+:is(.server-play,.guest-play) .shop small {margin:0}
+:is(.server-play,.guest-play) .wide {width:100%}
+:is(.server-play,.guest-play) img {width:2rem;image-rendering:pixelated}
+:is(.server-play,.guest-play) .revenge img {width:4rem}
+:is(.server-play,.guest-play) .revenge .row:first-child {flex-wrap:nowrap}
+:is(.server-play,.guest-play) .revenge button {margin-top:1rem;color:var(--on-primary);background:var(--mint)}
+:is(.server-play,.guest-play) .revenge button:hover:not(:disabled) {color:var(--text)}
+:is(.server-play,.guest-play) video {width:min(20rem,100%);justify-self:center}
+:is(.server-play,.guest-play) .record {padding:.875rem 0;border-top:1px solid var(--line);margin-top:.5rem}
+:is(.server-play,.guest-play) [role=alert] {color:var(--danger)}
+@media(max-width:900px) {
+  :is(.server-play,.guest-play) .play-grid {grid-template-columns:minmax(0,1fr)}
+  :is(.server-play,.guest-play) .panel {padding:1rem}
+}

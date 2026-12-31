@@ -1,3 +1,4 @@
+import {LiveHeader} from '../duo/Channel.jsx';
 import {Copy, Layers, Maximize, Minimize, Video} from 'lucide-react';
 import copy from '../resourceProvider/ConsoleView.js';
 import {useEffect, useRef, useState} from 'react';
@@ -15,7 +16,7 @@ function Mascot({item, paused}) {
   return <span className="live-mascot" aria-hidden="true"><img ref={still} className="cat-original" src={mascot.lifting} alt=""/><img ref={sprite} className="cat-sprite" src={mascot.tracking} alt="" hidden/></span>;
 }
 
-export function ConsoleView({data, busy, error, change, focus, setFocus, cloud = false, cameraLink = consoleLinks.camera, settingsLink = consoleSectionHref('settings'), overlayLink = consoleLinks.overlay, onCopyOverlay, overlayCopyStatus, demo, dailyLimit, viewerRewards, interactions, guide}) {
+export function ConsoleView({visible = true, data, busy, error, change, focus, setFocus, cloud = false, cameraLink = consoleLinks.camera, settingsLink = consoleSectionHref('settings'), overlayLink = consoleLinks.overlay, onCopyOverlay, overlayCopyStatus, demo, dailyLimit, viewerRewards, interactions, guide, playTabs, playPanel}) {
   const {current, upcoming, mode, active, connected, cameraMode, cameraStatus, stats} = data;
   const {added, viewers} = sessionSupportData(stats);
   const setGoal = data.setGoal ?? {default:10, min:1, max:500};
@@ -49,6 +50,7 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
   const minus = useRef(null);
   const plus = useRef(null);
   useEffect(() => {
+    if (playTabs?.active) return;
     function shortcut(event) {
       if (event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
           event.target.closest?.('input, select, textarea, button, a, summary, [contenteditable]')) return;
@@ -67,7 +69,7 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
     }
     document.addEventListener('keydown', shortcut);
     return () => document.removeEventListener('keydown', shortcut);
-  }, [setFocus]);
+  }, [setFocus, playTabs?.active]);
   const [demoOpen, setDemoOpen] = useState(false);
   const queue = (action, fields) => change('queue', {action, ...fields});
   const adjust = delta => queue('rep', {item_id:current.id, delta});
@@ -88,10 +90,15 @@ export function ConsoleView({data, busy, error, change, focus, setFocus, cloud =
     const target = Number(new FormData(event.currentTarget).get('target'));
     queue('add', {target});
   }
+  const focusButton = <button className="btn btn-text" id="focusMode" aria-pressed={focus} onClick={() => setFocus(value => !value)}>{cloud && (focus ? <Minimize size={16} aria-hidden="true"/> : <Maximize size={16} aria-hidden="true"/>)}{focus ? copy.exitFocusButton : copy.focusButton}</button>;
   return <div className="workspace" data-page="live" data-cloud={cloud} data-focus={focus}>
-    <div className="workspace-heading"><h1>{copy.title}</h1><button className="btn btn-text" id="focusMode" aria-pressed={focus} onClick={() => setFocus(value => !value)}>{cloud && (focus ? <Minimize size={16} aria-hidden="true"/> : <Maximize size={16} aria-hidden="true"/>)}{focus ? copy.exitFocusButton : copy.focusButton}</button></div>
-    {!focus && guide}
-    <div className="dashboard-grid">
+    {visible && cloud && !focus ? <LiveHeader channel={data.username} avatar={data.avatar}
+      status={stats.stream_status==='live'?'Live':stats.stream_status==='offline'?'Offline':null}
+      owed={stats.owed_squats} completed={stats.stream_status==='live'?stats.completed_squats:null}
+      tabs={playTabs} action={!playTabs?.active && focusButton}/> : <div className="workspace-heading"><h1>{copy.title}</h1>{focusButton}</div>}
+    {playPanel}
+    {!focus && !playTabs?.active && guide}
+    <div className="dashboard-grid" style={playTabs?.active ? {display:"none"} : undefined}>
       <div className="stack">
         {demo && demoOpen && !focus ? demo : <section className="card live-console" id="liveConsole" aria-labelledby="liveTitle">
           <header className="live-heading"><h2 id="liveTitle">{copy.setTitle}</h2><span id="queueState" className="badge" data-mode={mode} role="status">{mode}</span></header>
