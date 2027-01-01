@@ -1,13 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {activityFilters, activityQuery, rankingFilters, rankingQuery, reviewYear} from '../src/console/historyQuery.js';
-import {canonicalDashboardHref, cloudLinks, dashboardSection, accountSettingsHref, consoleSection, consoleSectionHref, resolveRoute} from '../src/navigation.js';
-import cloudConsole from '../src/resourceProvider/CloudConsole.js';
-import {cloudOverlayData, localOverlayData} from '../src/overlay/data.js';
-import {broadcastData, hasNewRep, newSupport, showSupporters} from '../src/overlay/broadcastData.js';
+import {activityFilters, activityQuery, rankingFilters, rankingQuery, reviewYear} from '../src/console/shared/reports/historyQuery.js';
+import {canonicalDashboardHref, cloudLinks, dashboardSection, accountSettingsHref, consoleSection, consoleSectionHref, resolveRoute} from '../src/shared/navigation/navigation.js';
+import cloudConsole from '../src/resourceProvider/console/CloudConsole.js';
+import {cloudOverlayData, localOverlayData} from '../src/overlay/feed/data.js';
+import {broadcastData, hasNewRep, newSupport, showSupporters} from '../src/overlay/broadcast/broadcastData.js';
 import {progressPayload, viewerData} from '../src/viewer/data.js';
-import {sessionSupportData} from '../src/console/data.js';
-import {channelRewardRules, cloudConsoleData, groupRewardRules} from '../src/console/cloudConsoleData.js';
+import {sessionSupportData} from '../src/console/local/data.js';
+import {cloudConsoleData} from '../src/console/cloud/cloudConsoleData.js';
+import {channelRewardRules, groupRewardRules} from '../src/features/rewardRules/model/channelRewards.js';
 
 import {editableRules, bonusDraft, bonusPreview, rulePreview} from '../../static/cloud/rewardMath.mjs';
 import {homeDemo} from '../../static/cloud/resourceProvider/homeDemo.js';

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {differences,overlayPath,overlayStatus} from '../src/console/verifyOverlay.js';
-import {simulatedOverlay} from '../src/console/overlayDesign.js';
+import {differences,overlayPath,overlayStatus} from '../src/studio/preview/verifyOverlay.js';
+import {simulatedOverlay} from '../src/shared/overlay/overlayDesign.js';
 
 const account={user:{id:'a',owed:0,lifetime:5},daily_reps:{completed:0},
   studio:{theme:{palette:'classic',font:'system',compact:false,mascot:true,leaders:true}},

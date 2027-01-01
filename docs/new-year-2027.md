@@ -52,11 +52,11 @@ FROM seasonal_events WHERE event_id='new_year_debt_2027' AND user_id='124351362'
 
 ## 文件清单
 
-- 调度、事务和配置位于 squat_capture/cloud/ 下的 seasonal.py、settings.py、server.py、schema.py、store.py。
-- 报表和通知使用同目录的 account_repository.py、activity.py、activity_queries.py、board_activity.py、leaderboard_repository.py。
-- 传输使用同目录的 overlay_stream.py、read_routes.py 和 asset_routes.py。
-- 前端后台在 frontend/src/console/ 下修改 ActivityCheck.jsx、BoardActivity.jsx、activityReason.js 和 boardActivity.js。
-- 播放在 frontend/src/overlay/ 下修改 OverlayView.jsx、PeachyDaydream.jsx、cloudOverlayFeed.js、daydream.js 和 useOverlay.js。原始素材与样式在 static/cloud/Midnight.webm、static/cloud/cloud-overlay.css。
+- 云端代码以 `squat_capture/cloud/` 为根目录。调度与结算在 `rewards/settlement/seasonal.py`，配置、服务组装、表结构和事务入口分别在 `settings.py`、`server.py`、`storage/schema.py` 和 `store.py`。
+- 报表和通知使用 `accounts/account_repository.py`、`reports/activity/` 的 `activity.py` 与 `activity_queries.py`，以及 `reports/leaderboard/` 的 `board_activity.py` 与 `leaderboard_repository.py`。
+- 传输使用 `overlay/live/overlay_stream.py`、`web/routes/read_routes.py` 和 `web/routes/asset_routes.py`。
+- History 的记录与核对分别在 `frontend/src/console/history/feed/` 和 `frontend/src/console/history/checks/`。排行榜 Activity 在 `frontend/src/console/leaderboard/activity/`。
+- 直播事件由 `frontend/src/overlay/feed/` 接收，播放队列使用 `frontend/src/shared/overlay/daydream.js`。跨年动画由 `frontend/src/overlay/effects/OverlayAlert.jsx` 分发给 `players/SeasonalClip.jsx`。原始素材与样式在 static/cloud/Midnight.webm、static/cloud/cloud-overlay.css。
 - 测试在 tests/python/test_seasonal.py、frontend/tests/seasonal.test.js 和 tests/browser/rollover.py。本地预览在 tests/manual/rollover/ 下的 preview.py、index.html、demo.css、demo.js。本文档为 docs/new-year-2027.md。
 
 ## 本地验收记录

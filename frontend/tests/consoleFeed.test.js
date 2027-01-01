@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {consoleFeed} from '../src/console/consoleFeed.js';
+import {consoleFeed} from '../src/console/cloud/consoleFeed.js';
 
 async function setup(t, streaming = true) {
   const streams = [];

@@ -3,9 +3,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from squat_capture.app_config import AppConfig
-from squat_capture.app_stats import PersistentStats
-from squat_capture.support_events import SupportService, validate_support_settings
+from squat_capture.local.state.app_config import AppConfig
+from squat_capture.local.state.app_stats import PersistentStats
+from squat_capture.shared.support.support_events import SupportService, validate_support_settings
 
 
 class SupportTests(unittest.TestCase):
@@ -40,7 +40,7 @@ class SupportTests(unittest.TestCase):
         self.assertEqual(paused['mode'], 'paused')
         self.assertEqual(paused['current_set']['done'], 6)
 
-    @patch('squat_capture.app_stats.time.monotonic')
+    @patch('squat_capture.local.state.app_stats.time.monotonic')
     def test_broadcast_completion_expires_after_three_seconds(self, clock):
         clock.return_value = 10
         self.stats.enqueue('a', 'Viewer', 'First', 1)
@@ -243,7 +243,7 @@ class SupportTests(unittest.TestCase):
         self.assertEqual(self.service.diagnostics()[0]["reason"], "Ignored: duplicate event")
 
     def test_health_does_not_confuse_login_with_listening(self):
-        from squat_capture.twitch_eventsub_websocket import TwitchService, REDEMPTION_TYPE
+        from squat_capture.local.twitch.twitch_eventsub_websocket import TwitchService, REDEMPTION_TYPE
         self.config.update({"subs_enabled": "1"})
         service = TwitchService(self.config, lambda _: None)
         service.auth_state = "success"
@@ -255,13 +255,13 @@ class SupportTests(unittest.TestCase):
         self.assertEqual(service.health()["listeners"][1]["state"], "attention")
 
     def test_stream_read_refreshes_an_expired_token_once(self):
-        from squat_capture.twitch_eventsub_websocket import TwitchService, TwitchHTTPError
+        from squat_capture.local.twitch.twitch_eventsub_websocket import TwitchService, TwitchHTTPError
         self.config.update_tokens("expired", "refresh-one")
         service = TwitchService(self.config, lambda _: None)
         responses = [TwitchHTTPError(401, "expired"),
                      {"access_token": "fresh", "refresh_token": "refresh-two"},
                      {"data": [{"id": "stream"}]}]
-        with patch("squat_capture.twitch_eventsub_websocket._request_json", side_effect=responses) as request:
+        with patch("squat_capture.local.twitch.twitch_eventsub_websocket._request_json", side_effect=responses) as request:
             result = service._request_with_refresh("https://api.twitch.tv/helix/streams")
         self.assertEqual(result["data"][0]["id"], "stream")
         self.assertEqual(self.config.get("twitch_access_token"), "fresh")

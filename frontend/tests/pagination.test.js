@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {pageNumbers, pageSize} from '../src/console/pagination.js';
-import {activityQuery, activityFilters, rankingQuery, rankingFilters} from '../src/console/historyQuery.js';
+import {pageNumbers, pageSize} from '../src/console/shared/pagination/pagination.js';
+import {activityQuery, activityFilters, rankingQuery, rankingFilters} from '../src/console/shared/reports/historyQuery.js';
 
 test('page windows keep the ends, neighbours and one ellipsis per gap',()=>{
   assert.deepEqual(pageNumbers(1,2),[1,2]);

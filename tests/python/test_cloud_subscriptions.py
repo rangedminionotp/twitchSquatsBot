@@ -12,10 +12,10 @@ except ImportError:
     Fernet = None
 if Fernet:
     from squat_capture.cloud.store import Store
-    from squat_capture.cloud.subscriptions import SubscriptionService, EventSubAPI, SCOPES
-    from squat_capture.cloud.oauth import TwitchOAuth
+    from squat_capture.cloud.integrations.twitch.eventsub.subscriptions import SubscriptionService, EventSubAPI, SCOPES
+    from squat_capture.cloud.auth.oauth import TwitchOAuth
     from squat_capture.cloud.server import Settings
-    from squat_capture.cloud.subscription_rules import RESUBSCRIPTION
+    from squat_capture.cloud.integrations.twitch.renewals.subscription_rules import RESUBSCRIPTION
 
 
 @unittest.skipUnless(Fernet, 'Install requirements-cloud.txt')

@@ -1,7 +1,7 @@
 import test from 'node:test';
-import {startDesign,designHistory,sameDesign} from '../src/console/overlayDesign.js';
+import {startDesign,designHistory,sameDesign} from '../src/shared/overlay/overlayDesign.js';
 import assert from 'node:assert/strict';
-import {changePalette, editorTheme, previewChoices, simulatedOverlay, canApplyTheme, freePalettes, proPalettes, palettes} from '../src/console/overlayDesign.js';
+import {changePalette, editorTheme, previewChoices, simulatedOverlay, canApplyTheme, freePalettes, proPalettes, palettes} from '../src/shared/overlay/overlayDesign.js';
 
 test('sub picks survive polling, undo, redo and saved theme round trips',()=>{
   const base = editorTheme({peachyDaydream:false});

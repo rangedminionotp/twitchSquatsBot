@@ -2,11 +2,11 @@
 import unittest
 from decimal import Decimal
 
-from squat_capture.cloud.debt_rules import (
+from squat_capture.cloud.rewards.rules.debt_rules import (
     DebtChange, DebtEvent, DebtNotification, donation_change, event_change, settle_tip, validated_rules,
 )
-from squat_capture.cloud.event_settlement import plan_settlement, settle_event
-from squat_capture.cloud.subscription_rules import RESUBSCRIPTION, SUBSCRIPTION
+from squat_capture.cloud.rewards.settlement.event_settlement import plan_settlement, settle_event
+from squat_capture.cloud.integrations.twitch.renewals.subscription_rules import RESUBSCRIPTION, SUBSCRIPTION
 
 
 class DebtRulesTests(unittest.TestCase):

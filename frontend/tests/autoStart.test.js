@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cloudQueueAction} from '../src/console/cloudConsoleData.js';
+import {cloudQueueAction} from '../src/console/cloud/cloudConsoleData.js';
 
 test('changing auto-start only updates the current run, including when switched off', () => {
   const run = {id:'set-7', target:10, done:1, mode:'free'};

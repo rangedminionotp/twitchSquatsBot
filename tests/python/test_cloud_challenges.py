@@ -13,7 +13,7 @@ except ImportError:
     Fernet = None
 if Fernet:
     from squat_capture.cloud.store import Store
-    from squat_capture.cloud.challenges import Challenges, ChallengeConflict, DailyLimitReached
+    from squat_capture.cloud.live.challenges.challenges import Challenges, ChallengeConflict, DailyLimitReached
 
 
 @unittest.skipUnless(Fernet,'Install requirements-cloud.txt')

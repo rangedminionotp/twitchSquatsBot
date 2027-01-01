@@ -11,10 +11,10 @@ from unittest.mock import Mock, patch
 from urllib.parse import urlsplit
 
 import test_cloud
-from squat_capture.cloud.asset_routes import MIME, STATIC
-from squat_capture.cloud.bandwidth import BandwidthGuard, MIB, parse_guard
-from squat_capture.cloud.download_budget import DownloadBudget
-from squat_capture.cloud.studio_schema import MEDIA
+from squat_capture.cloud.web.routes.asset_routes import MIME, STATIC
+from squat_capture.cloud.web.traffic.bandwidth import BandwidthGuard, MIB, parse_guard
+from squat_capture.cloud.web.traffic.download_budget import DownloadBudget
+from squat_capture.cloud.overlay.studio.studio_schema import MEDIA
 
 
 class MonthlyTrafficTests(unittest.TestCase):

@@ -7,20 +7,20 @@ from unittest.mock import Mock, patch
 
 from cryptography.fernet import Fernet
 
-from squat_capture.cloud.activity import ActivityHistory
-from squat_capture.cloud.activity_queries import ActivityQueries
-from squat_capture.cloud.leaderboard import leaderboard
-from squat_capture.cloud.leaderboard_repository import LeaderboardRepository
-from squat_capture.cloud.events import CHEER, GIFT, REDEMPTION
-from squat_capture.cloud.overlay_design import DEFAULT_THEME
-from squat_capture.cloud.overlay_previews import OverlayPreviews
-from squat_capture.cloud.token_hash import digest
-from squat_capture.cloud.overlay_studio import OverlayStudio, ProAccess
-from squat_capture.cloud.rep_rules import ChallengeConflict
+from squat_capture.cloud.reports.activity.activity import ActivityHistory
+from squat_capture.cloud.reports.activity.activity_queries import ActivityQueries
+from squat_capture.cloud.reports.leaderboard.leaderboard import leaderboard
+from squat_capture.cloud.reports.leaderboard.leaderboard_repository import LeaderboardRepository
+from squat_capture.cloud.integrations.twitch.eventsub.events import CHEER, GIFT, REDEMPTION
+from squat_capture.cloud.overlay.studio.overlay_design import DEFAULT_THEME
+from squat_capture.cloud.overlay.studio.overlay_previews import OverlayPreviews
+from squat_capture.cloud.auth.token_hash import digest
+from squat_capture.cloud.overlay.studio.overlay_studio import OverlayStudio, ProAccess
+from squat_capture.cloud.live.challenges.rep_rules import ChallengeConflict
 from squat_capture.cloud.store import Store
-from squat_capture.cloud.studio_publication import Publications
-from squat_capture.cloud.studio_schema import ACTIONS, AVAILABLE, ASSETS, LIMITS, validate_document
-from squat_capture.cloud.subscriptions import has_points
+from squat_capture.cloud.overlay.studio.studio_publication import Publications
+from squat_capture.cloud.overlay.studio.studio_schema import ACTIONS, AVAILABLE, ASSETS, LIMITS, validate_document
+from squat_capture.cloud.integrations.twitch.eventsub.subscriptions import has_points
 
 
 def rule(key, kind, slot=None):
@@ -96,7 +96,7 @@ class StudioTests(unittest.TestCase):
         self.rev = self.studio.public('1')['revision']
 
     def test_alert_sources_share_one_read_only_window_and_stable_ids(self):
-        from squat_capture.cloud.overlay_signals import recent_alerts
+        from squat_capture.cloud.overlay.live.overlay_signals import recent_alerts
         theme = template()
         self.publisher.apply('1', theme, {'a':'1-coffee'}, self.rev)
         self.redeem('points')

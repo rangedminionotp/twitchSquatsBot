@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
-import {buildDraft,savePayload,previewKinds,presetFor,accessFor,invalidPreview} from '../src/features/rewardRules/data.js';
+import {buildDraft,savePayload,previewKinds,presetFor,accessFor,invalidPreview} from '../src/features/rewardRules/model/data.js';
 import {invalidBundle, missingBinding, rewardError} from '../../static/cloud/rewardDraft.mjs';
-import {quickRates} from '../src/features/rewardRules/quickRates.js';
+import {quickRates} from '../src/features/rewardRules/model/quickRates.js';
 import {rulePreview} from '../../static/cloud/rewardMath.mjs';
 import {tipConnection} from '../../static/cloud/resourceProvider/donations.js';
 import {request,publicRanking} from '../../static/cloud/api.js';
@@ -96,12 +96,12 @@ test('transport propagates conflicts and omits credentials for public ranks', as
 test('presentation does not own transport and rule calculations stay pure',()=>{
   const model = readFileSync(new URL('../../static/cloud/rewardDraft.mjs',import.meta.url),'utf8');
   assert.doesNotMatch(model,/\b(document|window|react|request|fetch)\b/);
-  for (const directory of ['console','features/rewardRules']) {
+  for (const directory of ['console','features/rewardRules','studio','shared']) {
     const folder=new URL('../src/'+directory+'/',import.meta.url);
-    for (const file of readdirSync(folder).filter(name=>/\.(jsx|js)$/.test(name))) {
+    for (const file of readdirSync(folder, {recursive:true}).filter(name=>/\.(jsx|js)$/.test(name))) {
       const source=readFileSync(new URL(file,folder),'utf8');
       assert.doesNotMatch(source,/\bfetch\s*\(/,file);
-      if (directory==='features/rewardRules' && ['quickRates.js','data.js'].includes(file)) {
+      if (directory==='features/rewardRules' && ['quickRates.js','data.js','channelRewards.js'].includes(file.split(/[\\/]/).at(-1))) {
         assert.doesNotMatch(source,/\b(document|window|react|request)\b/,file);
       }
     }

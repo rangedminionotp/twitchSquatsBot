@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {updateAlertQueue} from '../src/overlay/daydream.js';
-import {activityDescription} from '../src/console/boardActivity.js';
+import {updateAlertQueue} from '../src/shared/overlay/daydream.js';
+import {activityDescription} from '../src/console/leaderboard/activity/boardActivity.js';
 
 test('midnight takes the next slot without dropping active, queued or simultaneous rewards',()=>{
   const active={kind:'sub',clip:'fry-day'};

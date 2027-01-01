@@ -2,47 +2,47 @@
 from functools import partial
 from http.server import ThreadingHTTPServer  # Existing callers import this here.
 
-from squat_capture.cloud.bandwidth import BandwidthGuard, EMERGENCY
-from squat_capture.cloud.oauth import TwitchOAuth
-from squat_capture.cloud.renewal_review import RenewalReview
-from squat_capture.cloud.badge_reader import BadgeService
+from squat_capture.cloud.web.traffic.bandwidth import BandwidthGuard, EMERGENCY
+from squat_capture.cloud.auth.oauth import TwitchOAuth
+from squat_capture.cloud.integrations.twitch.renewals.renewal_review import RenewalReview
+from squat_capture.cloud.integrations.twitch.renewals.badge_reader import BadgeService
 from squat_capture.cloud.store import Store
-from squat_capture.cloud.seasonal import Seasonal
-from squat_capture.cloud.desktop import Desktop
-from squat_capture.cloud.stream_recap import stream_recap
-from squat_capture.cloud.year_in_review import year_in_review
-from squat_capture.cloud.activity_queries import ActivityQueries
-from squat_capture.cloud.leaderboard_repository import LeaderboardRepository
-from squat_capture.cloud.reward_repository import RewardRepository
-from squat_capture.cloud.reward_rates import RewardSettings
-from squat_capture.cloud.leaderboard import leaderboard
-from squat_capture.cloud.activity import ActivityHistory
-from squat_capture.cloud.events import handle_event
-from squat_capture.cloud.tokens import TokenService
-from squat_capture.cloud.subscriptions import EventSubAPI, SubscriptionService
-from squat_capture.cloud.subscription_monitor import SubscriptionMonitor
-from squat_capture.cloud.challenges import Challenges
-from squat_capture.cloud.twitch_data import TwitchData
-from squat_capture.cloud.donations import Donations
-from squat_capture.cloud.donation_workers import DonationWorkers
-from squat_capture.cloud.streamlabs_oauth import StreamlabsConnection
-from squat_capture.cloud.http_safety import BoundedHTTPServer
-from squat_capture.cloud.community import Community
-from squat_capture.cloud.http_handler import build_handler
-from squat_capture.cloud.actions import ActionRegistry
-from squat_capture.cloud.core_actions import action_error, register_core_actions
-from squat_capture.cloud.account_snapshot import account_reader
-from squat_capture.cloud.public_board_routes import leaderboard_reader
-from squat_capture.cloud.overlay_stream import OverlayReader
-from squat_capture.cloud.read_routes import read_routes
-from squat_capture.cloud.registration import Registration, RegistrationDenied
+from squat_capture.cloud.rewards.settlement.seasonal import Seasonal
+from squat_capture.cloud.live.capture.desktop import Desktop
+from squat_capture.cloud.reports.recap.stream_recap import stream_recap
+from squat_capture.cloud.reports.recap.year_in_review import year_in_review
+from squat_capture.cloud.reports.activity.activity_queries import ActivityQueries
+from squat_capture.cloud.reports.leaderboard.leaderboard_repository import LeaderboardRepository
+from squat_capture.cloud.rewards.rules.reward_repository import RewardRepository
+from squat_capture.cloud.rewards.rules.reward_rates import RewardSettings
+from squat_capture.cloud.reports.leaderboard.leaderboard import leaderboard
+from squat_capture.cloud.reports.activity.activity import ActivityHistory
+from squat_capture.cloud.integrations.twitch.eventsub.events import handle_event
+from squat_capture.cloud.auth.tokens import TokenService
+from squat_capture.cloud.integrations.twitch.eventsub.subscriptions import EventSubAPI, SubscriptionService
+from squat_capture.cloud.integrations.twitch.renewals.subscription_monitor import SubscriptionMonitor
+from squat_capture.cloud.live.challenges.challenges import Challenges
+from squat_capture.cloud.integrations.twitch.twitch_data import TwitchData
+from squat_capture.cloud.integrations.donations.donations import Donations
+from squat_capture.cloud.integrations.donations.donation_workers import DonationWorkers
+from squat_capture.cloud.integrations.donations.streamlabs_oauth import StreamlabsConnection
+from squat_capture.cloud.web.transport.http_safety import BoundedHTTPServer
+from squat_capture.cloud.live.viewer.community import Community
+from squat_capture.cloud.web.transport.http_handler import build_handler
+from squat_capture.cloud.web.routes.actions import ActionRegistry
+from squat_capture.cloud.web.routes.core_actions import action_error, register_core_actions
+from squat_capture.cloud.accounts.account_snapshot import account_reader
+from squat_capture.cloud.web.routes.public_board_routes import leaderboard_reader
+from squat_capture.cloud.overlay.live.overlay_stream import OverlayReader
+from squat_capture.cloud.web.routes.read_routes import read_routes
+from squat_capture.cloud.accounts.registration import Registration, RegistrationDenied
 from squat_capture.cloud.settings import Settings
-from squat_capture.cloud.local_eventsub import LocalEventSub
-from squat_capture.cloud.overlay_previews import OverlayPreviews
-from squat_capture.cloud.studio_publication import Publications
-from squat_capture.cloud.overlay_studio import OverlayStudio, ProAccess
-from squat_capture.cloud.camera_feed import CloudCameraFeed
-from squat_capture.control_panel import REACT_ENTRY
+from squat_capture.cloud.integrations.twitch.eventsub.local_eventsub import LocalEventSub
+from squat_capture.cloud.overlay.studio.overlay_previews import OverlayPreviews
+from squat_capture.cloud.overlay.studio.studio_publication import Publications
+from squat_capture.cloud.overlay.studio.overlay_studio import OverlayStudio, ProAccess
+from squat_capture.cloud.live.capture.camera_feed import CloudCameraFeed
+from squat_capture.shared.web.control_panel import REACT_ENTRY
 
 # Register feature modules here. Each receives the route registry and shared
 # services from the composition root.

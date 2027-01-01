@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {liftEvents} from '../src/console/liftEvents.js';
+import {liftEvents} from '../src/console/live/mascot/liftEvents.js';
 
 test('loading, repeat polls, stopping early and changing debt do not celebrate',()=>{
   const current = {reps:12,completed:7};

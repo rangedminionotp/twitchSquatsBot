@@ -1,49 +1,14 @@
-import {useEffect, useRef} from 'react';
-import {mascot} from '../../../../static/cloud/mascot.js';
-import {drawWrappedSky} from '../../../../static/cloud/wrappedSky.js';
 import {BonusRules} from './BonusRules.jsx';
-import {RulePreview} from './RulePreview.jsx';
+import {RulePreview} from './preview/RulePreview.jsx';
 import {RewardLinks} from './RewardLinks.jsx';
-import {Columns,Icon,NumberField,RateRow} from './RuleFields.jsx';
-import {copy,eventNames} from './resources.js';
-import {presetFor,visibleTips} from './data.js';
-import {useRewardRules,useTwitchRewards} from './useRewardRules.js';
-
-function RuleSource({mode, change, busy}) {
-  const sky = useRef(null);
-  useEffect(() => {
-    const ctx = sky.current.getContext('2d');
-    if (ctx) drawWrappedSky(ctx);
-  }, []);
-  return <div className="account-scene ef-card rule-source">
-    <canvas className="account-sky" ref={sky} width="1200" height="555" aria-hidden="true"/>
-    <img className="source-cat" src={mascot.rankingFeeder} alt=""/>
-    <div className="source-copy">
-      <div className="source-choice">
-        <label className="ef-heading" htmlFor="triggerMode">{copy.modeLabel}</label>
-        <select id="triggerMode" form="rules" disabled={busy} value={mode} onChange={e=>change({trigger_mode:e.target.value})}>
-          {['paid','points','both'].map(key=><option key={key} value={key}>{copy[key+'ModeLabel']}</option>)}
-        </select>
-      </div>
-      <p className="ef-caption">{copy.sourceNote[mode]}</p>
-    </div>
-  </div>;
-}
-
-function DailyLimit({editor}) {
-  return <div id="rewardDailyLimitGroup">
-    <div className="limit-copy">
-      <label htmlFor="rewardDailyLimit">{copy.rewardDailyLimitLabel}</label>
-      <button type="button" id="limitInfo" aria-label={copy.limitInfoLabel} aria-describedby="rewardDailyLimitHelp">
-        <Icon name="info"/>
-      </button>
-      <div id="rewardDailyLimitHelp" role="tooltip">{copy.rewardDailyLimitHelp} {copy.countingHelp}</div>
-      <span className="account-muted">{copy.sharedLimitTitle} · {copy.limitHint}</span>
-    </div>
-    <NumberField id="rewardDailyLimit" min={0} aria-describedby="rewardDailyLimitHelp"
-      value={editor.draft.rules.reward_daily_limit} onValue={value=>editor.change({reward_daily_limit:value})}/>
-  </div>;
-}
+import {Columns} from './fields/Columns.jsx';
+import {Icon} from './fields/Icon.jsx';
+import {RateRow} from './fields/RateRow.jsx';
+import {copy, eventNames} from './resources.js';
+import {presetFor, visibleTips} from './model/data.js';
+import {useRewardRules, useTwitchRewards} from './hooks/useRewardRules.js';
+import {RuleSource} from './RuleSource.jsx';
+import {DailyLimit} from './DailyLimit.jsx';
 
 export function RewardRules(props) {
   const {snapshot,panel,busy} = props;

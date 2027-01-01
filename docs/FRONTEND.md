@@ -16,7 +16,7 @@ existing launcher and visit `/control`; do not open `index.html` as a local file
 - `static/control/js/render.js`: shared DOM helpers and live-console composition.
 - `static/control/js/features/`: setup, Twitch, rewards, queue, camera, activity,
   progress, support rules, optional League checks and status rendering.
-- `squat_capture/control_panel.py`: loads the HTML relative to the repository and explicitly
+- `squat_capture/shared/web/control_panel.py`: loads the HTML relative to the repository and explicitly
   allowlists public assets. Configuration and arbitrary filesystem paths are
   never served through `/static/`.
 

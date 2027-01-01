@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from squat_capture.app_stats import PersistentStats
+from squat_capture.local.state.app_stats import PersistentStats
 
 
 class StreamSessionTests(unittest.TestCase):

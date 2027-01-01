@@ -5,7 +5,7 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet
 
-from squat_capture.cloud.community import Community, CommunityConflict
+from squat_capture.cloud.live.viewer.community import Community, CommunityConflict
 from squat_capture.cloud.store import Store
 
 

@@ -12,10 +12,10 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 from cryptography.fernet import Fernet
-from squat_capture import control_panel
+from squat_capture.shared.web import control_panel
 from squat_capture.cloud import server
-from squat_capture.cloud.seasonal import ROLLOVER, Seasonal
-from squat_capture.cloud.overlay_design import DEFAULT_THEME
+from squat_capture.cloud.rewards.settlement.seasonal import ROLLOVER, Seasonal
+from squat_capture.cloud.overlay.studio.overlay_design import DEFAULT_THEME
 
 
 def preview(port=18127):

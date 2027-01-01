@@ -16,8 +16,8 @@ except ImportError:
     Fernet = None
 if Fernet:
     from squat_capture.cloud.store import Store
-    from squat_capture.cloud.events import handle_event
-    from squat_capture.cloud.subscriptions import SCOPES
+    from squat_capture.cloud.integrations.twitch.eventsub.events import handle_event
+    from squat_capture.cloud.integrations.twitch.eventsub.subscriptions import SCOPES
 
 
 @unittest.skipUnless(Fernet, 'Install requirements-cloud.txt')
@@ -39,7 +39,7 @@ class CloudEventTests(unittest.TestCase):
             self.store.save_subscription('11',kind,'sub-'+kind,'enabled')
 
     def test_per_event_bonuses_and_independent_switches(self):
-        from squat_capture.cloud.subscriptions import desired
+        from squat_capture.cloud.integrations.twitch.eventsub.subscriptions import desired
         rules = self.store.save_rules('11', {
             **self.rules, 'trigger_mode':'paid', 'gift_reps':3, 'bits_unit':500, 'bits_reps':10,
             'bits_bundle_enabled':False, 'bits_bundle_reps':0, 'bonuses':[
@@ -66,7 +66,7 @@ class CloudEventTests(unittest.TestCase):
         self.assertEqual(self.store.profile('22')['owed'], 0)
 
     def test_single_event_thresholds_survive_restarts_and_ignore_replays(self):
-        from squat_capture.cloud.subscription_rules import RESUBSCRIPTION, SUBSCRIPTION
+        from squat_capture.cloud.integrations.twitch.renewals.subscription_rules import RESUBSCRIPTION, SUBSCRIPTION
         self.store.save_rules('11', {**self.rules, 'trigger_mode':'both', 'sub_unit':2,
             'reward_unit':2, 'fries_unit':2, 'fries_reward_id':'feed', 'reward_daily_limit':2})
         sub = dict(broadcaster_user_id='11', is_gift=False, tier='1000', user_id='42', cumulative_months=3)
@@ -86,7 +86,7 @@ class CloudEventTests(unittest.TestCase):
             self.assertEqual(self.store.profile('11')['owed'], expected)
 
     def test_capped_redemption_does_not_advance_a_batch_and_failure_rolls_back(self):
-        from squat_capture.cloud.events import REDEMPTION
+        from squat_capture.cloud.integrations.twitch.eventsub.events import REDEMPTION
         self.store.save_rules('11', dict(self.rules, trigger_mode='both', reward_unit=2, reward_daily_limit=1))
 
         def redeem(key, viewer):
@@ -149,7 +149,7 @@ class CloudEventTests(unittest.TestCase):
         self.assertEqual(restored.profile('22')['owed'],0)
 
     def test_cloud_overlay_ranks_named_paid_support_during_current_stream(self):
-        from squat_capture.cloud.challenges import Challenges
+        from squat_capture.cloud.live.challenges.challenges import Challenges
 
         Challenges(self.store)
         sub = 'channel.subscribe'
@@ -187,7 +187,7 @@ class CloudEventTests(unittest.TestCase):
             'contributions':[{'kind':'sub', 'currency':None, 'quantity':'2', 'partial':False}]}])
 
     def test_latest_supporter_reports_original_bits_quantity(self):
-        from squat_capture.cloud.challenges import Challenges
+        from squat_capture.cloud.live.challenges.challenges import Challenges
 
         Challenges(self.store)
         self.deliver('channel.cheer', {'broadcaster_user_id':'11', 'user_name':'Cheerer', 'bits':500}, mid='named-bits')
@@ -227,7 +227,7 @@ class CloudEventTests(unittest.TestCase):
     def test_overlay_support_and_completion_have_calendar_cutoffs(self):
         from datetime import datetime, timezone
         from unittest.mock import patch
-        from squat_capture.cloud.challenges import Challenges
+        from squat_capture.cloud.live.challenges.challenges import Challenges
 
         Challenges(self.store)
         token = self.store.rotate_overlay('11')
@@ -243,7 +243,7 @@ class CloudEventTests(unittest.TestCase):
             for hour, reps in [(7, 6), (8, 2)]:
                 at = datetime(2026, 12, 9, hour, tzinfo=timezone.utc).timestamp()
                 db.execute('INSERT INTO broadcaster_rep_log(user_id,recorded,reps) VALUES(?,?,?)', ('11', at, reps))
-        with patch('squat_capture.cloud.event_repository.time.time', return_value=now):
+        with patch('squat_capture.cloud.rewards.settlement.event_repository.time.time', return_value=now):
             result = self.store.overlay(token, include_stream=True, include_challenge=True)
         self.assertEqual(result['supporters'], [])
         self.assertEqual(result['supporter_periods'], {
@@ -255,7 +255,7 @@ class CloudEventTests(unittest.TestCase):
         self.assertEqual(result['completed_periods'], {'today':2, 'weekly':13, 'monthly':43})
 
     def test_resub_retries_and_cross_type_notifications_credit_only_once(self):
-        from squat_capture.cloud.subscription_rules import RESUBSCRIPTION, SUBSCRIPTION
+        from squat_capture.cloud.integrations.twitch.renewals.subscription_rules import RESUBSCRIPTION, SUBSCRIPTION
 
         for viewer, first in (('123', SUBSCRIPTION), ('124', RESUBSCRIPTION)):
             event = {'broadcaster_user_id':'11', 'user_id':viewer, 'user_name':'Subscriber',
@@ -300,8 +300,8 @@ class CloudEventTests(unittest.TestCase):
         self.assertEqual(self.store.profile('11')['owed'], 15)
 
     def test_fries_reward_reduces_owed_in_paid_mode_only_once(self):
-        from squat_capture.cloud.challenges import Challenges
-        from squat_capture.cloud.subscriptions import REDEMPTION, desired
+        from squat_capture.cloud.live.challenges.challenges import Challenges
+        from squat_capture.cloud.integrations.twitch.eventsub.subscriptions import REDEMPTION, desired
 
         Challenges(self.store)
         rules = {**self.rules, 'trigger_mode':'paid', 'fries_reward_id':'fries'}
@@ -373,7 +373,7 @@ class CloudEventTests(unittest.TestCase):
         self.assertEqual(restored.profile('11')['owed'],total,'Base 0 disables all Bits, including bundles')
 
     def test_switches_persist_and_control_eventsub_and_credits(self):
-        from squat_capture.cloud.subscriptions import desired, REDEMPTION
+        from squat_capture.cloud.integrations.twitch.eventsub.subscriptions import desired, REDEMPTION
         rules = self.store.save_rules('11', {
             **self.rules, 'trigger_mode':'both', 'bits_unit':250, 'bits_bundle_unit':750,
             'bits_enabled':False, 'bits_bundle_enabled':True, 'sub_enabled':False, 'gift_enabled':False,

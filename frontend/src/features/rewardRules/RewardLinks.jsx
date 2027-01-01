@@ -1,5 +1,5 @@
 import {useEffect,useRef} from 'react';
-import {bindings} from './data.js';
+import {bindings} from './model/data.js';
 import {copy} from './resources.js';
 
 export function RewardLinks({editor, twitch}) {

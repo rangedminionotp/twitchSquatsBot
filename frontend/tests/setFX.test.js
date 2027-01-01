@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {allSetClips, setInbox, setGain} from '../src/overlay/setFX.js';
-import {updateAlertQueue} from '../src/overlay/daydream.js';
-import {editorTheme, sameDesign} from '../src/console/overlayDesign.js';
+import {allSetClips, setInbox, setGain} from '../src/shared/overlay/setFX.js';
+import {updateAlertQueue} from '../src/shared/overlay/daydream.js';
+import {editorTheme, sameDesign} from '../src/shared/overlay/overlayDesign.js';
 
 const snapshot = (lifetime,...ids)=>({lifetime,completed_sets:ids.map(id=>({id,reps:5,target:5}))});
 

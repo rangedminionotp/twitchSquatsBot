@@ -1,12 +1,12 @@
 import {createRoot} from 'react-dom/client';
 import {lazy, Suspense} from 'react';
-import {resolveRoute} from './navigation.js';
+import {resolveRoute} from './shared/navigation/navigation.js';
 
-const ConsoleApp = lazy(() => import('./LocalConsole.jsx'));
-const ViewerApp = lazy(() => import('./ViewerApp.jsx'));
-const OverlayApp = lazy(() => import('./OverlayApp.jsx'));
+const ConsoleApp = lazy(() => import('./console/local/LocalConsole.jsx'));
+const ViewerApp = lazy(() => import('./viewer/ViewerApp.jsx'));
+const OverlayApp = lazy(() => import('./overlay/OverlayApp.jsx'));
 const CloudAccount = lazy(async () => {
-  const {CloudAccount} = await import('./console/CloudAccount.jsx');
+  const {CloudAccount} = await import('./console/account/CloudAccount.jsx');
   // Reuse the native module already loaded by settings. Camera Studio has no settings shell.
   const shell = '/assets/cloud.js';
   const {settings} = document.getElementById('account') ? await import(/* @vite-ignore */ shell) : {};
@@ -14,7 +14,7 @@ const CloudAccount = lazy(async () => {
 });
 const CloudConsole = lazy(() => import('./console/CloudConsole.jsx').then(m => ({default:m.CloudConsole})));
 const LegalView = lazy(() => import('./legal/LegalView.jsx').then(m => ({default:m.LegalView})));
-const PublicLeaderboard = lazy(() => import('./console/Leaderboard.jsx').then(m => ({default:m.PublicLeaderboard})));
+const PublicLeaderboard = lazy(() => import('./console/leaderboard/PublicLeaderboard.jsx').then(m => ({default:m.PublicLeaderboard})));
 
 function render(target, content) {
   // Keep the server-rendered overlay visible until its first real frame.

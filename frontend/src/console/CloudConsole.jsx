@@ -1,24 +1,25 @@
-import copy from '../resourceProvider/CloudConsole.js';
+import copy from '../resourceProvider/console/CloudConsole.js';
 import {showDonations} from '../../../static/cloud/resourceProvider/rewardRules.js';
 import {Activity, lazy, Suspense, useEffect, useState} from 'react';
-import {cloudLinks, consoleSectionHref, wrappedSection, recapSection, leaderboardSection, liveSettingsAnchor, dailyLimitAnchor, revealCloudSettings, isOfflinePreview} from '../navigation.js';
-import {ConsoleView} from './ConsoleView.jsx';
-import {ConsoleTopbar} from './ConsoleTopbar.jsx';
-import {useConsoleNavigation} from './useConsoleNavigation.js';
-import {useCloudConsole} from './useCloudConsole.js';
-import {cloudConsoleData, cloudQueueAction, channelRewardRules} from './cloudConsoleData.js';
-import {DailyRepLimit} from './DailyRepLimit.jsx';
-import {ViewerRewards} from './ViewerRewards.jsx';
-import {useRewardEditor} from '../features/rewardRules/useRewardEditor.js';
-import {FirstSquatDemo} from './FirstSquatDemo.jsx';
-import {InteractionChallenges} from './InteractionChallenges.jsx';
-import {SetupGuide} from './SetupGuide.jsx';
-import {setupProgress} from './setupProgress.js';
-const StreamComplete = lazy(() => import('./StreamComplete.jsx'));
-const HistoryPage = lazy(() => import('./ActivityHistory.jsx').then(m => ({default:m.HistoryPage})));
-const DashboardLeaderboard = lazy(() => import('./Leaderboard.jsx').then(m => ({default:m.DashboardLeaderboard})));
+import {cloudLinks, consoleSectionHref, wrappedSection, recapSection, leaderboardSection, liveSettingsAnchor, dailyLimitAnchor, revealCloudSettings, isOfflinePreview} from '../shared/navigation/navigation.js';
+import {ConsoleView} from './live/ConsoleView.jsx';
+import {ConsoleTopbar} from './navigation/ConsoleTopbar.jsx';
+import {useConsoleNavigation} from './navigation/useConsoleNavigation.js';
+import {useCloudConsole} from './cloud/useCloudConsole.js';
+import {cloudConsoleData, cloudQueueAction} from './cloud/cloudConsoleData.js';
+import {channelRewardRules} from '../features/rewardRules/model/channelRewards.js';
+import {DailyRepLimit} from './live/DailyRepLimit.jsx';
+import {ViewerRewards} from './live/rewards/ViewerRewards.jsx';
+import {useRewardEditor} from '../features/rewardRules/hooks/useRewardEditor.js';
+import {FirstSquatDemo} from './setup/FirstSquatDemo.jsx';
+import {InteractionChallenges} from './live/challenges/InteractionChallenges.jsx';
+import {SetupGuide} from './setup/SetupGuide.jsx';
+import {setupProgress} from './setup/setupProgress.js';
+const StreamComplete = lazy(() => import('./history/recap/StreamComplete.jsx'));
+const HistoryPage = lazy(() => import('./history/HistoryPage.jsx').then(m => ({default:m.HistoryPage})));
+const DashboardLeaderboard = lazy(() => import('./leaderboard/DashboardLeaderboard.jsx').then(m => ({default:m.DashboardLeaderboard})));
 
-const StreamlabsSetup = lazy(() => import('./StreamlabsSetup.jsx').then(m => ({default:m.StreamlabsSetup})));
+const StreamlabsSetup = lazy(() => import('./streamlabs/StreamlabsSetup.jsx').then(m => ({default:m.StreamlabsSetup})));
 
 const {sections} = copy;
 const pageTitles = {...sections, integrations:copy.overlayTitle,

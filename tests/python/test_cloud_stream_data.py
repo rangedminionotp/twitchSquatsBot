@@ -8,8 +8,8 @@ except ImportError:
     Fernet=None
 if Fernet:
     from squat_capture.cloud.store import Store
-    from squat_capture.cloud.challenges import Challenges, ChallengeConflict
-    from squat_capture.cloud.twitch_data import TwitchData
+    from squat_capture.cloud.live.challenges.challenges import Challenges, ChallengeConflict
+    from squat_capture.cloud.integrations.twitch.twitch_data import TwitchData
 
 
 @unittest.skipUnless(Fernet,'Install cloud requirements')
@@ -73,7 +73,7 @@ class StreamDataTests(unittest.TestCase):
     def test_rewards_bind_user_and_hide_other_fields(self):
         tokens=Mock();tokens.check.return_value='connected'
         client=TwitchData(self.store,tokens,'client')
-        with patch('squat_capture.cloud.twitch_data.json_request',return_value={'data':[{'id':'r','title':'Squat','cost':10,'is_enabled':True,'private':'hidden'}]}) as request:
+        with patch('squat_capture.cloud.integrations.twitch.twitch_data.json_request',return_value={'data':[{'id':'r','title':'Squat','cost':10,'is_enabled':True,'private':'hidden'}]}) as request:
             self.assertEqual(client.rewards('11'),[{'id':'r','title':'Squat','cost':10,'enabled':True}])
             self.assertIn('broadcaster_id=11',request.call_args.args[0])
         tokens.check.return_value='reconnect_required'

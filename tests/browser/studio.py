@@ -9,11 +9,12 @@ sys.path.insert(0,str(Path.cwd()))
 from playwright.sync_api import sync_playwright
 from squat_capture.cloud import server
 from reward_editors import check_reward_editors
-from squat_capture import control_panel
+from live_control import check_live_control
+from squat_capture.shared.web import control_panel
 from squat_capture.cloud.store import Store
-from squat_capture.cloud.donations import Donations
-from squat_capture.cloud.donation_workers import TenantSupport
-from squat_capture.cloud.studio_schema import ASSETS
+from squat_capture.cloud.integrations.donations.donations import Donations
+from squat_capture.cloud.integrations.donations.donation_workers import TenantSupport
+from squat_capture.cloud.overlay.studio.studio_schema import ASSETS
 from cryptography.fernet import Fernet
 from unittest.mock import Mock
 out=Path(tmp_out) if (tmp_out:=os.environ.get('STUDIO_SHOTS')) else None
@@ -42,6 +43,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     context.add_cookies([dict(name='sc_session',value=login,url=origin)])
     context.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
     context.add_init_script("""window.sounds=[];document.addEventListener('playing',e=>{if (e.target.tagName==='AUDIO') sounds.push([e.target.src.split('/').pop(),e.target.volume])},true);""")
+    check_live_control(context, origin)
+    assert db.profile('11')['owed'] == 123
     # Exercise real pushState and popstate changes, including settings without a full reload.
     route_page=context.new_page()
     route_page.goto(origin+'/',wait_until='domcontentloaded')

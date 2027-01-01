@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {contributionLabel} from '../src/console/contributionLabel.js';
+import {contributionLabel} from '../src/console/shared/reports/contributionLabel.js';
 
 test('contribution labels count original units independently of the score',()=>{
   const label = (kind,quantity)=>contributionLabel({kind,quantity,squats:30}).text;

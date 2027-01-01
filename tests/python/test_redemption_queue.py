@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from unittest.mock import patch
-from squat_capture.app_stats import PersistentStats
+from squat_capture.local.state.app_stats import PersistentStats
 
 
 class QueueTests(unittest.TestCase):
@@ -140,7 +140,7 @@ class QueueTests(unittest.TestCase):
 
     def test_notification_routing_keeps_challenges_separate_from_support_debt(self):
         from squat_capture import twitch_eventsub_listener as listener
-        from squat_capture.support_events import SupportService
+        from squat_capture.shared.support.support_events import SupportService
         config={'broadcaster_id':'11','broadcaster_login':'owner','target_reward_id':'reward',
                 'subs_enabled':'1','subs_squats':'5','bits_enabled':'1','bits_unit':'100','bits_squats':'2',
                 'streamlabs_enabled':'1','streamlabs_unit':'1','streamlabs_squats':'1','streamlabs_currency':'USD'}

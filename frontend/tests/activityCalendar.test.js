@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {activityDayLabel,activityZoneLabel,localDay,calendarDays,dateLabel} from '../src/console/activityCalendar.js';
+import {activityDayLabel,activityZoneLabel,localDay,calendarDays,dateLabel} from '../src/console/shared/reports/activityCalendar.js';
 
 test('activity groups use relative labels, then weekdays and only include older years',()=>{
   const label = day=>activityDayLabel(day,'2026-12-17');

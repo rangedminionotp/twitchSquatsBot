@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {activityDescription,trendPath} from '../src/console/boardActivity.js';
-import {rankingQuery,rankingFilters,activityFilters,activityQuery} from '../src/console/historyQuery.js';
-import {deviceCalendar,localDay} from '../src/console/activityCalendar.js';
+import {activityDescription,trendPath} from '../src/console/leaderboard/activity/boardActivity.js';
+import {rankingQuery,rankingFilters,activityFilters,activityQuery} from '../src/console/shared/reports/historyQuery.js';
+import {deviceCalendar,localDay} from '../src/console/shared/reports/activityCalendar.js';
 
 test('device calendar follows local midnight, never the sharer or a query parameter',()=>{
   const {timezone,day} = deviceCalendar();

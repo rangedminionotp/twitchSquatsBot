@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {measureRanking,moveRanking} from '../src/console/rankingMotion.js';
+import {measureRanking,moveRanking} from '../src/console/leaderboard/rankings/rankingMotion.js';
 
 function snapshot(scores, {count=scores.length,metric='added',total}={}) {
   const animations = [];

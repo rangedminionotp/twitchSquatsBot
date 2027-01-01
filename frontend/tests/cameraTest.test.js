@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cameraOptions, counterStatus, createCameraTest} from '../src/console/cameraTest.js';
+import {cameraOptions, counterStatus, createCameraTest} from '../src/console/live/camera/cameraTest.js';
 
 function fixture() {
   let frame, time = 0, ended;

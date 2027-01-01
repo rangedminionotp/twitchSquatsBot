@@ -9,7 +9,7 @@ from cryptography.fernet import Fernet
 from playwright.sync_api import sync_playwright
 
 from squat_capture.cloud import server
-from squat_capture.cloud.leaderboard_repository import LeaderboardRepository
+from squat_capture.cloud.reports.leaderboard.leaderboard_repository import LeaderboardRepository
 from squat_capture.cloud.store import Store
 
 

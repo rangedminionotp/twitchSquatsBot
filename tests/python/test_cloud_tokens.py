@@ -12,7 +12,7 @@ except ImportError:
     Fernet = None
 if Fernet:
     from squat_capture.cloud.store import Store
-    from squat_capture.cloud.tokens import TokenService
+    from squat_capture.cloud.auth.tokens import TokenService
 
 
 def http_error(code):

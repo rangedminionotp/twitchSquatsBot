@@ -2,7 +2,7 @@
 import unittest
 from datetime import datetime, timezone
 
-from squat_capture.cloud.rep_rules import (
+from squat_capture.cloud.live.challenges.rep_rules import (
     ChallengeConflict, RepProgress, completion_totals, daily_budget, local_day_bounds,
     pending_reps, plan_progress, validate_set_capacity,
 )

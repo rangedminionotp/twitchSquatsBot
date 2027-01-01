@@ -3,7 +3,7 @@ import os
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
-from squat_capture.cloud.bandwidth import parse_guard
+from squat_capture.cloud.web.traffic.bandwidth import parse_guard
 
 
 @dataclass(frozen=True)

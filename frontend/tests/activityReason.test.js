@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {activityReason,eventIcon,repLabel} from '../src/console/activityReason.js';
+import {activityReason,eventIcon,repLabel} from '../src/console/history/feed/activityReason.js';
 
 test('set progress uses the recorded goal and day totals do not assume one',()=>{
   assert.equal(repLabel(10,10),'10 / 10 reps');

@@ -1,5 +1,5 @@
-import copy from '../resourceProvider/ViewerView.js';
-import {viewerLinks} from '../navigation.js';
+import copy from '../resourceProvider/pages/ViewerView.js';
+import {viewerLinks} from '../shared/navigation/navigation.js';
 
 const degrees = value => value == null ? '—°' : `${Math.round(value)}°`;
 

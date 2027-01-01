@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recentRecap, matchesRecap, markRecapSeen, recapSeen} from '../src/console/recapNotice.js';
+import {recentRecap, matchesRecap, markRecapSeen, recapSeen} from '../src/console/history/recap/recapNotice.js';
 
 const stream = {stream_id:'123',state:'offline',checked:1000,ended:1000};
 

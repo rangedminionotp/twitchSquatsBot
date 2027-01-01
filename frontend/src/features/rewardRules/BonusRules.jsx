@@ -1,8 +1,9 @@
 import {useState} from 'react';
 import {bonusPreview} from '../../../../static/cloud/rewardMath.mjs';
-import {invalidPreview, validUnit} from './data.js';
+import {invalidPreview, validUnit} from './model/data.js';
 import {copy} from './resources.js';
-import {Icon, NumberField} from './RuleFields.jsx';
+import {Icon} from './fields/Icon.jsx';
+import {NumberField} from './fields/NumberField.jsx';
 
 export function BonusRules({editor}) {
   const {draft,change} = editor;

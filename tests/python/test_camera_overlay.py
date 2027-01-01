@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from squat_capture.camera_overlay import CameraControl
+from squat_capture.local.camera.camera_overlay import CameraControl
 
 
 class CameraTests(unittest.TestCase):
@@ -14,20 +14,20 @@ class CameraTests(unittest.TestCase):
 
     def test_heartbeat_expiry(self):
         camera = CameraControl()
-        with patch('squat_capture.camera_overlay.time.monotonic', return_value=100):
+        with patch('squat_capture.local.camera.camera_overlay.time.monotonic', return_value=100):
             self.assertFalse(camera.snapshot()['page_connected'])
             self.assertTrue(camera.update({'heartbeat': True})['page_connected'])
-        with patch('squat_capture.camera_overlay.time.monotonic', return_value=109):
+        with patch('squat_capture.local.camera.camera_overlay.time.monotonic', return_value=109):
             self.assertFalse(camera.snapshot()['page_connected'])
 
     def test_exclusive_owner_and_expiry(self):
         camera = CameraControl()
-        with patch('squat_capture.camera_overlay.time.monotonic', return_value=100):
+        with patch('squat_capture.local.camera.camera_overlay.time.monotonic', return_value=100):
             self.assertTrue(camera.update({'heartbeat': True, 'page_id':'a', 'telemetry':{'camera_live':True}})['owns_camera'])
             self.assertFalse(camera.update({'heartbeat': True, 'page_id':'b'})['owns_camera'])
             self.assertTrue(camera.owns('a'))
             self.assertFalse(camera.owns('b'))
-        with patch('squat_capture.camera_overlay.time.monotonic', return_value=109):
+        with patch('squat_capture.local.camera.camera_overlay.time.monotonic', return_value=109):
             self.assertEqual(camera.snapshot()['telemetry'], {})
             self.assertTrue(camera.update({'heartbeat': True, 'page_id':'b'})['owns_camera'])
             self.assertFalse(camera.owns('a'))

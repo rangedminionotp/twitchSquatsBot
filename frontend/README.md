@@ -1,5 +1,43 @@
 # React migration
 
+## Finding a component
+
+Start with the feature, then look for the part of the screen. For example,
+the camera panel lives in [console/live/camera](src/console/live/camera/).
+The parent [ConsoleView](src/console/live/ConsoleView.jsx) composes the panel
+with the current set, queue and rewards.
+
+Each React component has a matching PascalCase JSX file. The two entry files
+`src/main.jsx` and `src/dev.jsx` mount the application and load development styles.
+Import components directly from their files. Keep shared hooks and data in JS
+modules so child components never have to import a parent page.
+
+| Area under `src/` | Responsibility |
+| --- | --- |
+| [console](src/console/) | Dashboard shell, cloud session, account, navigation, setup, Windows counter and local console |
+| [console/live](src/console/live/) | Camera, sets, mascot, rewards, support and challenges |
+| [console/history](src/console/history/) | Feed, filters, subscription checks, recap, wrapped reports and image export |
+| [console/leaderboard](src/console/leaderboard/) | Dashboard and public pages, banner, rankings, activity, filters and sharing |
+| [console/shared](src/console/shared/) | Pagination, report helpers and controls shared by dashboard features |
+| [studio](src/studio/) | Editor, alerts, navigation, fields, rules, document model, preview and publication |
+| [overlay](src/overlay/) | Browser Source output, broadcast cat, feed, layers, effects and supporters |
+| [shared/overlay](src/shared/overlay/) | Catalog, theme data, validation and playback logic used by the editor and renderer |
+| [features/rewardRules](src/features/rewardRules/) | Shared reward calculations, editing hooks, form fields and preview |
+| [viewer](src/viewer/), [legal](src/legal/) | Viewer and public information pages |
+| [resourceProvider](src/resourceProvider/) | Display copy grouped by console, overlay and pages |
+
+Keep a component, its hook and its helpers together in the smallest feature
+folder that uses them. Move code to a shared folder when a second area needs
+it. Studio previews use the overlay renderer. The live overlay should be able
+to run without importing the editor or dashboard.
+
+Pages own state that must survive conditional rendering. For example, `ConsoleView`
+keeps `useCurrentSet` mounted when a demo replaces the set card. Both leaderboard
+routes share `useLeaderboard` for queries, cancellation and updates. The overlay
+keeps the animation queue in `useOverlayEvents` while `OverlayAlert` renders the
+active clip. Run `npm test` in this directory to check component boundaries and
+static import cycles alongside the feature tests.
+
 ## Local development with hot reload
 
 Run from the repository root. Start the Python server once in WSL with `bash scripts/start_wsl.sh`, or keep an already running server. In a separate Windows terminal:
@@ -26,7 +64,7 @@ Start the existing Python app. `/control/react` previews Live control, Setup, Re
 
 With a build present, the original local OBS URLs, cloud token-based overlay, and cloud `/viewer`, `/privacy` and `/rules` use React. The refresh and chroma-key overlays retain their server-rendered snapshot until the React polling view receives a snapshot. Without the build, the Python app continues serving the original pages.
 
-`src/navigation.js` owns browser routes and destination URLs. Each feature keeps its view in a JSX file, formatting and derivations in `data.js`, and server effects in a hook. Camera inference and mascot animation reuse the existing browser modules.
+`src/shared/navigation/navigation.js` owns browser routes and destination URLs. Each feature keeps its view in a JSX file, formatting and derivations in `data.js`, and server effects in a hook. Camera inference and mascot animation reuse the existing browser modules.
 
 Remaining React work includes local capture and popup pages and the cloud dashboard and broadcaster camera. Keep the legacy routes available until migrated flows pass tests and real-device checks.
 
@@ -35,7 +73,8 @@ Remaining React work includes local capture and popup pages and the cloud dashbo
 The account shell mounts the React editor in the settings panel. It stays
 mounted across sidebar navigation and shares a snapshot with the top bar.
 The feature lives under `src/features/rewardRules`. Keep preview field helpers in
-`data.js`, server interaction in hooks, and rendering in JSX.
+`model/data.js`, channel reward summaries in `model/channelRewards.js`, server
+interaction in `hooks/`, and rendering in JSX.
 The quick editor pins its own revision on the first change. The full editor
 keeps its original draft until save or discard. Both use `static/cloud/api.js`
 and the same versioned backend commands. The public leaderboard omits credentials.

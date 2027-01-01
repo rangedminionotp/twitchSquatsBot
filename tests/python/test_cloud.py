@@ -18,12 +18,12 @@ except ImportError:
     Fernet = None
 
 if Fernet:
-    from squat_capture.cloud.year_in_review import year_in_review
+    from squat_capture.cloud.reports.recap.year_in_review import year_in_review
     from squat_capture.cloud.store import Store, digest
     from squat_capture.cloud.server import Settings, make_handler, ThreadingHTTPServer
-    from squat_capture.cloud.oauth import TwitchOAuth
-    from squat_capture.cloud.twitch_data import TwitchData
-    from squat_capture.cloud.community import Community
+    from squat_capture.cloud.auth.oauth import TwitchOAuth
+    from squat_capture.cloud.integrations.twitch.twitch_data import TwitchData
+    from squat_capture.cloud.live.viewer.community import Community
 
 
 class TestCreditConflict(Exception):
@@ -89,7 +89,7 @@ class CloudTests(unittest.TestCase):
             connection.close()
 
     def test_download_budget(self):
-        from squat_capture.cloud.download_budget import DownloadBudget
+        from squat_capture.cloud.web.traffic.download_budget import DownloadBudget
         from concurrent.futures import ThreadPoolExecutor
         from sqlite3 import OperationalError
 
@@ -124,8 +124,8 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(budget.reserve(1, datetime(2021, 1, 1, tzinfo=timezone.utc)), 0)
 
     def test_download_budget_compressed_size(self):
-        from squat_capture.cloud.download_budget import DownloadBudget
-        from squat_capture.cloud.transfer import asset_response
+        from squat_capture.cloud.web.traffic.download_budget import DownloadBudget
+        from squat_capture.cloud.web.transport.transfer import asset_response
         asset = Path(self.directory.name) / 'camera.wasm'
         asset.write_bytes(b'A' * 1_200_000)
         budget = DownloadBudget(self.settings.database, 1)
@@ -247,7 +247,7 @@ class CloudTests(unittest.TestCase):
 
     def test_idle_overlay_only_sends_pings_for_compatible_clients(self):
         from io import BytesIO
-        from squat_capture.cloud.overlay_stream import OverlayReader
+        from squat_capture.cloud.overlay.live.overlay_stream import OverlayReader
         for heartbeat in (True, False):
             reader = OverlayReader(None, None, access=None)
             reader.snapshot = Mock(side_effect=[{'owed':5}, {'owed':5}, {'owed':4}, None])
@@ -259,8 +259,8 @@ class CloudTests(unittest.TestCase):
             self.assertTrue(data.endswith(b'data: {"owed":4}\n\nevent: invalid\ndata: {}\n\n'))
 
     def test_public_breakdown_and_totals_share_channel_calendar_boundaries(self):
-        from squat_capture.cloud import activity_audit
-        from squat_capture.cloud.events import CHEER, REDEMPTION
+        from squat_capture.cloud.reports.activity import activity_audit
+        from squat_capture.cloud.integrations.twitch.eventsub.events import CHEER, REDEMPTION
 
         _, raw, _ = self.call('/api/studio/leaderboard/share', 'POST', self.a, {'action':'create'})
         api = '/api' + json.loads(raw)['path']
@@ -279,7 +279,7 @@ class CloudTests(unittest.TestCase):
                         activity_audit.event(db,'11',key,dict(quantity=1000,bonus=10))
 
         now = datetime.fromisoformat('2026-12-18T01:00:00Z')  # Still Dec 17 in Pacific time
-        with patch('squat_capture.cloud.leaderboard.datetime') as clock:
+        with patch('squat_capture.cloud.reports.leaderboard.leaderboard.datetime') as clock:
             clock.now.side_effect = now.astimezone
             for period, count in [('today',1), ('week',2), ('month',3), ('year',4),
                                   ('all',5), ('2026',4), ('2025',1)]:
@@ -487,7 +487,7 @@ class CloudTests(unittest.TestCase):
                 ts = datetime.fromisoformat(at+'+00:00').timestamp()
                 self.store.insert_event_receipt(db,'11',str(i),'channel.cheer',amount,ts)
                 self.store.record_support_viewer(db,'11',str(i),'Cat')
-        with patch('squat_capture.cloud.leaderboard.datetime') as clock:
+        with patch('squat_capture.cloud.reports.leaderboard.leaderboard.datetime') as clock:
             clock.now.side_effect = now.astimezone
             for zone,day,years,added in [('America/Los_Angeles','2026-12-31',[2026],13),
                                          ('Asia/Tokyo','2027-01-01',[2027,2026],3)]:
@@ -531,7 +531,7 @@ class CloudTests(unittest.TestCase):
                 created = datetime.fromisoformat(stamp+'+00:00').timestamp()
                 self.store.insert_event_receipt(db,'11',str(i),'channel.cheer',amount,created)
                 self.store.record_support_viewer(db,'11',str(i),'Cat')
-        with patch('squat_capture.cloud.leaderboard.datetime') as clock:
+        with patch('squat_capture.cloud.reports.leaderboard.leaderboard.datetime') as clock:
             clock.now.side_effect = now.astimezone
             for period, dates, added, forgiven in [('today',{'day':'2026-03-08'},2,1),
                                                     ('week',{'week':'2026-03-02'},7,4)]:
@@ -813,7 +813,7 @@ class CloudTests(unittest.TestCase):
         self.assertFalse(data['events_available'])
 
     def test_bonus_and_tip_rate_changes_are_atomic(self):
-        from squat_capture.cloud.donations import Donations
+        from squat_capture.cloud.integrations.donations.donations import Donations
         repo = Donations(self.store)
         repo.save('11', 'streamlabs', dict(enabled=True, currency='USD', unit='1', squats=2,
                   token='test-socket', channel='', clear_token=False))
@@ -857,7 +857,7 @@ class CloudTests(unittest.TestCase):
         })
         settings = {'enabled': True, 'unit': '5', 'currency': 'USD', 'squats': 7,
                     'token': 'TEST-DONATION-TOKEN', 'channel': '', 'clear_token': False}
-        from squat_capture.cloud.donations import Donations
+        from squat_capture.cloud.integrations.donations.donations import Donations
         self.assertEqual(self.reward_post('/api/donations', self.a,
                                    {'source': 'streamlabs', 'settings': settings})[0], 400)
         Donations(self.store).save('11', 'streamlabs', settings)
@@ -902,10 +902,10 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.call(path,'POST',self.a,{}, {'X-CSRF-Token':'wrong'})[0], 403)
         self.assertEqual(self.call(path,'POST',self.a,{'user_id':'22'})[0], 400)
 
-    @patch('squat_capture.cloud.streamlabs_oauth.requests')
+    @patch('squat_capture.cloud.integrations.donations.streamlabs_oauth.requests')
     def test_streamlabs_link_tips_and_disconnect(self, api):
-        from squat_capture.cloud.donations import Donations
-        from squat_capture.cloud.donation_workers import TenantSupport
+        from squat_capture.cloud.integrations.donations.donations import Donations
+        from squat_capture.cloud.integrations.donations.donation_workers import TenantSupport
         self.configure_streamlabs()
         repo = Donations(self.store)
         self.store.set_owed('11', 20)
@@ -955,7 +955,7 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.store.profile('22')['owed'],0)
         self.assertEqual(repo.read('11','streamlabs')[1],dict(config, enabled=False, token=''))
 
-    @patch('squat_capture.cloud.streamlabs_oauth.requests')
+    @patch('squat_capture.cloud.integrations.donations.streamlabs_oauth.requests')
     def test_streamlabs_wrong_account_never_fetches_socket(self, api):
         self.configure_streamlabs()
         api.post.return_value.status_code = api.get.return_value.status_code = 200
@@ -968,9 +968,9 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(api.get.call_count,3)
         self.assertFalse(json.loads(self.call('/api/me',token=self.a)[1])['donations']['streamlabs']['token_configured'])
 
-    @patch('squat_capture.cloud.streamlabs_oauth.requests.post')
+    @patch('squat_capture.cloud.integrations.donations.streamlabs_oauth.requests.post')
     def test_streamlabs_denied_failed_and_stale_callbacks(self, post):
-        from squat_capture.cloud.donations import Donations
+        from squat_capture.cloud.integrations.donations.donations import Donations
         self.configure_streamlabs()
         repo = Donations(self.store)
         repo.save('11','streamlabs',dict(enabled=True,unit='1',currency='USD',squats=1,
@@ -1007,7 +1007,7 @@ class CloudTests(unittest.TestCase):
 
     def event_service(self):
         from dataclasses import replace
-        from squat_capture.cloud.twitch_data import TwitchData
+        from squat_capture.cloud.integrations.twitch.twitch_data import TwitchData
         self.production()
         self.settings = replace(self.settings, enable_events=True, eventsub_secret='s'*40)
         self.oauth.authorize_url.side_effect = TwitchOAuth('client', 'secret', self.settings.origin+'/auth/callback').authorize_url
@@ -1142,7 +1142,7 @@ class CloudTests(unittest.TestCase):
         viewer = self.store.login({'user_id':'22','login':'bob'}, {}, role='viewer')
         self.assertEqual(self.call('/api/rewards',token=viewer)[0], 403)
         self.store.login({'user_id':'22','login':'bob'}, {'access_token':'TEST-B','scopes':['channel:read:redemptions']})
-        with patch('squat_capture.cloud.twitch_data.json_request',return_value={'data':[]}) as request:
+        with patch('squat_capture.cloud.integrations.twitch.twitch_data.json_request',return_value={'data':[]}) as request:
             self.assertEqual(json.loads(self.call('/api/rewards',token=self.a)[1])['code'],'authorize')
             request.assert_not_called()
             self.assertEqual(json.loads(self.call('/api/rewards?broadcaster_id=11',token=self.b)[1]),{'rewards':[]})
@@ -1160,7 +1160,7 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.call('/eventsub','POST',body={})[0],503)
 
     def test_default_usd_tips_count_twice_per_whole_dollar(self):
-        from squat_capture.cloud.donations import Donations
+        from squat_capture.cloud.integrations.donations.donations import Donations
         repo = Donations(self.store)
         self.store.set_owed('11', 20)
         for source in ('streamlabs', 'streamelements'):
@@ -1355,7 +1355,7 @@ class CloudTests(unittest.TestCase):
                 self.assertFalse(settings.public_registration)
 
     def test_beta_switch_is_owner_only_persistent_and_keeps_owner_pro(self):
-        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        from squat_capture.cloud.overlay.studio.overlay_design import DEFAULT_THEME
         self.production()
         path = '/api/studio/open-beta'
         def account(token):
@@ -1389,7 +1389,7 @@ class CloudTests(unittest.TestCase):
         self.assertFalse(account(self.b)['desktop']['enabled'])
 
     def test_open_beta_access_is_temporary_and_preserves_memberships(self):
-        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        from squat_capture.cloud.overlay.studio.overlay_design import DEFAULT_THEME
 
         def beta(enabled):
             self.server.RequestHandlerClass = make_handler(
@@ -1434,7 +1434,7 @@ class CloudTests(unittest.TestCase):
 
     def test_overlay_editor_saves_display_and_reactions_together(self):
         self.assertFalse(json.loads(self.call('/api/me', token=self.a)[1])['studio']['theme_saved'])
-        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        from squat_capture.cloud.overlay.studio.overlay_design import DEFAULT_THEME
         self.post_guide('studio/theme', {'theme':dict(DEFAULT_THEME,palette='orchid')},409,account=self.b)
         original = self.store.broadcaster_overlay('11')
         other = self.store.broadcaster_overlay('22')
@@ -1546,7 +1546,7 @@ class CloudTests(unittest.TestCase):
             self.assertEqual(self.call(endpoint)[0], 404)
 
     def test_overlay_wakes_only_owner_after_commit_and_limits_stream_slots(self):
-        from squat_capture.cloud.overlay_updates import OverlayUpdates
+        from squat_capture.cloud.overlay.live.overlay_updates import OverlayUpdates
         updates = self.store.overlay_updates = OverlayUpdates(capacity=2, per_owner=1)
         endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
         with updates.subscribe('11') as alice, updates.subscribe('22') as bob:
@@ -1565,7 +1565,7 @@ class CloudTests(unittest.TestCase):
         self.assertFalse(updates.listeners)
 
     def test_overlay_sub_animation_selection_round_trip(self):
-        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        from squat_capture.cloud.overlay.studio.overlay_design import DEFAULT_THEME
         endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
         route = '/api/studio/theme'
         status, data, headers = self.call('/assets/alert-dice.png')
@@ -1580,7 +1580,7 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(json.loads(self.call(endpoint)[1])['theme'], theme)
 
     def test_overlay_independent_gift_alerts_and_preview(self):
-        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        from squat_capture.cloud.overlay.studio.overlay_design import DEFAULT_THEME
         source = '/api/overlay/' + self.store.rotate_overlay('11')
         route = '/api/studio/theme'
         for picks in ([], ['stretcher'], ['fry-day', 'lift-off', 'peachy-daydream', 'extra-life', 'stretcher']):
@@ -1603,7 +1603,7 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(after, before)
 
     def test_gift_tier_preview_uses_saved_rules_and_never_records_a_gift(self):
-        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        from squat_capture.cloud.overlay.studio.overlay_design import DEFAULT_THEME
         source = '/api/overlay/' + self.store.rotate_overlay('11')
         for value, status in [(True, 200), (False, 200), (1, 400), ('false', 400)]:
             theme = dict(DEFAULT_THEME, giftTiers=value, giftAnimations=['stretcher'])
@@ -1792,7 +1792,7 @@ class CloudTests(unittest.TestCase):
 
     def test_daydream_alerts_are_recent_settlements_and_channel_scoped(self):
         import time
-        from squat_capture.cloud.subscription_rules import SUBSCRIPTION, RESUBSCRIPTION
+        from squat_capture.cloud.integrations.twitch.renewals.subscription_rules import SUBSCRIPTION, RESUBSCRIPTION
         endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
         other = '/api/overlay/' + self.store.rotate_overlay('22')
         self.store.save_rules('11', dict(self.store.rules('11'),trigger_mode='both',sub_reps=7))
@@ -1814,11 +1814,11 @@ class CloudTests(unittest.TestCase):
         self.assertNotIn('subscriptions',json.loads(self.call(other)[1]))
         self.assertEqual(json.loads(self.call(endpoint)[1])['subscriptions'],alerts)
         self.assertEqual(before,self.store.profile('11')['owed'])
-        with patch('squat_capture.cloud.overlay_repository.time.time',return_value=time.time()+7):
+        with patch('squat_capture.cloud.overlay.live.overlay_repository.time.time',return_value=time.time()+7):
             self.assertNotIn('subscriptions',json.loads(self.call(endpoint)[1]))
 
     def test_sub_sound_assets_and_independent_volumes(self):
-        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        from squat_capture.cloud.overlay.studio.overlay_design import DEFAULT_THEME
         endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
         for clip in ('fry-day', 'lift-off', 'extra-life', 'peachy-daydream'):
             status, body, headers = self.call('/assets/' + clip + '.webm')
@@ -1836,7 +1836,7 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(json.loads(self.call(endpoint)[1])['theme'], theme)
 
     def test_stretcher_sound_assets_and_settings(self):
-        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        from squat_capture.cloud.overlay.studio.overlay_design import DEFAULT_THEME
         link = '/overlay/' + self.store.rotate_overlay('11')
         status, _, headers = self.call(link)
         self.assertEqual(status, 200)
@@ -1878,7 +1878,7 @@ class CloudTests(unittest.TestCase):
             self.assertEqual((status, dict(headers)['Content-Type'], body[8:12]), (200, 'image/webp', b'WEBP'))
 
     def test_daydream_theme_asset_and_zero_batch(self):
-        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        from squat_capture.cloud.overlay.studio.overlay_design import DEFAULT_THEME
         endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
         status, body, headers = self.call('/assets/peachy-daydream.webp?play=1')
         self.assertEqual((status,dict(headers)['Content-Type'],body[8:12]),(200,'image/webp',b'WEBP'))
@@ -1922,7 +1922,7 @@ class CloudTests(unittest.TestCase):
         self.assertNotIn('fries', result)
 
     def test_manual_set_previews_only_change_the_owners_transient_signal(self):
-        from squat_capture.cloud.overlay_design import SET_CLIPS
+        from squat_capture.cloud.overlay.studio.overlay_design import SET_CLIPS
         source = '/api/overlay/' + self.store.rotate_overlay('11')
         other = '/api/overlay/' + self.store.rotate_overlay('22')
         route = '/api/overlay/preview'
@@ -1944,7 +1944,7 @@ class CloudTests(unittest.TestCase):
             self.assertEqual(self.call(route, 'POST', self.a, invalid)[0], 400)
 
     def test_overlay_set_fx_assets_and_preferences(self):
-        from squat_capture.cloud.overlay_design import DEFAULT_THEME, SET_CLIPS
+        from squat_capture.cloud.overlay.studio.overlay_design import DEFAULT_THEME, SET_CLIPS
         endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
         for clip in SET_CLIPS:
             for suffix, mime in (('.png', 'image/png'), ('-poster.png', 'image/png'), ('.mp3', 'audio/mpeg')):
@@ -1962,7 +1962,7 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(json.loads(self.call(endpoint)[1])['theme'], theme)
 
     def test_overlay_set_fx_confirmed_once_even_with_auto_continue(self):
-        from squat_capture.cloud.overlay_design import DEFAULT_THEME
+        from squat_capture.cloud.overlay.studio.overlay_design import DEFAULT_THEME
         endpoint = '/api/overlay/' + self.store.rotate_overlay('11')
         other = '/api/overlay/' + self.store.rotate_overlay('22')
         def post(path, **payload):
@@ -2031,7 +2031,7 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(json.loads(self.call(root + '/link', 'POST', self.a, {})[1])['url'], url)
         self.assertEqual(json.loads(self.call('/api/me', token=self.a)[1])['camera_feed_url'], url)
         self.assertIsNone(json.loads(self.call('/api/me', token=self.b)[1])['camera_feed_url'])
-        from squat_capture.cloud.camera_feed import CloudCameraFeed
+        from squat_capture.cloud.live.capture.camera_feed import CloudCameraFeed
         self.assertEqual(CloudCameraFeed(Store(self.store.path, self.key), self.settings.origin).link('11'), url)
         self.assertEqual(self.call('/camera-feed')[0], 200)
         self.assertEqual(self.call('/static/capture/feed.js')[0], 200)
@@ -2057,7 +2057,7 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(self.call(root + '/publish', 'POST', self.a, {'key':key, **answer})[0], 200)
         self.assertTrue(publishing(self.a))
         self.assertTrue(present())
-        with patch('squat_capture.cloud.camera_feed.time') as clock:
+        with patch('squat_capture.cloud.live.capture.camera_feed.time') as clock:
             clock.monotonic.return_value = 1e15
             self.assertFalse(present())
         self.assertFalse(publishing(self.b))
@@ -2148,7 +2148,7 @@ class CloudTests(unittest.TestCase):
         client = TwitchData(self.store, Mock(), 'client')
         self.server.RequestHandlerClass = make_handler(self.settings, self.store, self.oauth, twitch_data=client)
         avatar = 'https://static-cdn.jtvnw.net/jtv_user_pictures/avatar.png'
-        with patch('squat_capture.cloud.twitch_data.json_request', side_effect=[
+        with patch('squat_capture.cloud.integrations.twitch.twitch_data.json_request', side_effect=[
             {'data':[{'id':'33','profile_image_url':avatar}]}, TimeoutError(),
             {'data':[{'id':'44','profile_image_url':'https://other.example/avatar.png'}]},
         ]) as get:
@@ -2423,7 +2423,7 @@ class CloudTests(unittest.TestCase):
     def test_exchange_validates_client_before_trusting_identity(self):
         token_response = {'access_token':'test','refresh_token':'refresh','expires_in':10}
         identity_response = {'client_id':'wrong','user_id':'11','login':'alice'}
-        with patch('squat_capture.cloud.oauth.json_request',side_effect=[token_response,identity_response]):
+        with patch('squat_capture.cloud.auth.oauth.json_request',side_effect=[token_response,identity_response]):
             with self.assertRaises(ValueError):
                 TwitchOAuth('expected','secret','https://example.com/auth/callback').exchange('code')
 

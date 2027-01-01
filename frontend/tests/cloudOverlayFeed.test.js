@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {watchCloudOverlay} from '../src/overlay/cloudOverlayFeed.js';
+import {watchCloudOverlay} from '../src/overlay/feed/cloudOverlayFeed.js';
 
 const endpoint = '/api/overlay/test-source';
 function setup(t, fetch, streaming = true) {

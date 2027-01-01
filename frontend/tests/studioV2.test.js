@@ -1,14 +1,14 @@
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {publicationHistory, publicationPayload, startPublication} from '../src/studio/publication.js';
-import {previewReward} from '../src/studio/previewReward.js';
-import {catalog,limits,availableTriggers,fieldsFor,presets,sources,defaults,assets,posterPath} from '../src/studio/catalog.js';
-import {addRule,classicLayers,customizeEvent,duplicate,layer,metricUses,migrate,move,portable,preset,tier,without} from '../src/studio/document.js';
-import {validateDocument,importDesign,validateProps} from '../src/studio/validation.js';
-import {createPlayer,match,simulation,signalInbox} from '../src/studio/playback.js';
-import {designHistory,sameDesign,startDesign} from '../src/console/overlayDesign.js';
-import {alertMedia,clipDuration,subscriptionInbox} from '../src/overlay/daydream.js';
+import {publicationHistory, publicationPayload, startPublication} from '../src/studio/publication/publication.js';
+import {previewReward} from '../src/studio/preview/previewReward.js';
+import {catalog,limits,availableTriggers,fieldsFor,presets,sources,defaults,assets,posterPath} from '../src/shared/overlay/catalog.js';
+import {addRule,classicLayers,customizeEvent,duplicate,layer,metricUses,migrate,move,portable,preset,tier,without} from '../src/studio/model/document.js';
+import {validateDocument,importDesign,validateProps} from '../src/shared/overlay/validation.js';
+import {createPlayer,match,simulation,signalInbox} from '../src/shared/overlay/playback.js';
+import {designHistory,sameDesign,startDesign} from '../src/shared/overlay/overlayDesign.js';
+import {alertMedia,clipDuration,subscriptionInbox} from '../src/shared/overlay/daydream.js';
 
 test('Golden Kitten uses the crown video and poster only for tips',()=>{
   for(const kind of ['donation','gift',undefined]) {
@@ -240,10 +240,10 @@ test('temporary trigger renders a real inspector slider and a simulator button w
   const server=await createServer({root:fileURLToPath(new URL('..',import.meta.url)),configFile:false,
     esbuild:{jsx:'automatic'},server:{middlewareMode:true,hmr:false,watch:null},optimizeDeps:{noDiscovery:true}});
   try {
-    const load=name=>server.ssrLoadModule('/src/studio/'+name);
-    const {catalog,availableTriggers}=await load('catalog.js');
-    const {RuleEditor}=await load('RuleEditor.jsx');
-    const {Simulator}=await load('Simulator.jsx');
+    const load=name=>server.ssrLoadModule('/src/'+name);
+    const {catalog,availableTriggers}=await load('shared/overlay/catalog.js');
+    const {RuleEditor}=await load('studio/rules/RuleEditor.jsx');
+    const {Simulator}=await load('studio/preview/Simulator.jsx');
     catalog.triggers.raindrop={title:'Raindrop',unit:'drops',initial:3,
       fields:{testIntensity:{label:'Test intensity',kind:'range',default:4,min:0,max:8,step:2}}};
     const theme=preset('blank');
@@ -279,9 +279,9 @@ test('publication keeps the draft revision across refresh, undo and redo', () =>
 
 test('only publication owns apply, and local auditions cannot dispatch live mutations', () => {
   const source = file => readFileSync(new URL('../src/'+file,import.meta.url), 'utf8');
-  const editor = source('console/OverlayEditor.jsx');
-  const preview = source('studio/useStudioPreview.js');
-  const publication = source('studio/useStudioPublication.js');
+  const editor = source('studio/editor/OverlayEditor.jsx');
+  const preview = source('studio/preview/useStudioPreview.js');
+  const publication = source('studio/publication/useStudioPublication.js');
   assert.doesNotMatch(editor, /\/api\/studio\/apply|createPlayer|designHistory/);
   assert.doesNotMatch(preview, /\b(fetch|request|mutate|AnimationSender)\b|\/api\//);
   assert.doesNotMatch(publication, /createPlayer|previewReward|simulation|setTrial/);

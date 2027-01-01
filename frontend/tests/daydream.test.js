@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {alertLayout, alertMedia, drawSub, subscriptionInbox, updateAlertQueue, daydreamEnabled, subClips,
-  previewClips, allGiftClips, clipDuration, tierClips} from '../src/overlay/daydream.js';
-import {editorTheme, startDesign, designHistory, simulatedOverlay, stretcherTrial} from '../src/console/overlayDesign.js';
+  previewClips, allGiftClips, clipDuration, tierClips} from '../src/shared/overlay/daydream.js';
+import {editorTheme, startDesign, designHistory, simulatedOverlay, stretcherTrial} from '../src/shared/overlay/overlayDesign.js';
 
 test('exact gift tiers replace one alert, preserve settlement and leave the fallback shuffle alone',()=>{
   const receive = subscriptionInbox(()=>0);

@@ -9,14 +9,14 @@ try:
 except ImportError:
     Fernet = None
 if Fernet:
-    from squat_capture.cloud.year_in_review import year_in_review
-    from squat_capture.cloud.activity import ActivityHistory
-    from squat_capture.cloud.activity_queries import ActivityQueries
-    from squat_capture.cloud.leaderboard import leaderboard
-    from squat_capture.cloud.leaderboard_repository import LeaderboardRepository
-    from squat_capture.cloud.challenges import Challenges
+    from squat_capture.cloud.reports.recap.year_in_review import year_in_review
+    from squat_capture.cloud.reports.activity.activity import ActivityHistory
+    from squat_capture.cloud.reports.activity.activity_queries import ActivityQueries
+    from squat_capture.cloud.reports.leaderboard.leaderboard import leaderboard
+    from squat_capture.cloud.reports.leaderboard.leaderboard_repository import LeaderboardRepository
+    from squat_capture.cloud.live.challenges.challenges import Challenges
     from squat_capture.cloud.store import Store
-    from squat_capture.cloud.events import REDEMPTION, GIFT, SUBSCRIPTION, RESUBSCRIPTION, CHEER
+    from squat_capture.cloud.integrations.twitch.eventsub.events import REDEMPTION, GIFT, SUBSCRIPTION, RESUBSCRIPTION, CHEER
 
 
 @unittest.skipUnless(Fernet, 'Install requirements-cloud.txt')
@@ -285,7 +285,7 @@ class ActivityTests(unittest.TestCase):
             for i, ts in enumerate([start-1,start,end-1,end]):
                 self.store.insert_event_receipt(db,'11',str(i),GIFT,1,ts)
                 self.store.record_support_viewer(db,'11',str(i),'Cat')
-        with patch('squat_capture.cloud.leaderboard.datetime') as clock:
+        with patch('squat_capture.cloud.reports.leaderboard.leaderboard.datetime') as clock:
             clock.now.return_value = now
             for metric in ['activity','added']:
                 result = leaderboard(self.boards,'11',metric,'last7','',0)
@@ -445,7 +445,7 @@ class ActivityTests(unittest.TestCase):
         self.assertNotIn('unattributed',leaderboard(self.boards,'11','added','all','',0,public=True))
 
     def test_bits_bundle_with_bonus_preserves_rate_and_provider_time(self):
-        from squat_capture.cloud.events import debt_notification
+        from squat_capture.cloud.integrations.twitch.eventsub.events import debt_notification
         self.store.save_rules('11',dict(self.rules,bits_bundle_reps=30,bits_bundle_unit=1000,
             bonuses=[dict(kind='bits',unit=1500,reps=1,enabled=True)]))
         event = debt_notification('11',CHEER,'notice',dict(broadcaster_user_id='11',bits=1500,
@@ -467,8 +467,8 @@ class ActivityTests(unittest.TestCase):
         self.assertTrue(self.read()['audit']['balance']['matches'])
 
     def test_restoration_requires_exact_reference_and_never_replays(self):
-        from squat_capture.cloud.activity_recovery import recover
-        from squat_capture.cloud.backup import backup
+        from squat_capture.cloud.reports.activity.activity_recovery import recover
+        from squat_capture.cloud.storage.backup import backup
         original = self.store.path.with_name('source.db')
         snapshot = self.store.path.with_name('backup.db')
         with self.store.connection() as db:
@@ -664,7 +664,7 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(self.store.profile('11')['owed'],0)
 
     def test_tip_receipts_and_disabled_rules(self):
-        from squat_capture.cloud.donations import Donations
+        from squat_capture.cloud.integrations.donations.donations import Donations
         tips = Donations(self.store)
         _, config = tips.read('11', 'streamlabs')
         tips.save('11', 'streamlabs', dict(config, enabled=True, token='private-test', clear_token=False))
@@ -702,7 +702,7 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(self.read()['entries'][0]['details']['subscription_months'], 1)
 
     def test_report_credit_is_limited_to_activity_and_rankings(self):
-        from squat_capture.cloud.ranking import ranking
+        from squat_capture.cloud.reports.leaderboard.ranking import ranking
         import sqlite3
         stamp = datetime.fromisoformat('2026-06-02T01:00:00+00:00').timestamp()
         previous = self.store.profile('11')
@@ -813,7 +813,7 @@ class ActivityTests(unittest.TestCase):
         rows = self.read(day='2026-03-08', viewer='@ali')['entries']
         self.assertEqual([r['source'] for r in rows], [CHEER,GIFT])
         from unittest.mock import patch
-        with patch('squat_capture.cloud.leaderboard.datetime') as clock:
+        with patch('squat_capture.cloud.reports.leaderboard.leaderboard.datetime') as clock:
             clock.now.return_value = datetime.fromisoformat('2026-03-08T16:00:00-07:00')
             today = leaderboard(self.boards,'11','activity','today','',0)
         self.assertEqual(today['summary']['trends']['added'], [5]+[0]*10+[5])

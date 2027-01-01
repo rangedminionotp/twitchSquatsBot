@@ -13,8 +13,8 @@ except ImportError:
     Fernet=None
 if Fernet:
     from squat_capture.cloud.store import Store
-    from squat_capture.cloud.donations import Donations
-    from squat_capture.cloud.donation_workers import DonationWorkers, TenantSupport
+    from squat_capture.cloud.integrations.donations.donations import Donations
+    from squat_capture.cloud.integrations.donations.donation_workers import DonationWorkers, TenantSupport
 
 
 @unittest.skipUnless(Fernet,'Install cloud requirements')
@@ -142,7 +142,7 @@ class DonationTests(unittest.TestCase):
                 FROM event_receipts JOIN activity_ledger USING(user_id,event_key)
                 JOIN event_activity USING(user_id,event_key) WHERE user_id='11' ORDER BY seq""").fetchall()
             self.assertEqual([tuple(row) for row in rows], [(23,20,3,'Tipper'),(2,2,0,'Anonymous'),(0,0,0,'Tipper')])
-        with patch('squat_capture.cloud.donations.time.time',return_value=time.time() + 90000):
+        with patch('squat_capture.cloud.integrations.donations.donations.time.time',return_value=time.time() + 90000):
             emit('d')
         self.assertEqual(self.store.profile('11')['owed'], 48)
 

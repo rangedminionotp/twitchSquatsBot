@@ -4,7 +4,8 @@ import runpy
 import unittest
 from unittest.mock import patch
 
-from squat_capture import control_panel, startup_check
+from squat_capture.shared.web import control_panel
+from squat_capture import startup_check
 
 
 class ProjectLayoutTests(unittest.TestCase):

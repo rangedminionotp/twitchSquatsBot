@@ -185,8 +185,8 @@ class StudioTests(unittest.TestCase):
 
     def test_concurrent_duplicates_and_stale_replays_are_read_only(self):
         from concurrent.futures import ThreadPoolExecutor
-        from squat_capture.cloud.challenges import Challenges
-        from squat_capture.cloud.desktop import Desktop
+        from squat_capture.cloud.live.challenges.challenges import Challenges
+        from squat_capture.cloud.live.capture.desktop import Desktop
 
         def snapshot():
             with self.store.connection() as db:

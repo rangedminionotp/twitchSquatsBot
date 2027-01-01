@@ -9,12 +9,12 @@ import unittest
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 
-from squat_capture.control_panel import ASSETS, CONTROL_HTML, POPUP_HTML, OVERLAY_HTML, STATIC_ROOT, react_asset, react_page, static_asset
+from squat_capture.shared.web.control_panel import ASSETS, CONTROL_HTML, POPUP_HTML, OVERLAY_HTML, STATIC_ROOT, react_asset, react_page, static_asset
 from squat_capture import twitch_eventsub_listener as server_module
 from squat_capture.twitch_eventsub_listener import EventSubHandler
-from squat_capture.app_stats import PersistentStats
-from squat_capture.app_config import AppConfig
-from squat_capture.twitch_eventsub_websocket import TwitchService
+from squat_capture.local.state.app_stats import PersistentStats
+from squat_capture.local.state.app_config import AppConfig
+from squat_capture.local.twitch.twitch_eventsub_websocket import TwitchService
 
 
 class ControlPanelTests(unittest.TestCase):
@@ -65,7 +65,7 @@ class ControlPanelTests(unittest.TestCase):
                 self.assertIsNone(react_asset(prefix + bad, entry))
 
     def test_react_mount_and_no_build_fallback(self):
-        with patch('squat_capture.control_panel.REACT_ENTRY') as entry:
+        with patch('squat_capture.shared.web.control_panel.REACT_ENTRY') as entry:
             entry.is_file.return_value = False
             self.assertEqual(react_page(OVERLAY_HTML), OVERLAY_HTML)
             entry.is_file.return_value = True

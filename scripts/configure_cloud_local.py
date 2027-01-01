@@ -8,7 +8,7 @@ from cryptography.fernet import Fernet
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from squat_capture.app_config import APP_CONFIG
+from squat_capture.local.state.app_config import APP_CONFIG
 
 
 ENV_PATH = ROOT / '.env.cloud'

@@ -7,11 +7,11 @@ except ImportError:
     Fernet=None
 if Fernet:
     from squat_capture.cloud.store import Store
-    from squat_capture.cloud.challenges import Challenges
-    from squat_capture.cloud.donations import Donations
-    from squat_capture.cloud.http_safety import RateLimiter
-    from squat_capture.cloud.backup import backup
-    from squat_capture.cloud.backup_job import run_backup
+    from squat_capture.cloud.live.challenges.challenges import Challenges
+    from squat_capture.cloud.integrations.donations.donations import Donations
+    from squat_capture.cloud.web.transport.http_safety import RateLimiter
+    from squat_capture.cloud.storage.backup import backup
+    from squat_capture.cloud.storage.backup_job import run_backup
 
 
 @unittest.skipUnless(Fernet,'Install cloud requirements')

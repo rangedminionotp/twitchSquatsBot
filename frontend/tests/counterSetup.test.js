@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {counterSetup, pairingState} from '../src/console/counterSetup.js';
+import {counterSetup, pairingState} from '../src/console/counter/counterSetup.js';
 
 test('only a pairing attempt changes the idle cat, and pairing outranks stale local results', () => {
   assert.deepEqual(pairingState(false,{}), {cat:'idle'});

@@ -10,9 +10,10 @@ from pathlib import Path
 from unittest.mock import Mock
 
 from cryptography.fernet import Fernet
-from squat_capture.cloud import activity_audit, server
-from squat_capture.cloud.overlay_design import DEFAULT_THEME
-from squat_capture.cloud.seasonal import ROLLOVER, Seasonal
+from squat_capture.cloud.reports.activity import activity_audit
+from squat_capture.cloud import server
+from squat_capture.cloud.overlay.studio.overlay_design import DEFAULT_THEME
+from squat_capture.cloud.rewards.settlement.seasonal import ROLLOVER, Seasonal
 
 
 class TimedStore(server.Store):

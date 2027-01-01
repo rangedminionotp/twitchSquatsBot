@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {listenerStatus, setupProgress} from '../src/console/setupProgress.js';
+import {listenerStatus, setupProgress} from '../src/console/setup/setupProgress.js';
 
 const ready = {
   events_available:true, event_permissions:['subs'], required_event_permissions:['subs'],

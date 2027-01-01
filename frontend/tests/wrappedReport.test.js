@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calendarMonths, calendarGroups, completedLabel, dayLevel, firstSquatLabel, signedCount, supportLabel, yearlyHighlights} from '../src/console/wrappedReport.js';
+import {calendarMonths, calendarGroups, completedLabel, dayLevel, firstSquatLabel, signedCount, supportLabel, yearlyHighlights} from '../src/console/shared/reports/wrappedReport.js';
 
 test('yearly highlights count only completed reps and keep the earliest tied date',()=>{
   const months = calendarMonths(Array.from({length:12},()=>({completed:0,added:50})));

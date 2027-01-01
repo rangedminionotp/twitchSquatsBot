@@ -2,7 +2,7 @@ import {ViewerSquatDetector} from '../../../static/cloud/viewer-core.mjs';
 import {kneeAngle} from '../../../static/cloud/capture-core.mjs';
 import {loadPose} from '../../../static/cloud/pose.mjs';
 import {drawPose, progressPayload} from './data.js';
-import {viewerLinks} from '../navigation.js';
+import {viewerLinks} from '../shared/navigation/navigation.js';
 
 export function createViewer(video, canvas, publish) {
   const detector = new ViewerSquatDetector();

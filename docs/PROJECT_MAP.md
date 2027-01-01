@@ -2,7 +2,7 @@
 
 ## Current folders
 
-- `squat_capture/`: local Python package. `__main__.py` calls the server entry point.
+- `squat_capture/`: Python backend. `python -m squat_capture` starts the local server and `python -m squat_capture.cloud` starts the hosted service.
 - `static/control/`, `static/capture/`, `static/overlay/`: local browser surfaces.
 - `tests/python/`: backend, storage and HTTP/static-resource regression tests.
 - `tests/javascript/`: readiness and camera outbox regression tests.
@@ -11,16 +11,43 @@
 - `docs/`: developer documentation. See [FRONTEND.md](FRONTEND.md).
 - `README.md`, `README.zh-CN.md`, `requirements.txt`: root-level setup and dependency files.
 
+## Backend package map
+
+Paths below are relative to [squat_capture/](../squat_capture/). Package initializers do not start workers. Keep transport, settlement, and reporting separate even when one user action needs all three.
+
+| Parent | Children | Responsibility |
+| --- | --- | --- |
+| `cloud/web/` | `routes/`, `transport/`, `traffic/` | Map URLs and actions, enforce request and transfer policies, track download budgets |
+| `cloud/integrations/` | `twitch/eventsub/`, `twitch/renewals/`, `donations/` | Receive provider events, reconcile subscriptions and manage Streamlabs connections |
+| `cloud/rewards/` | `rules/`, `settlement/` | Validate reward configuration and settle events including seasonal penalties |
+| `cloud/live/` | `capture/`, `challenges/`, `viewer/` | Pair devices, package the Windows counter, validate reps and handle community activity |
+| `cloud/overlay/` | `studio/`, `live/` | Edit and publish designs, read live snapshots and deliver signals |
+| `cloud/reports/` | `activity/`, `leaderboard/`, `recap/`, `shared/` | Read settled events and share calendar, identity and receipt helpers |
+| `cloud/` | `accounts/`, `auth/`, `storage/` | Registration, sessions, OAuth, tokens, schema and backups |
+| `local/` | `camera/`, `game/`, `overlay/`, `state/`, `twitch/`, `web/` | Local runtime only |
+| `shared/` | `support/`, `web/`, `paths.py` | Code used by both runtimes, independent of either entry point |
+
+Keep the repositories beside the features that own their data. The cloud [Store](../squat_capture/cloud/store.py) supplies connections and transaction notifications. [server.py](../squat_capture/cloud/server.py) wires those services to the request handlers. Use [the cloud guide](CLOUD.md#adding-a-cloud-feature) when registering new commands.
+
+Existing maintenance commands still work through thin entry points. Import the implementation from its feature package in new code.
+
+| Existing module for `python -m` | Implementation under `squat_capture/` |
+| --- | --- |
+| `squat_capture.cloud.backup` | `cloud/storage/backup.py` |
+| `squat_capture.cloud.backup_job` | `cloud/storage/backup_job.py` |
+| `squat_capture.cloud.activity_recovery` | `cloud/reports/activity/activity_recovery.py` |
+| `squat_capture.script` | `local/game/script.py` |
+
 ## Hosted app and Windows counter
 
 - `deploy/cloud/Render.Dockerfile` builds the React frontend and packages the hosted app. `squat_capture/cloud/server.py` wires HTTP routes, repositories and workers.
-- `squat_capture/cloud/read_routes.py` dispatches reads. `account_snapshot.py`, `public_board_routes.py` and `asset_routes.py` handle private data, shared rankings and allowlisted assets respectively.
-- `squat_capture/cloud/overlay_repository.py` owns the read transaction. `overlay_signals.py` projects receipts and confirmed set completions. `overlay_stream.py` sends snapshots and heartbeats.
+- `squat_capture/cloud/web/routes/read_routes.py` dispatches reads. `account_snapshot.py`, `public_board_routes.py` and `asset_routes.py` handle private data, shared rankings and allowlisted assets respectively.
+- `squat_capture/cloud/overlay/live/overlay_repository.py` owns the read transaction. `overlay_signals.py` projects receipts and confirmed set completions. `overlay_stream.py` sends snapshots and heartbeats.
 - `static/cloud/rewardDraft.mjs` shares reward conversion, validation and save payloads across React and the unbuilt fallback.
 - `frontend/src/console/` and `frontend/src/features/` implement dashboard flows. `static/cloud/` still supplies templates, styles, shared modules and legacy controls.
-- `frontend/src/studio/` edits templates. `frontend/src/overlay/` renders live output. Both consume the [Studio definitions](overlay-studio.md).
-- `squat_capture/cloud/donation_workers.py` manages provider connections. `donations.py` owns encrypted settings and the atomic receipt transaction. `debt_rules.py` owns conversion rules.
-- `squat_capture/cloud/event_settlement.py` decides quota, pairing and batch effects without I/O. `event_repository.py` applies them in one transaction. `activity_records.py` records the settled amounts and rate snapshot.
+- `frontend/src/studio/` edits templates. `frontend/src/overlay/` renders live output. Both use the [Studio definitions](overlay-studio.md) through `frontend/src/shared/overlay/`. See the [frontend directory map](../frontend/README.md#finding-a-component) for feature folders.
+- `squat_capture/cloud/integrations/donations/donation_workers.py` manages provider connections. `donations.py` owns encrypted settings and the atomic receipt transaction. `debt_rules.py` owns conversion rules.
+- `squat_capture/cloud/rewards/settlement/event_settlement.py` decides quota, pairing and batch effects without I/O. `event_repository.py` applies them in one transaction. `activity_records.py` records the settled amounts and rate snapshot.
 - `scripts/streamlabs_counter/` runs on the streamer's computer. Camera input and pairing are separate from cloud event listeners.
 
 See the [architecture review](ARCHITECTURE_DEBT.md) for boundaries and remaining work.
@@ -31,18 +58,13 @@ calibration and the local rep state machine. See [VIEWER_COMMUNITY.md](VIEWER_CO
 
 ## Local backend responsibilities
 
-- `twitch_eventsub_listener.py`: HTTP server, JSON APIs, event handling and challenge coordination.
-- `twitch_eventsub_websocket.py`: Twitch authorization, EventSub and stream-session monitoring.
-- `support_events.py`: support-event rules and Streamlabs / StreamElements connections.
-- `camera_overlay.py`: camera ownership, heartbeats and bounded telemetry.
-- `control_panel.py`: page loading, public asset allowlist and legacy refresh-template rendering.
-- `app_config.py`: local configuration.
-- `app_stats.py`: persistent counters, queue and stream sessions.
-- `script.py`: optional Riot checks.
-- `startup_check.py`: dependency and data-directory checks.
-
-All modules above are in `squat_capture/`. Their names were retained to keep this
-a relocation, not a simultaneous business-logic rewrite.
+- [Local entry point](../squat_capture/twitch_eventsub_listener.py) configures the server, wires local services and dispatches HTTP routes.
+- [Twitch](../squat_capture/local/twitch/) separates WebSocket monitoring, webhook verification and redemption routing. Both transports use the same notification handler.
+- [Camera](../squat_capture/local/camera/) owns camera status, popup state, queue commands and progress validation. [Game](../squat_capture/local/game/) owns Riot checks and window locking.
+- [Overlay](../squat_capture/local/overlay/) owns state, progress updates and presentation. [Web](../squat_capture/local/web/) serializes JSON, HTML and SSE responses.
+- [State](../squat_capture/local/state/) persists local settings, counters, the queue and stream sessions.
+- [Shared web utilities](../squat_capture/shared/web/) resolve browser assets, templates and signaling. Each runtime owns its signaling instance.
+- [Shared support services](../squat_capture/shared/support/) handle provider connections, settings and conversion helpers.
 
 ## Local runtime flow
 
@@ -71,5 +93,4 @@ node tests/javascript/test_camera_outbox.cjs
 ```
 
 The launchers keep using the root `.venv`. Personal settings/counters remain in
-the configured data directory, not in the Python package. The next architectural
-step is extracting API routing and challenge services from the listener.
+the configured data directory, not in the Python package.
